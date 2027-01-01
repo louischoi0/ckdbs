@@ -1,0 +1,31 @@
+2027-01-01 11:18:23 UTC log on /tmp/type-ac-001-s0-wal2
+loadavg 1.10 1.55 2.24 1/1452 120681
+idle server 1.5 % of a CPU
+
+== N 128, a value of 512 bytes ==
+  insert, bytes                      p50     14.8 us  p99     41.7 us  server CPU     6.4 us
+  update, bytes                      p50     14.9 us  p99     20.7 us  server CPU     4.8 us
+  keyed read, no value               p50     14.1 us  p99     15.7 us  server CPU     6.4 us
+  search, 100 rows                   p50     79.5 us  p99    103.1 us  server CPU    65.4 us
+  search, 1,000 rows                 p50    694.4 us  p99   1830.7 us  server CPU   289.5 us
+  insert, literal                    p50     16.2 us  p99     34.6 us  server CPU     9.7 us
+  update, literal                    p50     16.5 us  p99     22.3 us  server CPU     9.7 us
+
+== N 768, a value of 3072 bytes ==
+  insert, bytes                      p50     20.9 us  p99     40.4 us  server CPU    13.0 us
+  update, bytes                      p50     17.0 us  p99     25.7 us  server CPU    14.7 us
+  keyed read, no value               p50     14.0 us  p99     15.7 us  server CPU     3.1 us
+  search, 100 rows                   p50    143.0 us  p99    157.1 us  server CPU    64.5 us
+  search, 1,000 rows                 p50   2525.7 us  p99   7807.9 us  server CPU  1060.6 us
+  insert, literal                    p50     29.2 us  p99     50.0 us  server CPU    19.6 us
+  update, literal                    p50     25.7 us  p99     34.0 us  server CPU    19.6 us
+
+== N 4096, a value of 16384 bytes ==
+  insert, bytes                      p50     42.0 us  p99     64.3 us  server CPU    42.7 us
+  update, bytes                      p50     28.5 us  p99    159.2 us  server CPU    29.5 us
+  keyed read, no value               p50     14.3 us  p99     17.0 us  server CPU     6.4 us
+  search, 100 rows                   p50   1057.9 us  p99   1116.0 us  server CPU   350.7 us
+  search, 1,000 rows                 p50   8540.6 us  p99  19177.6 us  server CPU  5968.2 us
+  insert, literal                    p50     84.3 us  p99    108.0 us  server CPU    78.6 us
+  update, literal                    p50     72.0 us  p99    186.5 us  server CPU    78.8 us
+loadavg 1.09 1.54 2.23 1/1455 120743
