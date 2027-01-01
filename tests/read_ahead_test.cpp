@@ -389,6 +389,43 @@ TEST_F(ReadAheadTest, APageTheCacheAnswersOpensNoWindow) {
     EXPECT_EQ(Asked(*db), 0u);
 }
 
+TEST_F(ReadAheadTest, OnlyARowWithAnotherBehindItIsReadWithoutWaitingFirst) {
+    auto db = Make(kWindow);
+    ASSERT_NE(db, nullptr);
+    Load(*db);
+    db->page_device().SetNoWait(storage::MemoryPageDevice::NoWait::kAlways);
+    for (const std::string t : {"t", "h"}) {
+        const std::uint64_t answers = db->page_device().would_wait_answers();
+        const std::uint64_t misses = db->store().pool_counters().misses;
+        // By the key, by an index that names one row, by a write that finds one by it,
+        // by a walk.
+        Must(*db, "SELECT name FROM " + t + " WHERE id = 300");
+        Must(*db, "SELECT name FROM " + t + " WHERE run = 24");
+        Must(*db, "UPDATE " + t + " SET run = 30 WHERE id = 700");
+        // The other relation walked: this one's pages leave the pool.
+        const std::string other = t == "t" ? "h" : "t";
+        Must(*db, "SELECT COUNT(id) FROM " + other + " WHERE name = 'x'");
+        const std::uint64_t cold = db->page_device().would_wait_answers();
+        const std::uint64_t held = db->store().pool_counters().misses;
+        Must(*db, "UPDATE " + t + " SET run = 31 WHERE run = 24");
+        EXPECT_GT(db->store().pool_counters().misses, held) << t << ": the row was held";
+        EXPECT_EQ(db->page_device().would_wait_answers(), cold) << t;
+        // A key set's pages held, a deeper step's cold: the set's watch is over by then.
+        Must(*db, "SELECT COUNT(id) FROM " + other + " WHERE name = 'x'");
+        Must(*db, "SELECT grp FROM o WHERE id = 2");
+        const std::uint64_t before = db->store().pool_counters().misses;
+        Must(*db, "SELECT o.id, i.id FROM o JOIN " + t + " AS i ON i.id = o.grp WHERE o.id IN (1, 2, 3)");
+        EXPECT_GT(db->store().pool_counters().misses, before) << t;
+        EXPECT_EQ(db->page_device().would_wait_answers(), cold) << t;
+        Must(*db, "INSERT INTO " + t + " VALUES (1300, 50, 50, 'x')");
+        Must(*db, "SELECT COUNT(id) FROM " + t + " WHERE name = 'x'");
+        EXPECT_GT(db->store().pool_counters().misses, misses + 100) << t;
+        EXPECT_EQ(db->page_device().would_wait_answers(), answers) << t;
+        Must(*db, "SELECT name FROM " + t + " WHERE grp = 21");
+        EXPECT_GT(db->page_device().would_wait_answers(), answers) << t;
+    }
+}
+
 TEST_F(ReadAheadTest, AStatementThatStopsLeavesAtMostAWindowBehind) {
     auto db = Make(kWindow);
     ASSERT_NE(db, nullptr);

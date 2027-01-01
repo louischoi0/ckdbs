@@ -187,6 +187,18 @@ TEST(ExpeditorConfigTest, EveryKnownKeyIsApplied) {
     EXPECT_EQ(config.LogPath(), "/var/log/kds/server.log");
 }
 
+TEST(ExpeditorConfigTest, TheReadAheadWindowIsSixteenByDefaultOffAtZeroAndRefusedPast32) {
+    // IO-AF-001-S4 (`page.md` §12.1).
+    Expeditor::Config config;
+    EXPECT_EQ(config.read_ahead_pages, 16u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("read_ahead_pages = 0\n")).ok());
+    EXPECT_EQ(config.read_ahead_pages, 0u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("read_ahead_pages = 32\n")).ok());
+    EXPECT_EQ(config.read_ahead_pages, 32u);
+    EXPECT_EQ(config.ApplyFile(WithPool("read_ahead_pages = 33\n")).code(),
+              StatusCode::kInvalidArgument);
+}
+
 TEST(ExpeditorConfigTest, TheArchiveCommandsBoundIsOffByDefaultAndRefusedWithoutACommand) {
     // DS-S2: `0` by default; it bounds `archive_command` and nothing else,
     // so beside `archive_dir` or alone it is refused, not accepted and

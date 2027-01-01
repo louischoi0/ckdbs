@@ -721,13 +721,13 @@ private:
             return std::pair(items[k].key, std::uint64_t{0});
         };
         AheadWindow ahead;
-        AheadWindow* const window = read_ahead_ != 0 ? &ahead : nullptr;
         for (std::size_t at = 0; at < items.size(); ++at) {
             if (stopped_) break;
             // Set per value, not once: a deeper step's own set overwrites it.
             key_set_leaf_ = items[at].leaf;
             ahead.waited = false;
-            const Status s = AcceptByKey(steps, index, step, access, items[at].key, window);
+            const Status s = AcceptByKey(steps, index, step, access, items[at].key,
+                                         ToldOfRow(ahead, at, items.size()));
             if (s.ok() || s.code() == StatusCode::kNotResident) {
                 (void)AskAhead(step, access, ahead, at, items.size(), row_at);
             }
@@ -785,8 +785,8 @@ private:
 
     // One tuple key descent and the row it finds, through the memo, a
     // replayable trail and the tree, in that order. `ahead`, a key set's under
-    // a window and null elsewhere, is told whether the descent waited for the
-    // device.
+    // a window where a value follows and null elsewhere, is told whether the
+    // descent waited for the device.
     Status AcceptByKey(const std::vector<Step>& steps, std::size_t index, const Step& step,
                        const catalog::TableAccess& access, const std::uint64_t key,
                        AheadWindow* ahead = nullptr) {
@@ -865,13 +865,17 @@ private:
 
         NoteFetch();
         ++stats_.For(step.step_id).pages_fetched;
-        const std::uint64_t waited = ahead != nullptr ? storage::WaitedReads() : 0;
-        auto found = exec::LocateRow(store_, access, key);
+        bool waited = false;
+        auto found = [&] {  // the watch ends with the descent
+            const storage::ReadWatch watch(ahead != nullptr);
+            auto row = exec::LocateRow(store_, access, key);
+            waited = watch.waited();
+            return row;
+        }();
         if (ahead != nullptr) {
             // On the device's time here, or on the statement's park: refused
             // now, or the page a run before this one was refused at.
-            ahead->waited = storage::WaitedReads() != waited ||
-                            found.status().code() == StatusCode::kNotResident ||
+            ahead->waited = waited || found.status().code() == StatusCode::kNotResident ||
                             (found.ok() && found.value().page_id == storage::ParkedReadPage());
         }
         if (found.ok()) {
@@ -1741,7 +1745,8 @@ private:
                     packed & ((std::uint64_t{1} << kKeySetLeafBits) - 1));
             }
             if (Status s = ResolveCollected(steps, index, step, access, tuple_key,
-                                            RowidOf(rowids, tuple_key), &ahead);
+                                            RowidOf(rowids, tuple_key),
+                                            ToldOfRow(ahead, at, tuple_keys.size()));
                 !s.ok()) {
                 co_return s;
             }
@@ -2009,6 +2014,12 @@ private:
         return named != rowids.end() ? named->second : 0;
     }
 
+    // The window told whether row `at` of `n` waited: null where none is kept or no
+    // row follows.
+    AheadWindow* ToldOfRow(AheadWindow& ahead, std::size_t at, std::size_t n) const noexcept {
+        return read_ahead_ != 0 && at + 1 < n ? &ahead : nullptr;
+    }
+
     // `AheadWindow::TopUp` for `step`, nothing once the step has stopped. True at
     // the window's first asks: **the outermost step then gives its core back
     // once**, at the slice boundary's own terms, and the pages just asked for are
@@ -2023,7 +2034,8 @@ private:
 
     // Phase 2 for one collected tuple key: its row, resolved and handed to
     // `AcceptTupleAt`. A key that names no row now is a skip, never an error.
-    // `rowid` 0: none named, as `ResolveIndexedRow` has it.
+    // `rowid` 0: none named, as `ResolveIndexedRow` has it. `ahead` is told whether
+    // the row's fetch waited; null where no row follows.
     Status ResolveCollected(const std::vector<Step>& steps, std::size_t index, const Step& step,
                             const catalog::TableAccess& access, std::uint64_t tuple_key,
                             std::uint64_t rowid, AheadWindow* ahead) {
@@ -2036,9 +2048,12 @@ private:
         // report work not done - the exact number the quota exists to
         // save, and the one ANALYZE prices covering with.
         ++step_stats.index_rows_resolved;
-        const std::uint64_t waited = read_ahead_ != 0 ? storage::WaitedReads() : 0;
-        auto found = ResolveIndexedRow(access, tuple_key, rowid);
-        if (read_ahead_ != 0) ahead->waited = storage::WaitedReads() != waited;
+        auto found = [&] {
+            const storage::ReadWatch watch(ahead != nullptr);
+            auto row = ResolveIndexedRow(access, tuple_key, rowid);
+            if (ahead != nullptr) ahead->waited = watch.waited();
+            return row;
+        }();
         if (!found.ok()) {
             // Dangling: the tuple key names no row now. A committed key names
             // another row only after its row was deleted (K1); a rolled-back or
@@ -2222,7 +2237,8 @@ private:
             }
             ++counts[packed & ((std::uint64_t{1} << kUnionBranchBits) - 1)].rows_resolved;
             if (Status s = ResolveCollected(steps, index, step, access, packed >> kUnionBranchBits,
-                                            RowidOf(rowids, packed >> kUnionBranchBits), &ahead);
+                                            RowidOf(rowids, packed >> kUnionBranchBits),
+                                            ToldOfRow(ahead, at, tuple_keys.size()));
                 !s.ok()) {
                 co_return s;
             }
@@ -2523,7 +2539,8 @@ private:
                     if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
                 }
                 if (Status s =
-                        ResolveCollected(steps, index, step, access, tuple_key, rowid, &ahead);
+                        ResolveCollected(steps, index, step, access, tuple_key, rowid,
+                                         ToldOfRow(ahead, at, stream.rows.size()));
                     !s.ok()) {
                     co_return s;
                 }
@@ -4008,7 +4025,7 @@ private:
         //
         // **Only trail-replayable steps.** Invariant 9 lets a trail replace
         // a lookup and never a search, so a kScan step's rows could only
-        // ever be prefetched - and nothing prefetches. Recording them would
+        // ever be prefetched - and nothing prefetches from a trail. Recording them would
         // be paying a write per scanned row for a read nobody makes. The
         // test is the step's *kind* and its key set (CU-Q4), not how the row
         // was found.
