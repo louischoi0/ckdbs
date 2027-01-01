@@ -54,15 +54,12 @@
 // `docs/spec/txn.md` §3.3 and §6 and `heap-and-tuple.md` §3.4 own the
 // lifetime.
 //
-// A page whose every slot is a tombstone holds nothing reachable, and
-// `PageLiveSlots` is the predicate that says so - but **nothing reformats
-// such a page today**: `ChainAppend` only appends at the tail, so released
-// bytes come back only when DROP TABLE's reclaim frees the chain (BF-R7).
-//
-// The accepted cost: a value whose version merely died - superseded or
-// deleted - is not released at all; its bytes stay until the engine retires
-// the tombstone naming it, which makes the retire's reach a sizing input
-// (`heap-and-tuple.md` §3.4).
+// **A page whose every slot is a tombstone is used again** once no unit that
+// could hold a pointer into it lives (`varheap_reuse.hpp`,
+// `heap-and-tuple.md` §3.4b): it is set back to empty in its place in the
+// chain, and an append takes it ahead of the tail. A tombstone beside a live
+// value is a hole nothing uses, and no page leaves the chain before DROP
+// TABLE's reclaim frees it (BF-R7).
 //
 // ---- Authoritative, not advisory -----------------------------------------
 //
@@ -282,19 +279,26 @@ StatusOr<std::span<const std::byte>> PageRead(std::span<const std::byte, kPageSi
 // what makes it legal both as a rollback compensation replayed after a
 // crash (`recovery_undo.hpp` - no CLR) and as a redo application.
 //
-// **Frees no space.** Slots are dense and values are packed from the tail,
-// so one dead value in a live page is a hole nothing can use, and a page of
-// tombstones is not reused either (no reformat is built; see the header).
+// **Frees no space by itself.** Slots are dense and values are packed from the
+// tail, so one dead value in a live page is a hole nothing can use; only a page
+// of nothing but tombstones is used again (`PageReusable`).
 //
 // Fails with Corruption for a page that is not a kVarHeap page, and for a
 // slot past this page's directory - both meaning "this record is not this
 // page's". Never for a slot already released.
 Status PageRelease(std::span<std::byte, kPageSize> page, std::uint16_t slot);
 
-// How many of the page's slots still hold a value. `0` on a page whose
-// `PageSlotCount` is non-zero means every value it ever held is dead, so the
-// page could be reformatted in place; no engine path does so today.
+// How many of the page's slots still hold a value.
 std::uint16_t PageLiveSlots(std::span<const std::byte, kPageSize> page);
+
+// Whether `page` may be set back (SB1): a page of `owner_oid`'s chain, not the
+// chain's tail, with no live slot. Read under a hold.
+bool PageReusable(std::span<const std::byte, kPageSize> page, std::uint64_t owner_oid);
+
+// What a set-back makes of `page`, into `out`: empty, its owner and its chain
+// link kept.
+Status BuildEmptied(std::span<const std::byte, kPageSize> page,
+                    std::span<std::byte, kPageSize> out);
 
 std::uint16_t PageSlotCount(std::span<const std::byte, kPageSize> page);
 PageId PageNextPageId(std::span<const std::byte, kPageSize> page);
@@ -345,12 +349,18 @@ struct ChainAppendResult {
 // the tail is full, and returns the pointer to write into the tuple's cell
 // plus whatever growth it had to do (above).
 //
+// `reuse` lets it take a page set back (`PageStore::varheap_reuse`) ahead of
+// the tail. `[quiet-wrong]` **Only for an append under a transaction, whose
+// undo record and `VARHEAP_APPEND` go in under the hold this hands back**
+// (SB6): a set-back rests on every appender into the page having a start
+// stamp and an end record. The tail's hint never moves to such a page (SB7).
+//
 // Fails with NotImplemented if `value` is larger than kMaxValueSize - a
 // longer value is the caller's to cut (`BuildChunk`) - and with whatever the
 // store reports otherwise.
 StatusOr<ChainAppendResult> ChainAppend(storage::PageStore& store, PageId root,
                                         std::span<const std::byte> value,
-                                        std::uint64_t owner_oid);
+                                        std::uint64_t owner_oid, bool reuse = false);
 
 // Has the store remember the chain's tail, walking to it where no append to
 // this chain is remembered. For a caller about to append inside a no-refuse

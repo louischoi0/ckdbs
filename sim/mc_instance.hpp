@@ -61,6 +61,7 @@
 #include "kds/stats/cabin_store.hpp"
 #include "kds/storage/device_page_store.hpp"
 #include "kds/storage/memory_page_device.hpp"
+#include "kds/storage/varheap_reuse.hpp"
 #include "kds/txn/instance_visibility.hpp"
 #include "kds/txn/lock_table.hpp"
 #include "kds/txn/undo_log.hpp"
@@ -174,6 +175,7 @@ public:
     // and dropped relations it reclaimed whole.
     std::uint64_t LeavesFreed() const noexcept { return leaves_freed_; }
     std::uint64_t OwedReleased() const noexcept { return owed_released_; }
+    std::uint64_t VarHeapSetBack() const noexcept { return varheap_set_back_; }
     std::uint64_t RelationsReclaimed() const noexcept { return relations_reclaimed_; }
     std::uint64_t HeadEntriesPurged() const noexcept { return head_entries_purged_; }
 
@@ -256,7 +258,9 @@ private:
     // `McOptions::reclaim`'s, engaged with it.
     std::optional<sched::UnitStamps> unit_stamps_;
     std::optional<txn::OwedValues> owed_values_;
+    std::optional<varheap::PageReuse> varheap_reuse_;
     std::uint64_t owed_released_ = 0;
+    std::uint64_t varheap_set_back_ = 0;
     std::optional<server::StatementEpochs> epochs_;
     std::optional<exec::RetireQueue> retire_queue_;
     server::ReclaimCounters reclaim_counters_;

@@ -233,6 +233,7 @@ add_executable(kds_tests
     key_rebind_test.cpp
     tombstone_retire_test.cpp
     owed_values_test.cpp
+    varheap_reuse_test.cpp
     key_rebind_consumers_test.cpp
     key_update_test.cpp
     fu_premise_cells_test.cpp

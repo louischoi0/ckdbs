@@ -2006,7 +2006,7 @@ Status DevicePageStore::Stamp(PageId page_id, std::uint64_t lsn, StampKind kind)
     // A whole-page record clears the creation's mark (`Frame::never_landed`
     // says why); a row record's does not.
     if (whole_page) frame.never_landed = false;
-    if (kind == StampKind::kReformat) frame.owes_image = false;  // paid by its PAGE_INIT
+    if (kind == StampKind::kReformat) frame.owes_image = false;  // paid by that record
     // recLSN is the *oldest* LSN redo must replay to make the page whole,
     // so it is the minimum, not the first: a record logged after its page
     // is released can be stamped after a higher one (wal.md section 11-2).

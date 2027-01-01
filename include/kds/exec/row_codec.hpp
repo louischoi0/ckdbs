@@ -141,6 +141,9 @@ struct VarHeapSink {
     // holds the leaf and asks for the var-heap page to resolve the spill -
     // two cores deadlocked on page latches that never time out.
     const std::function<Status(const AppendedSpill&)>* on_append = nullptr;
+    // Whether a spill may take a var-heap page set back (`varheap::ChainAppend`).
+    // `[quiet-wrong]` Only with an `on_append` that logs under a transaction.
+    bool reuse = false;
 
     bool usable() const noexcept { return store != nullptr && root != kInvalidPageId; }
 };

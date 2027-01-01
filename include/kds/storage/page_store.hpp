@@ -34,6 +34,10 @@ namespace kds::wal {
 void NoteStamp(PageId page, std::uint64_t lsn) noexcept;  // `wal/stamp_audit.hpp` (DZ-S1)
 }  // namespace kds::wal
 
+namespace kds::varheap {
+class PageReuse;
+}
+
 namespace kds::storage {
 
 // Which of PageStore::Get()/GetForRead() a page walk should fetch through.
@@ -309,10 +313,11 @@ public:
         return PageRef(this, page_id, bytes.value(), frame);
     }
 
-    // `Get` for a caller that logs a `PAGE_INIT` of the page before it changes
-    // a byte, and stamps it with `StampReformat` under this same hold: the
-    // image the frame owes is not logged, because the `PAGE_INIT` is the
-    // whole-page record that pays the debt (`wal.md` §10). **A caller that
+    // `Get` for a caller that logs a whole-page record of the page - a
+    // `PAGE_INIT`, or the image of what it is about to become - before it
+    // changes a byte, and stamps it with `StampReformat` under this same hold:
+    // the image the frame owes is not logged, because that record pays the
+    // debt (`wal.md` §10). **A caller that
     // gives the page back without that stamp leaves the debt standing**, for
     // the next write fetch to pay.
     StatusOr<PageRef> GetForReformat(PageId page_id) {
@@ -780,6 +785,13 @@ public:
             (static_cast<std::uint64_t>(root) << 32) | tail, std::memory_order_relaxed);
     }
 
+    // **The emptied var-heap pages** (`varheap_reuse.hpp`), which a release
+    // notes and an append asks ahead of the tail. Set before any core runs a
+    // statement, and outliving every one; null - a fixture's - notes and
+    // reuses none.
+    varheap::PageReuse* varheap_reuse() const noexcept { return varheap_reuse_; }
+    void SetVarHeapReuse(varheap::PageReuse* reuse) noexcept { varheap_reuse_ = reuse; }
+
 private:
     // 2^10 = 1,024 chains before two share a slot (BN-R8); 8 KiB a store.
     // A slot is `root << 32 | tail`, so a lookup tells its own root from
@@ -791,6 +803,7 @@ private:
         return (static_cast<std::uint64_t>(root) * 0x9E3779B97F4A7C15ull) >> (64 - kTailHintBits);
     }
     std::array<std::atomic<std::uint64_t>, kVarHeapTailHints> varheap_tail_hints_{};
+    varheap::PageReuse* varheap_reuse_ = nullptr;
 
 protected:
     // Set before any core runs a statement, then constant.
@@ -873,7 +886,7 @@ public:
         return Status::OK();
     }
 
-    // The stamp of the `PAGE_INIT` a `GetForReformat` caller logged: a
+    // The stamp of the whole-page record a `GetForReformat` caller logged: a
     // whole-page stamp that also pays the image the frame owes.
     virtual Status StampReformat(PageId page_id, std::uint64_t lsn) {
         return StampWholePage(page_id, lsn);

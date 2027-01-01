@@ -29,6 +29,7 @@
 #include "kds/exec/type_literals.hpp"
 #include "kds/storage/anchor_page.hpp"
 #include "kds/storage/btree/btree.hpp"
+#include "kds/storage/varheap_reuse.hpp"
 #include "kds/storage/tagged_cell.hpp"  // varchar(N)'s bounds are the cell width's
 #include "kds/server/mount_recovery.hpp"  // SHOW META's recovery block (RC09)
 #include "kds/sched/scheduler.hpp"       // SHOW META's group accounting (sched.md 4)
@@ -81,6 +82,7 @@
 #include "kds/exec/plan_ddl.hpp"
 #include "kds/exec/plan_printer.hpp"
 #include "kds/exec/catalog_spills.hpp"
+#include "kds/txn/varheap_release.hpp"
 #include "kds/exec/index_key.hpp"
 #include "kds/exec/purge_key.hpp"
 #include "kds/exec/row_codec.hpp"
@@ -3727,6 +3729,18 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         tally("released", owed.released);
         tally("refused", owed.refused);
         tally("forgotten", owed.forgotten);
+    }
+    // **The emptied var-heap pages** (VHEAP-AA-001-S3,
+    // `storage/varheap_reuse.hpp`), the instance's.
+    section("varheap_reuse");
+    {
+        const varheap::PageReuse* reuse = page_store_.varheap_reuse();
+        const varheap::PageReuse::Counters pages =
+            reuse != nullptr ? reuse->counters() : varheap::PageReuse::Counters{};
+        os << " varheap_pages_noted=" << pages.noted << " varheap_pages_dropped=" << pages.dropped
+           << " varheap_pages_pending=" << pages.pending
+           << " varheap_pages_set_back=" << pages.set_back
+           << " varheap_pages_listed=" << pages.listed << " varheap_pages_lost=" << pages.lost;
     }
     // **`sys.indexes`' usage store** (DF-S3), the instance's: new indexes a
     // full part could not take, whose counts the view lacks.
@@ -13084,7 +13098,8 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         auto row = exec::EncodeRow(
             ta.schema, ta.layout, row_id, body,
             exec::VarHeapSink{&page_store_, ta.varheap_page_id, &spills, ta.oid,
-                              log_spill ? &log_spill : nullptr});
+                              log_spill ? &log_spill : nullptr,
+                              /*reuse=*/scope.txn != nullptr});
         if (!row.ok()) return row.status();
         encoded = std::move(row.value());
         return Status::OK();
@@ -14002,39 +14017,33 @@ StatusOr<bool> CommandDispatcher::StepTombstoneRetire(std::uint32_t budget) {
 StatusOr<bool> CommandDispatcher::StepOwedRelease(std::uint32_t budget) {
     txn::OwedValues* owed = txn_ != nullptr ? txn_->owed_values() : nullptr;
     if (owed == nullptr || locks_ == nullptr || unit_stamps_ == nullptr) return false;
-    const sched::MonoTimeNs until = NowNs() + kOwedStepNs;
+    const sched::MonoTimeNs begun = NowNs();
+    const sched::MonoTimeNs until = begun + kOwedStepNs;
+    // The pages first, in half the step: behind a queue of values that never
+    // empties they would have no turn.
+    const Status pages = StepPageReuse(budget, begun + kOwedStepNs / 2);
     owed->Advance(*txn_, *unit_stamps_);
     // The first failure is the caller's to report. A value that failed leaks,
     // and the ones after it still go; a relation that could not be opened
     // keeps its values, and the relations after it still have their turn.
-    Status failed = Status::OK();
+    Status failed = pages;
     bool spent = false;
     for (const std::uint32_t rel_oid : owed->ReadyRelations()) {
         if (spent || budget == 0) break;
-        // `[quiet-wrong]` RL2: under the relation's `IX`, asked without
-        // waiting, no drop holds its `X`; and with the memo made current under
-        // it, an oid that is found still owns every page the queue names. A
-        // release checks a page's type and not its owner.
+        // `[quiet-wrong]` RL2: a release checks a page's type and not its owner.
         const std::uint64_t holder = NextReadHolder();
         txn::LockHoldings holdings;
         const ReleaseAtScopeEnd give_back{*locks_, holder, holdings};
-        auto took = locks_->TryAcquire(holder, txn::LockKey::Relation(rel_oid),
-                                       txn::LockMode::kIntentionExclusive, holdings);
-        if (!took.ok()) {
-            if (failed.ok()) failed = took.status();
-            continue;
-        }
-        if (!took.value()) continue;  // a DDL holds the relation: asked again next step
-        catalog_.Revalidate();
-        auto access = catalog_.InitTableAccess(static_cast<catalog::Oid>(rel_oid));
-        if (!access.ok()) {
-            if (access.status().code() == StatusCode::kNotFound) {
+        auto found = HoldLiveRelation(holder, rel_oid, holdings);
+        if (!found.ok()) {
+            if (found.status().code() == StatusCode::kNotFound) {
                 owed->Forget(rel_oid);
             } else if (failed.ok()) {
-                failed = access.status();
+                failed = found.status();
             }
             continue;
         }
+        if (!found.value()) continue;  // a DDL holds the relation: asked again next step
         // The clock is asked after each value: one can be 129 chunks, each a
         // page that may have to be read.
         txn::OwedValues::Tally released;
@@ -14055,7 +14064,104 @@ StatusOr<bool> CommandDispatcher::StepOwedRelease(std::uint32_t budget) {
         owed->Settle(released, refused);
     }
     if (!failed.ok()) return failed;
-    return owed->counters().pending.values != 0;
+    const varheap::PageReuse* reuse = page_store_.varheap_reuse();
+    return owed->counters().pending.values != 0 ||
+           (reuse != nullptr && reuse->counters().pending != 0);
+}
+
+StatusOr<bool> CommandDispatcher::HoldLiveRelation(std::uint64_t holder, std::uint64_t rel_oid,
+                                                   txn::LockHoldings& holdings) {
+    auto took = locks_->TryAcquire(holder, txn::LockKey::Relation(rel_oid),
+                                   txn::LockMode::kIntentionExclusive, holdings);
+    if (!took.ok()) return took.status();
+    if (!took.value()) return false;
+    catalog_.Revalidate();
+    auto access = catalog_.InitTableAccess(static_cast<catalog::Oid>(rel_oid));
+    if (!access.ok()) return access.status();
+    return true;
+}
+
+Status CommandDispatcher::StepPageReuse(std::uint32_t budget, sched::MonoTimeNs until) {
+    varheap::PageReuse* const reuse = page_store_.varheap_reuse();
+    if (reuse == nullptr) return Status::OK();
+    Status failed = Status::OK();
+    bool spent = false;
+    // One page done: the step ends at its budget or its clock.
+    const auto done = [&] {
+        spent = --budget == 0 || (clock_ != nullptr && NowNs() >= until);
+    };
+    const auto lose = [&](std::uint64_t oid, PageId page, const Status& s) {
+        reuse->Lose(oid, page);
+        if (failed.ok()) failed = s;
+    };
+    for (const std::uint64_t oid : reuse->Owing()) {
+        if (spent || budget == 0) break;
+        // `[quiet-wrong]` OW1: these relations' writers run under no
+        // transaction and log outside the page's hold, so no stamp covers them.
+        if (std::ranges::find(exec::kVarHeapCatalogRelations, oid) !=
+            std::ranges::end(exec::kVarHeapCatalogRelations)) {
+            reuse->Forget(oid);
+            continue;
+        }
+        const std::optional<std::uint64_t> stamp = reuse->StampOf(oid);
+        if (stamp.has_value() && !unit_stamps_->AllPast(*stamp)) continue;
+        // `[quiet-wrong]` RL2 for the set-back: a drop's reclaim rests on no
+        // record of its pages after its commit, an image included.
+        const std::uint64_t holder = NextReadHolder();
+        txn::LockHoldings holdings;
+        const ReleaseAtScopeEnd give_back{*locks_, holder, holdings};
+        auto found = HoldLiveRelation(holder, oid, holdings);
+        if (!found.ok()) {
+            if (found.status().code() == StatusCode::kNotFound) {
+                reuse->Forget(oid);
+            } else if (failed.ok()) {
+                failed = found.status();
+            }
+            continue;
+        }
+        if (!found.value()) continue;
+        const storage::DrainOnPressure drain(page_store_);
+
+        // ---- The set-back (SB3 to SB5), once the batch's stamp is past ------
+        if (stamp.has_value()) {
+            while (!spent) {
+                const std::optional<PageId> page = reuse->TakeAwaiting(oid);
+                if (!page.has_value()) break;
+                auto set_back = txn::SetBackVarHeapPage(page_store_, wal_, oid, *page);
+                if (set_back.ok() && set_back.value()) {
+                    reuse->List(oid, *page);
+                } else {
+                    lose(oid, *page,
+                         set_back.ok() ? Status::Corruption(
+                                             "var-heap page " + std::to_string(*page) +
+                                             " awaiting its set-back is not an emptied page of "
+                                             "its relation")
+                                       : set_back.status());
+                }
+                done();
+            }
+            if (reuse->StampOf(oid).has_value()) continue;
+        }
+
+        // ---- The look (SB1, SB2): off the list under the page's hold, which
+        // excludes an append's, and the stamp after the last of them ---------
+        bool awaits = false;
+        while (!spent) {
+            const std::optional<PageId> page = reuse->TakeNoted(oid);
+            if (!page.has_value()) break;
+            auto held = page_store_.GetForRead(*page);
+            if (held.ok()) {
+                const bool empty = varheap::PageReusable(held.value().bytes(), oid);
+                reuse->Settle(oid, *page, empty);
+                awaits = awaits || empty;
+            } else {
+                lose(oid, *page, held.status());
+            }
+            done();
+        }
+        if (awaits) reuse->Stamp(oid, unit_stamps_->Advance());
+    }
+    return failed;
 }
 
 void CommandDispatcher::QueueIndexPurges() {
@@ -20021,7 +20127,8 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         auto encoded = exec::EncodeAssigned(
             ta.schema, ta.layout, id, payload_copy, assigned,
             exec::VarHeapSink{&page_store_, ta.varheap_page_id, /*appended=*/nullptr, ta.oid,
-                              log_spill ? &log_spill : nullptr});
+                              log_spill ? &log_spill : nullptr,
+                              /*reuse=*/scope.txn != nullptr});
         if (!encoded.ok()) return encoded.status();
 
         // ---- The index half, first (WAL-AE-001, proof §1 (iii)) -----------

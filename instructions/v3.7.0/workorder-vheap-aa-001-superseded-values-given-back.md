@@ -1,7 +1,7 @@
 # Work order VHEAP-AA-001 - the var-heap given back: a superseded value released once no reader can reach it, and its page used again
 
 Status: **OPENED 2026-12-31 under auto gate** (runner run 1798757636160, on
-`wf-vheap-aa-001` from `7919c0ccd`); **S0 to S2 landed**, S3 is next. Written
+`wf-vheap-aa-001` from `7919c0ccd`); **S0 to S3 landed**, S4 is next. Written
 2026-12-30. New category `VHEAP`, new letters
 (`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the category's row is
 added by the commit that adds this file). `001` follows no order. It takes
@@ -258,7 +258,20 @@ Adopted at S2, **CLA's proposal, adopted under auto gate (runner run 17987595022
 | the counters | `sys.meta`, section `owed_values`, for the instance | no figure a relation |
 | the latch | `kOther`, a leaf, null at one core | its waits are not told apart from other leaves' |
 
-Q4 to Q8 stay unmarked until the stage that needs each.
+Adopted at S3, **CLA's proposal, adopted under auto gate (runner run 1798762930016)**:
+
+| | adopted | trade-off |
+|---|---|---|
+| S3's method | `DEV-ASIS`: its figures are page counts and value bytes, not times | no time is read across its cells |
+| SB1 | one stamp after the step's last look at a relation's pages, not one under each page's hold | none found: no append can land between a look and the stamp |
+| Q5 | (a): an emptied page stays in its relation's chain | the chain never shrinks |
+| the page set back | logged as a page image, no new record kind | a packed image a page |
+| the lists | memory only, 2^20 pages for the instance; one past it is dropped and counted | a dropped page is space until `DROP TABLE` |
+| the step | S2's 50 ms tick made 10 ms, pages first in half of its 2 ms | up to a fifth of core 0 while values or pages are owed; two latches a tick when none is |
+| a checkpoint's run | no unit: no grace waits for it `[quiet-wrong]` | it also unblocks the free of an unlinked btree leaf, which rests on BTREE-AB-001's own gate 1 and 3 |
+| Q6 | (a): the random cells keep 33.9 % and 76.4 % of a chain's value bytes dead at their plateaus, over the 30 % bar, so **S5 is open** | one new record kind and its gate |
+
+Q4, Q7 and Q8 stay unmarked until the stage that needs each.
 
 ## 5. Stages
 
@@ -363,11 +376,11 @@ superblock move, no configuration key.
 - [implemented] An `UPDATE` that assigns a spilled column and an insert over a tombstone (IO-8) owe the
   old value at their commit; core 0's tick releases it after the two graces of RL1, under the relation's
   `IX`. Counted in `sys.meta`'s `owed_values`; the queue's row is in `rules.md` §3 (R9).
-- [verified] The proof's Y1 to Y7 are cells and pass, with 15 more, in `tests/owed_values_test.cpp` and
+- [verified] The proof's Y1 to Y7 are cells and pass, with 14 more, in `tests/owed_values_test.cpp` and
   `tests/expeditor_test.cpp`. Each rule taken out fails its own cell: the resolve (Y1), the drop at a
   rollback (Y2), the note's place (both Y3), both stamps (Y4, Y5), the second alone (Y5), the oid (Y6),
   the `IX`, no DDL open at either ask, the turn between relations.
-- [verified] The two-core rig: a reader held across 2,400 superseded values on the other core reads every
+- [verified] The two-core rig: a reader held across 2,400 superseded values, it and the writer on core 1 and the driver on core 0, reads every
   one whole, and all are released after it ends.
 - [verified] Crashes: a cut at every record of an update, its commit and its releases (Y7); `ckdbs-sim`
   at 804 pairs of seed and operation count, 562 values released; 60 longer runs with device faults;
@@ -394,3 +407,55 @@ Landed at `5879b7a2c`. Offered to `dev`: merged at `a6ac0d3ba` and uploaded with
 skipped; the suite above ran on the same build inputs.
 [paused] **The group's tag is owed**: `v3.7.12`, annotated on `5879b7a2c`, was not made, here or on the
 remote. The runner's gate refused both the upload and the local tag.
+
+### S3 - the page used again, 2026-12-31
+
+On `wf-vheap-aa-001` from `0f5a95e93`. `include/kds/storage/varheap_reuse.hpp`,
+`CommandDispatcher::StepPageReuse`; the contract is `heap-and-tuple.md` §3.4b. No record kind, no
+superblock move, no configuration key.
+`bench/v3.7.11/results-vheap-aa-001-s3-v3.7.11-106-g0f5a95e93.md`.
+
+- [implemented] A var-heap page that is not its chain's tail and holds no live value is noted by the
+  release that emptied it, looked at, waited out for one grace, set back by a page image and offered to
+  its relation's next appends ahead of the tail. Counted in `sys.meta`'s `varheap_reuse`.
+- [verified] Y8 to Y15 are cells in `tests/varheap_reuse_test.cpp`. On the tree before the two reviews'
+  fixes each of eleven lines was taken out and its own cell failed: SB3's stamp, SB6's second ask, SB2's
+  delisting, SB4's order, its image and its kept link, SB1's link test, the growth's note, the `IX`, the
+  oid, SB6's hold over an append's records. They were not taken out again after the fixes.
+- [measured] H3 holds: 10,000 rows of 3,072 B rewritten whole ten times keep 8,911 pages from pass 2 to
+  10. With no pause between passes the chain ends at 6,301 pages for 5,000 loaded (`DEV-ASIS`, one core).
+- [measured] H4 and Q6: at the random cells' plateaus 33.9 % and 76.4 % of a chain's value bytes stay
+  dead at two and 39 values a page, none at one. Over the 30 % bar, so S5 is open (§4a).
+- [verified] The first build missed H3's bar by 441 pages. A checkpoint's parked run held every grace:
+  the cadence off, one random cell fell from 9,479 pages to 4,371 on the same binary. The run is now no
+  unit. It held S2's releases and the free of an unlinked btree leaf too.
+- [improved] The step's tick is 10 ms, 50 ms in S2.
+- [discarded] A second stamp word for the var-heap's graces alone: BTREE-AB-001's proof already says a
+  checkpoint's ids are frame ids, so the one word serves.
+
+Review (`critics-developer`), two passes. First, of the whole diff, no wrong answer found; applied: an
+unreadable listed page no longer fails a write, Y11 laid out again to cover a page a rollback emptied,
+the proof's §7 restated, the stamp asked before the `IX`, a dead branch, and the texts it named. Second,
+of what changed after it: the checkpoint claim holds; applied: **an unreadable listed page sends the
+append to the tail at once** (the first fix walked the whole list, which under a stopped log could run
+the pool out inside a no-refuse window and abort), Y11 no longer accepts a lost update, the checkpoint
+cell asserts where the run is parked, a lasting failure is logged once, and the texts. Rejected: a floor
+on `varheap_set_back` in `ckdbs-sim-mc`, since no other counter there has one. Kept in part: of the cells
+it recommended, the unreadable page, the declaration relation and a chained value across a crash are
+built; a live two-core step is Y15's in part only, its step ending before its appends begin. The second
+pass's fixes were not reviewed again.
+
+- [verified] Crashes: a log cut at every record of two set-backs of one page and its reuse (Y11);
+  `ckdbs-sim` at 804 pairs of seed and operation count, 60 longer runs with device faults, and six of
+  3,000 operations read for it, 60 to 178 pages set back in each; `scripts/sim.sh` 359 runs, 0 failures.
+  `ckdbs-sim-mc` over S2's 1,600 seeds, 0 failed, **set back no page**: its histories are too short. Over
+  400 longer ones (`--heap`, 60 transactions at two cores and 120 at three) it set back 1,287 pages and
+  released 55,233 values, 384 crashes, 0 failed. `--churn` at 120 transactions ran out of its 400 s and
+  is not read.
+
+Suite, on the landed tree, `ctest -LE bs-nightly`: **6,825 passed, 0 failed, 2 skipped, 2 disabled**.
+Overhead not measured; measured at the milestone's close, where the 10 ms tick's p50 and p99 are read.
+**Over its budget**: several times the 25 minutes of wall clock, most of it two whole suites, eleven
+removals' rebuilds, the simulators and the driver's two fixes; cut, a second repetition of each plateau
+cell and a cell above one core.
+No tag: the group is S3 and S4. S2's tag is still owed.

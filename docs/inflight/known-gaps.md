@@ -3515,20 +3515,25 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   (`bench/v3.3.0/results-cf-s0-premise-v3.3.0-97-g3d628df4.md`); an opted
   point read still pays it. The gate's own saving is unmeasured until
   CF-S2's close.
-- **KG-117. A released var-heap slot's space is not used again, and a value
-  owed at a stop is never released** (narrowed by VHEAP-AA-001-S2, verified
-  at the stage's commit): a superseded value and a rebound tombstone's are
-  released once no reader can reach them (`heap-and-tuple.md` §3.4a), but a
-  released slot keeps its bytes and no emptied var-heap page is set back, so
-  a relation whose rows are rewritten still grows by one value a rewrite: a
-  thousand assignments of one 1 MiB value keep 1 GiB until `DROP TABLE`.
-  VHEAP-AA-001-S3 is the stage that uses the page again.
-  **What the release itself loses**, each space until `DROP TABLE`: the
-  values pending at a stop or a crash (the queue is memory only; nothing
-  finds them after a mount), one past the queue's 2^20
-  (`owed_values_dropped`), one whose release failed (`owed_values_refused`).
-  The driver has 2 ms in each 50 ms; its rate against a sustained rewrite is
-  unmeasured.
+- **KG-117. A released var-heap slot's space is used again only with its
+  whole page, and what a stop leaves is never found** (narrowed by
+  VHEAP-AA-001-S2 and -S3, verified at S3's commit): a superseded value is
+  released and a page of nothing but released slots takes new values
+  (`heap-and-tuple.md` §3.4a, §3.4b). What is left:
+  - **A half-dead page keeps its dead bytes** until its last value goes.
+    Under random updates at the plateau: 33.9 % of a chain's value bytes at two
+    values a page, 76.4 % at 39 a page, none at one (Q6 (a), which opens S5;
+    `bench/v3.7.11/results-vheap-aa-001-s3-v3.7.11-106-g0f5a95e93.md`).
+  - **After a stop or a crash** the values pending and the pages tracked are
+    forgotten; VHEAP-AA-001-S4 is the stage that finds emptied pages again.
+  - **What each step can lose**, space until `DROP TABLE`: a value or a page
+    past 2^20 (`owed_values_dropped`, `varheap_pages_dropped`), one whose
+    release or set-back failed (`owed_values_refused`, `varheap_pages_lost`).
+  - **The chain never shrinks**: a relation keeps the pages it once needed.
+  - **A rewrite faster than the step grows the chain by what the step is
+    behind**: pages have 1 ms of every 10 ms of core 0, values the rest of 2 ms.
+    Ten passes with no pause between them held 6,301 pages for 5,000 loaded,
+    in the same file.
 - **KG-542. What a value longer than a page costs and nothing bounds**
   (TYPE-AA-001-S5, verified at the stage's commit):
   - **Its log is about 2.05 times its bytes** (measured at S0): each append
