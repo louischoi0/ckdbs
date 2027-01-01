@@ -198,7 +198,7 @@ may say instead.
 **Brought back 2027-01-01 on the operator's word**, as an option offered whether
 or not it shows a gain, provided it costs nothing and breaks nothing
 (`instructions/v3.7.0/raft-marks-2027-01-01.md` §1; the order's S6):
-`warm_pages_in_flight`, 0 (off) by default. This note's gate was not what let it
+`warm_keys_per_second`, 0 (off) by default. This note's gate was not what let it
 in, and every other row of §5 stays under it.
 
 ## 8. Operator decisions this note leaves open

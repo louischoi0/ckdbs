@@ -694,11 +694,11 @@ public:
         // many a search reads its vectors by in one park (`page.md` §12.2); 0
         // is off. 16 is IO-AF-001-S4's reading (§12.1).
         std::uint32_t read_ahead_pages = 16;
-        // **`warm_pages_in_flight`** (IO-AE-001-S6, `page.md` §12.3): the
-        // instance's bound on the pages its `WARM`s have asked the disk queue
-        // for and not yet had read. **0, the default, is off**: a `WARM` is
-        // accepted and every key of it let go.
-        std::uint32_t warm_pages_in_flight = 0;
+        // **`warm_keys_per_second`** (IO-AE-001-S6, `page.md` §12.3): the
+        // keys the instance's `WARM`s together may ask for in a second.
+        // **0, the default, is off**: a `WARM` is accepted and every key of
+        // it let go.
+        std::uint32_t warm_keys_per_second = 0;
         // B-ring's slots a core. Not a file key: the tests' handle on a full
         // queue and on a queue the kernel refuses to create.
         unsigned disk_queue_ring_depth = storage::RingDiskQueue::kRingDepth;

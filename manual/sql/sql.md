@@ -3090,7 +3090,7 @@ WARM line WHERE order_no = 7 AND line_no = 3 -- an embedded primary key, whole
 in its buffer pool, **on a best effort**, and is answered `WARM` before any page is
 read. The statement that uses the rows is sent after it, on any connection.
 
-**It does nothing until the server's `warm_pages_in_flight` is set above 0**
+**It does nothing until the server's `warm_keys_per_second` is set above 0**
 (`manual/server/server.md`; `0` by default): a `WARM` is then still checked and
 answered, and every key of it is let go.
 
@@ -3101,8 +3101,8 @@ Verified in `HandleWarm` / `RunWarm`, `tests/warm_test.cpp`,
 - **No answer depends on it.** It locks nothing, reads no row and writes nothing,
   and a later statement answers the same with it or without.
 - **The reply says nothing of the outcome**: not whether the keys exist, not whether
-  a page was read. A key may be let go at any time - the server busy, the table being
-  altered or dropped, more than 128 keys - and that is never an error. `SHOW META`'s `warm`
+  a page was read. A key may be let go at any time - the server's keys a second
+  spent, the table being altered or dropped, more than 128 keys - and that is never an error. `SHOW META`'s `warm`
   block counts what was brought in, what was used and what was let go, by cause.
 - **Keys only**: the tuple key with `=` or `IN`, or every column of a `BTREE`'s embedded
   primary key with `=`. Any other condition, a subquery, a view and a `HEAP` table are

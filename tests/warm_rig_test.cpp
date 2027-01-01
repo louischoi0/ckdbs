@@ -78,9 +78,9 @@ TEST(WarmRigTest, WarmsParkBesideReadsSplitsAndDeletesOfBothCoresAndChangeNoAnsw
 
     rig.memory_device()->SetNoWait(storage::MemoryPageDevice::NoWait::kUntilWarmed);
     std::optional<storage::ThreadDiskQueue> queue(std::in_place, rig.device());
-    queue->set_hint_budget(sched::DiskQueue::kMaxHintBudget);
     queue->Start(4, &rig.wakers());
     for (std::uint32_t core : {0u, 1u}) rig.core(core).dispatcher().set_disk_queue(&*queue);
+    for (std::uint32_t core : {0u, 1u}) rig.core(core).dispatcher().warm_rate().Set(1'000'000);
 
     // Core 0: a warm of sixteen keys, then a read of one of them, over and
     // over. Core 1: inserts between those keys, whose splits move them, and

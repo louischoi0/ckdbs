@@ -288,8 +288,8 @@ before any is asked for. It says nothing of how many keys exist or how many
 pages were resident, and no later statement can read its outcome but in
 `sys.meta`.
 
-**It is an option, off by default.** `warm_pages_in_flight`, 0 to 64, is the
-instance's bound on pages asked for and not yet read, and 0 is off: a `WARM` is
+**It is an option, off by default.** `warm_keys_per_second`, 0 to 2,000, is how
+many keys the instance's `WARM`s together may ask for in a second, and 0 is off: a `WARM` is
 then parsed, bound, answered `WARM` and let go whole, counted `warm_dropped_off`.
 It is not refused, since a refusal would fail the transaction of a client that
 sends one wherever an operator had switched it off. Nothing of it runs in an
@@ -335,10 +335,16 @@ known to refuse the flag only once it has: the one descent that meets that first
 refusal reads its pages in place, and no key after it is asked. Resolving the
 relation at acceptance reads the catalog as any statement's does.
 
-**It is bounded.** At most 128 keys a statement, 8 passes and 1 s; at most 32
-warms live on a core, one past them dropped at acceptance; and at most
-`warm_pages_in_flight` hints in flight for the instance, over every core and
-warm. All but the last are constants, `[provisional]`. A key refused for want of
+**It is bounded, by its rate first.** What a warm costs the sessions beside it is a
+descent, a page copied in and a page gone from the pool for each key, so the
+instance's keys a second are what bounds it: keys past `warm_keys_per_second` are
+let go at acceptance, counted `warm_dropped_rate`, one rate for every core and
+session. 128 keys may be taken at once after an idle time, and no more however long it was.
+A bound on reads in flight is not one on the rate: a refused
+read that does not wait starts the device's own. Beside the rate: at most 128 keys a
+statement, 8 passes and 1 s; at most 32 warms live on a core, one past them
+dropped at acceptance; and at most 64 hints in flight for the instance, over every
+core and warm. Those are constants, and every figure here is `[provisional]`. A key refused for want of
 room is asked again at the next pass. **A live warm is a unit**
 (`sched/unit_stamps.hpp`): until it ends, a second or little more, no leaf unlinked and no
 superseded value noted since it began is given back.
@@ -364,13 +370,13 @@ page (`eviction.md` EV3, EV7).
 
 | field | counts |
 |---|---|
-| `warm_pages_in_flight` | the bound in force; 0 is off |
+| `warm_keys_per_second` | the rate in force; 0 is off |
 | `warm_statements`, `warm_keys` | warms accepted, and the keys they named |
 | `warm_keys_no_read`, `warm_keys_read` | keys whose leaf was reached with nothing asked of the disk queue, and through it. The first is not "resident": a page the operating system's cache held was copied in |
 | `warm_parks` | parks, each one `io.page_read` event: to be taken out of that event's count to read the statements' own |
 | `warm_pages_read`, `warm_pages_used`, `warm_pages_untouched` | pages a warm faulted in; those a foreground fetch then hit; those that left the pool unhit |
 | `warm_reads_asked`, `warm_reads_refused` | hints the disk queue took and refused |
-| `warm_dropped_<cause>` | keys let go: `key_cap` (past 128), `busy` (32 warms live on the core), `no_reader` (no reactor, clock or disk queue that completes later), `off` (`warm_pages_in_flight = 0`), `device` (cannot refuse a read), `relation` (held by a DDL, dropped, or not in this core's memo), `pool` (no frame), `moved` (the tree divided faster than the descent), `room` (no queue room within the passes), `deadline`, `failed` (the descent failed; the statement that needs the key says how) |
+| `warm_dropped_<cause>` | keys let go: `key_cap` (past 128), `busy` (32 warms live on the core), `no_reader` (no reactor, clock or disk queue that completes later), `rate` (past the keys a second), `off` (`warm_keys_per_second = 0`), `device` (cannot refuse a read), `relation` (held by a DDL, dropped, or not in this core's memo), `pool` (no frame), `moved` (the tree divided faster than the descent), `room` (no queue room within the passes), `deadline`, `failed` (the descent failed; the statement that needs the key says how) |
 
 A drop is never an error, and a stop drops every warm.
 

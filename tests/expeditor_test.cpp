@@ -929,24 +929,23 @@ TEST_F(ExpeditorTest, TheDiskQueueInForceIsChosenAtStartAndNamedInSysMeta) {
     }
 }
 
-// IO-AE-001-S6: `warm_pages_in_flight` reaches whichever backend is in force,
-// and at 0, the default, a `WARM` is accepted and let go.
-TEST_F(ExpeditorTest, AWarmsBudgetIsTheKeysOnEitherBackendAndOffByDefault) {
+// IO-AE-001-S6: a `WARM` runs on either backend at the rate the key names, and
+// at 0, the default, is accepted and let go.
+TEST_F(ExpeditorTest, AWarmsRateIsTheKeysOnEitherBackendAndOffByDefault) {
     for (const bool ring : {false, true}) {
-        for (const std::uint32_t budget : {0U, 32U}) {
+        for (const std::uint32_t rate : {0U, 500U}) {
             Expeditor::Config config = ConfigAt(/*cores=*/1);
-            ASSERT_EQ(config.warm_pages_in_flight, 0U);
+            ASSERT_EQ(config.warm_keys_per_second, 0U);
             const std::string tag =
-                std::string(ring ? "ring" : "thread") + "-" + std::to_string(budget);
+                std::string(ring ? "ring" : "thread") + "-" + std::to_string(rate);
             config.data_file = (dir_ / (tag + ".db")).string();
             config.wal_dir = (dir_ / (tag + ".wal")).string();
             config.disk_queue_ring = ring;
-            config.warm_pages_in_flight = budget;
+            config.warm_keys_per_second = rate;
             auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
             ASSERT_TRUE(opened.ok()) << opened.status().message();
             Expeditor& db = *opened.value();
             ASSERT_TRUE(Started(db.Start()));
-            EXPECT_EQ(db.disk_queue()->hint_budget(), budget) << tag;
             RunningInstance running(db, config.debug_text_port);
             ASSERT_TRUE(running.Run()) << "the debug text port never accepted";
             const int c = running.client();
@@ -954,11 +953,11 @@ TEST_F(ExpeditorTest, AWarmsBudgetIsTheKeysOnEitherBackendAndOffByDefault) {
                       0u);
             EXPECT_EQ(SendLine(c, "WARM t WHERE id IN (1, 3)").rfind("WARM", 0), 0u) << tag;
             const std::string meta = SendLine(c, "SHOW META");
-            EXPECT_EQ(testing_view::MetaField(meta, "warm_pages_in_flight"),
-                      std::optional<std::string>(std::to_string(budget)))
+            EXPECT_EQ(testing_view::MetaField(meta, "warm_keys_per_second"),
+                      std::optional<std::string>(std::to_string(rate)))
                 << tag;
             EXPECT_EQ(testing_view::MetaField(meta, "warm_dropped_off"),
-                      std::optional<std::string>(budget == 0 ? "2" : "0"))
+                      std::optional<std::string>(rate == 0 ? "2" : "0"))
                 << tag;
             EXPECT_TRUE(running.Stop().ok()) << tag;
         }

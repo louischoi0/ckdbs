@@ -69,7 +69,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "aggregate_max_groups",  "aggregate_max_distinct", "sort_max_rows",
             "join_build_max_rows",   "scan_kernel",  "pass_emptied_leaves",
             "join_order",  "statistics_update", "disk_queue", "read_ahead_pages",
-            "warm_pages_in_flight",
+            "warm_keys_per_second",
             "lock_wait_fault_net_ms",
             "plan_holder_max_plans", "plan_holder_ddl_per_minute",
             "max_locks_per_txn",     "tcp_keepalive_s",
@@ -513,12 +513,12 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
             std::to_string(storage::PageStore::kMaxReadAheadPages) + ", not " +
             std::to_string(read_ahead_pages));
     }
-    if (Status s = number("warm_pages_in_flight", warm_pages_in_flight); !s.ok()) return s;
-    if (warm_pages_in_flight > sched::DiskQueue::kMaxHintBudget) {
+    if (Status s = number("warm_keys_per_second", warm_keys_per_second); !s.ok()) return s;
+    if (warm_keys_per_second > WarmRate::kMaxKeysPerSecond) {
         return Status::InvalidArgument(
-            file.origin() + ": warm_pages_in_flight must be 0 (off) to " +
-            std::to_string(sched::DiskQueue::kMaxHintBudget) + ", not " +
-            std::to_string(warm_pages_in_flight));
+            file.origin() + ": warm_keys_per_second must be 0 (off) to " +
+            std::to_string(WarmRate::kMaxKeysPerSecond) + ", not " +
+            std::to_string(warm_keys_per_second));
     }
     // 0 is the off-switch, not a refusal: no statement is refused by
     // this knob at any value. The semantics have one home, at
@@ -2437,7 +2437,7 @@ Status Expeditor::Start() {
                                        std::to_string(storage::ThreadDiskQueue::kPageReadThreads) +
                                        " threads");
     }
-    ActiveDiskQueue()->set_hint_budget(config_.warm_pages_in_flight);
+    warm_counters_.rate.Set(config_.warm_keys_per_second);
     dispatcher_->set_disk_queue(ActiveDiskQueue());
     store_->SetReadAhead(config_.read_ahead_pages);
     // Gate 1's word for core 0 (`sched/unit_stamps.hpp`), before any task is

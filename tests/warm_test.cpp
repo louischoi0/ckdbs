@@ -110,10 +110,8 @@ TEST(WarmQueueTest, AHintIsRefusedUnreadWhereNothingCompletesLater) {
     auto device = Device();
     Ticket ticket;
     SimDiskQueue inline_queue(*device, /*seed=*/0, /*deferred=*/false);
-    inline_queue.set_hint_budget(8);
     EXPECT_FALSE(inline_queue.TrySubmitHint(3, 0, &ticket));
     ThreadDiskQueue threads(*device);
-    threads.set_hint_budget(8);
     EXPECT_FALSE(threads.TrySubmitHint(3, 0, &ticket)) << "no thread runs";
     threads.Start(1, nullptr);
     EXPECT_FALSE(threads.TrySubmitHint(3, 0, &ticket)) << "the one thread is the statements'";
@@ -128,8 +126,6 @@ TEST(WarmQueueTest, AHintIsRefusedUnreadWhereNothingCompletesLater) {
 TEST(WarmQueueTest, TheBudgetIsTheInstancesAndAPlaceComesBackAtTheCompletion) {
     auto device = Device();
     SimDiskQueue queue(*device, /*seed=*/0, /*deferred=*/true);
-    Ticket none;
-    EXPECT_FALSE(queue.TrySubmitHint(0, 0, &none)) << "a queue nobody set a budget on took one";
     queue.set_hint_budget(3);
     std::vector<Ticket> tickets(3);
     for (PageId p = 0; p < 3; ++p) ASSERT_TRUE(queue.TrySubmitHint(p, /*core=*/p, &tickets[p]));
@@ -155,7 +151,6 @@ TEST(WarmQueueTest, AStatementsReadFindsAThreadAndGoesAheadOfEveryQueuedHint) {
     // hint is taken first.
     GatedDevice device;
     ThreadDiskQueue queue(device);
-    queue.set_hint_budget(sched::DiskQueue::kMaxHintBudget);
     queue.Start(4, nullptr);
     std::vector<Ticket> hints(10);
     for (PageId p = 0; p < 10; ++p) ASSERT_TRUE(queue.TrySubmitHint(p, 0, &hints[p]));
@@ -178,7 +173,6 @@ TEST(WarmQueueTest, AStatementsReadFindsAThreadAndGoesAheadOfEveryQueuedHint) {
 TEST(WarmQueueTest, AStopFinishesTheHintsItNeverReadAndGivesTheirPlacesBack) {
     GatedDevice device;
     ThreadDiskQueue queue(device);
-    queue.set_hint_budget(sched::DiskQueue::kMaxHintBudget);
     queue.Start(2, nullptr);
     std::vector<Ticket> hints(5);
     for (PageId p = 0; p < 5; ++p) ASSERT_TRUE(queue.TrySubmitHint(p, 0, &hints[p]));
@@ -206,7 +200,6 @@ TEST(WarmQueueTest, OnARingAHintLeavesTheReserveToStatements) {
     auto made = RingDiskQueue::Create(*opened.value(), /*cores=*/1, /*depth=*/8);
     if (!made.ok()) GTEST_SKIP() << "no queue here: " << made.status().message();
     RingDiskQueue& queue = *made.value();
-    queue.set_hint_budget(sched::DiskQueue::kMaxHintBudget);
     ASSERT_EQ(RingDiskQueue::HintReserve(8), 2u);
 
     Ticket ticket;
@@ -444,11 +437,11 @@ TEST_F(WarmTest, WithoutAReactorOrAQueueItIsAcceptedAndDropped) {
 }
 
 TEST_F(WarmTest, SwitchedOffItIsAcceptedInATransactionAndAsksForNothing) {
-    // `warm_pages_in_flight = 0`, the server's default: no client's
+    // `warm_keys_per_second = 0`, the server's default: no client's
     // transaction fails for it, a bad WARM is still told why, no task is made.
     Make();
     Cold();
-    const_cast<sched::DiskQueue*>(db_->dispatcher().disk_queue())->set_hint_budget(0);
+    db_->dispatcher().warm_rate().Set(0);
     Ok("BEGIN");
     EXPECT_EQ(db_->Execute("WARM t WHERE id IN (7, 300)"), "WARM");
     Ok("COMMIT");
@@ -459,8 +452,30 @@ TEST_F(WarmTest, SwitchedOffItIsAcceptedInATransactionAndAsksForNothing) {
     EXPECT_EQ(db_->store().pool_counters().hinted, 0u);
     EXPECT_EQ(db_->dispatcher().disk_queue()->hints_refused(), 0u) << "its task ran";
     const std::string meta = db_->Execute("SELECT * FROM sys.meta");
-    EXPECT_EQ(testing_view::MetaField(meta, "warm_pages_in_flight"), "0");
+    EXPECT_EQ(testing_view::MetaField(meta, "warm_keys_per_second"), "0");
     EXPECT_EQ(testing_view::MetaField(meta, "warm_dropped_off"), "2");
+}
+
+TEST_F(WarmTest, KeysPastTheRateAreLetGoAndTheRateComesBackWithTheClock) {
+    // 1,000 keys a second: a full statement at once, then one key a millisecond
+    // whoever asks, and an idle second earns one statement and no more.
+    Make();
+    Cold();
+    db_->dispatcher().warm_rate().Set(1'000);
+    std::string many = "WARM t WHERE id IN (1";
+    for (int k = 2; k <= 128; ++k) many += ", " + std::to_string(k);
+    many += ")";
+    EXPECT_EQ(db_->Execute(many), "WARM");
+    EXPECT_EQ(Dropped(WarmDrop::kRate), 0u);
+    EXPECT_EQ(db_->Execute("WARM t WHERE id IN (201, 202)"), "WARM");
+    EXPECT_EQ(Dropped(WarmDrop::kRate), 2u);
+    Settle(50);  // 5 ms of the clock
+    EXPECT_EQ(db_->Execute("WARM t WHERE id IN (301, 302, 303, 304, 305, 306, 307)"), "WARM");
+    EXPECT_EQ(Dropped(WarmDrop::kRate), 4u);
+    Settle(10'000);
+    EXPECT_EQ(db_->Execute(many), "WARM");
+    EXPECT_EQ(db_->Execute("WARM t WHERE id = 400"), "WARM");
+    EXPECT_EQ(Dropped(WarmDrop::kRate), 5u) << "idle time earned more than one statement";
 }
 
 // ---- The task -----------------------------------------------------------------

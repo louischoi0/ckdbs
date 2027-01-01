@@ -4,8 +4,8 @@
 Two engines of one volume format, the arms of a round rotated:
 
     A, A2   the opening commit, twice: the noise floor
-    B       the closing engine as it comes, `warm_pages_in_flight` unset: nobody sends a WARM (H7)
-    P       the closing engine at the key's widest, 64, beside one session that asks for 8 keys 255 times a second, the
+    B       the closing engine as it comes, `warm_keys_per_second` unset: nobody sends a WARM (H7)
+    P       the closing engine at the key's widest, 2,000, beside one session that asks for 8 keys 255 times a second, the
             pace IO-AE-001-S1 and S4 read a writer of 8 keys at (H4)
     F       the same, 64 keys every 2 ms: the budget's rate, 64 pages in the time B-thread's four threads take to read
             64 (about 31,000 a second, IO-AA-001-S1) (H4)
@@ -88,7 +88,7 @@ def warm_meta(conn):
 
 def cell(args, base, scenario, arm, r, out):
     was, sampled = s1.host(), r == args.rounds
-    extra = s1.C02 + ("warm_pages_in_flight = 64\n" if arm in ASKS else "")
+    extra = s1.C02 + ("warm_keys_per_second = 2000\n" if arm in ASKS else "")
     s = s1.Server(args.a if arm in ("A", "A2") else args.b, base, f"{args.workdir}/run", 4, 262144, extra, new=False)
     try:
         before = close.sampled(s.conn) if sampled else None
@@ -121,6 +121,7 @@ def cell(args, base, scenario, arm, r, out):
             out.append({"part": "waits", "arm": arm, "config": scenario, "ops": tps * (args.measure + 2),
                         **close.sampled(s.conn, before)})
     finally:
+        s.proc.kill()  # the copy is thrown away: no last checkpoint is waited for
         s.stop()
     close.save(args, out)
 
@@ -156,7 +157,7 @@ def report(path):
                 w = r["warm"]
                 print(f"  asks {r['arm']} round {r['round']}: {r['asks']['asks']:,} asks, {r['asks']['late']} late, reply p50 "
                       f"{r['asks']['lat']['p50']} us p99 {r['asks']['lat']['p99']}; " + " ".join(
-                          f"{k[5:]}={v:,}" for k, v in w.items() if v and k != "warm_pages_in_flight"))
+                          f"{k[5:]}={v:,}" for k, v in w.items() if v and k != "warm_keys_per_second"))
     for r in rows:
         if r["part"] == "waits":
             print("\nwaits", r["config"], r["arm"], "samples", r["samples"],
@@ -172,6 +173,7 @@ def main():
         p.add_argument("--" + a, type=int, default=d)
     p.add_argument("--scenarios", default="C01,C02")
     p.add_argument("--arms", default=",".join(ARMS))
+    p.add_argument("--sampled", default=",".join(ARMS), help="the arms of the sampled round")
     args = p.parse_args()
     if args.report:
         return report(args.report)
@@ -181,7 +183,9 @@ def main():
     for r in range(args.rounds + 1):
         for c, base in bases.items():
             for i in range(len(arms)):
-                cell(args, base, c, arms[(i + r) % len(arms)], r, out)
+                arm = arms[(i + r) % len(arms)]
+                if r < args.rounds or arm in args.sampled.split(","):
+                    cell(args, base, c, arm, r, out)
 
 
 if __name__ == "__main__":

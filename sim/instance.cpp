@@ -207,11 +207,12 @@ Status SimInstance::Boot() {
     if (options_.warm) {
         page_device_->SetNoWait(storage::MemoryPageDevice::NoWait::kUntilWarmed);
         disk_queue_.emplace(*page_device_, /*seed=*/0, /*deferred=*/true);
-        disk_queue_->set_hint_budget(sched::DiskQueue::kMaxHintBudget);
         dispatcher_->set_disk_queue(&*disk_queue_);
         scheduler_.emplace(clock_, io_);
         if (unit_stamps_.has_value()) scheduler_->AttachUnitStamps(&*unit_stamps_, /*core=*/0);
         dispatcher_->set_scheduler(&*scheduler_);
+        // Past the widest a server takes: a turn is 100 us of this clock.
+        dispatcher_->warm_rate().Set(1'000'000);
     }
 
     // Assertion enforcement and the completion checkpoint, in the expeditor's

@@ -83,9 +83,9 @@ public:
     // and the ticket is done on return.
     virtual Ticket SubmitWarm(PageId page_id, std::uint32_t core) = 0;
 
-    // **The widest budget of hints in flight** an instance may set
-    // (`warm_pages_in_flight`): the widest IO-AE-001-S4 read at 64 keys.
-    static constexpr std::uint32_t kMaxHintBudget = 64;
+    // **Hints in flight the instance admits at once** (IO-AE-001 R9).
+    // `[provisional]`: the widest IO-AE-001-S4 read at 64 keys.
+    static constexpr std::uint32_t kHintBudget = 64;
 
     // Asks for `page_id` as a hint of `core`: true with `*ticket` set, or
     // false with nothing queued. **Never reads the page here**, on any
@@ -106,8 +106,7 @@ public:
         hints_refused_.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
-    // Hints in flight the instance admits at once (IO-AE-001 R9), set before
-    // any core runs a statement. Zero, the value until then, refuses every one.
+    // Zero refuses every hint.
     void set_hint_budget(std::uint32_t pages) noexcept {
         hint_budget_.store(pages, std::memory_order_relaxed);
     }
@@ -164,7 +163,7 @@ protected:
     std::atomic<std::uint64_t> full_{0};
 
 private:
-    std::atomic<std::uint32_t> hint_budget_{0};
+    std::atomic<std::uint32_t> hint_budget_{kHintBudget};
     std::atomic<std::uint32_t> hints_in_flight_{0};
     std::atomic<std::uint64_t> hints_submitted_{0};
     std::atomic<std::uint64_t> hints_refused_{0};

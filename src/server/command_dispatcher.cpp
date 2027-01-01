@@ -3174,7 +3174,7 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
            << " read_ahead_asked=" << pool.ahead_asked;
     }
 
-    // **What `WARM` did** (IO-AE-001 R11): the budget in force (0 is off),
+    // **What `WARM` did** (IO-AE-001 R11): the rate in force (0 is off),
     // the statements and their keys, the
     // pages its fetches put in the pool and what became of them, the reads
     // it asked of the disk queue - the rest of `warm_pages_read` came at the
@@ -3185,8 +3185,7 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         const auto n = [](const WarmCounters::Count& v) {
             return v.load(std::memory_order_relaxed);
         };
-        os << " warm_pages_in_flight="
-           << (disk_queue_ != nullptr ? disk_queue_->hint_budget() : 0)
+        os << " warm_keys_per_second=" << c.rate.keys_per_second()
            << " warm_statements=" << n(c.statements) << " warm_keys=" << n(c.keys)
            << " warm_keys_no_read=" << n(c.keys_no_read) << " warm_keys_read=" << n(c.keys_read)
            << " warm_parks=" << n(c.parks) << " warm_pages_read=" << pool.hinted
@@ -6884,21 +6883,26 @@ DispatchOutcome CommandDispatcher::HandleWarm(std::string_view line, Session& se
     }
     const DispatchOutcome accepted{"WARM", false};
     if (keys.value().empty()) return accepted;
+    // Off is no refusal: an operator's switch fails no client's transaction.
+    if (counters.rate.keys_per_second() == 0) {
+        counters.Drop(WarmDrop::kOff, keys.value().size());
+        return accepted;
+    }
     // No clock, no bound on the task's waits.
     if (scheduler_ == nullptr || disk_queue_ == nullptr || clock_ == nullptr ||
         !disk_queue_->completes_later()) {
         counters.Drop(WarmDrop::kNoReader, keys.value().size());
         return accepted;
     }
-    // Off is no refusal: an operator's switch fails no client's transaction.
-    if (disk_queue_->hint_budget() == 0) {
-        counters.Drop(WarmDrop::kOff, keys.value().size());
-        return accepted;
-    }
     if (live_warms_ >= kWarmsACore) {
         counters.Drop(WarmDrop::kBusy, keys.value().size());
         return accepted;
     }
+    // Last, so that a key let go for another reason spends none of the rate.
+    const std::size_t taken = counters.rate.Take(keys.value().size(), NowNs());
+    counters.Drop(WarmDrop::kRate, keys.value().size() - taken);
+    if (taken == 0) return accepted;
+    keys.value().resize(taken);
     WarmRun run;
     run.relation = oid.value();
     run.deadline_ns = NowNs() + kWarmDeadlineNs;

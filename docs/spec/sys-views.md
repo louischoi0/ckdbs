@@ -1065,8 +1065,8 @@ where the dispatcher holds no queue (a tool, a mount). Under a window
 width, and `read_ahead_asked`, the pages asked for since the mount - of the
 kernel, not of the disk queue.
 
-**The `warm` section** (IO-AE-001) is the instance's `WARM`s: `warm_pages_in_flight`,
-the bound in force (0, the default, is off), then the counters `page.md` §12.3 lists,
+**The `warm` section** (IO-AE-001) is the instance's `WARM`s: `warm_keys_per_second`,
+the rate in force (0, the default, is off), then the counters `page.md` §12.3 lists,
 since `Start`. `disk_queue_submitted` counts the reads asked for a warm too, and
 `warm_reads_asked` is its part of them.
 

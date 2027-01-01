@@ -2088,7 +2088,7 @@ private:
     // Between two passes the task holds nothing: no pin, no lock, no epoch.
     //
     // `[provisional]` numbers, every one.
-    static constexpr std::size_t kWarmKeysAStatement = 128;
+    static constexpr std::size_t kWarmKeysAStatement = WarmRate::kBurst;
     // A core's live warms: half the polls of a scheduler round, so other
     // `maintenance` work is met every round however fast warms are sent.
     static constexpr std::size_t kWarmsACore = 32;
@@ -3141,6 +3141,7 @@ public:
     void OfferColumnGather(const sched::Scheduler& scheduler);
     stats::ColumnStatistics& column_statistics() noexcept { return *column_statistics_; }
     const WarmCounters& warm_counters() const noexcept { return *warm_counters_; }
+    WarmRate& warm_rate() noexcept { return warm_counters_->rate; }
     // A step's rest: this many times what it took, so a gather has at most
     // half a per cent of its core, and never under the floor (CY-Q31's 2 ms).
     static constexpr std::uint64_t kGatherRest = 200;
