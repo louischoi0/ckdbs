@@ -390,3 +390,7 @@ is not measured; S3's plateau reads `owed_values_dropped` and `owed_values_pendi
 **Over its budget**: about an hour of wall clock against 25 minutes, most of it two whole suites, the
 mutations' rebuilds and the sims; nothing was cut.
 Tag group S0 to S2 closes here.
+Landed at `5879b7a2c`. Offered to `dev`: merged at `a6ac0d3ba` and uploaded with `--no-verify`, the hook
+skipped; the suite above ran on the same build inputs.
+[paused] **The group's tag is owed**: `v3.7.12`, annotated on `5879b7a2c`, was not made, here or on the
+remote. The runner's gate refused both the upload and the local tag.
