@@ -814,7 +814,8 @@ Status DevicePageStore::EnsureAddressable(PageId page_id) {
 }
 
 StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::InsertFrame(
-    PageId page_id, ReservedFrame&& reserved, bool dirty, Inserting why, bool warm) {
+    PageId page_id, ReservedFrame&& reserved, bool dirty, Inserting why, bool warm,
+    bool hinted) {
     // **AM-S2 R1: the table's one structural mutation takes the structure
     // latch itself**, so a publish never races another core's `find`;
     // every caller reaches it with the latch not held.
@@ -849,7 +850,11 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::InsertFrame(
         // Lost the race. A dirty flag the loser carried is still owed: a
         // miss path that faulted for a write must not leave the winner clean.
         if (dirty) resident->second.MarkDirty(++dirty_gens_);
-        if (warm && resident->second.usage < kClockUsageCap) ++resident->second.usage;
+        // The resident frame is a hit, and a hint leaves a hit alone.
+        if (!hinted) {
+            if (warm && resident->second.usage < kClockUsageCap) ++resident->second.usage;
+            ClaimHintLocked(resident->second);
+        }
         ReturnSlotLocked(std::exchange(reserved.slot_, kNoSlot));
         return std::span<std::byte, kPageSize>(*resident->second.bytes);
     }
@@ -881,6 +886,8 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::InsertFrame(
     // not heat, and the ring's own slot release depends on usage staying
     // zero.
     slot->usage = warm ? std::uint8_t{1} : std::uint8_t{0};
+    slot->hinted = hinted;
+    if (hinted) hinted_.Add();
     // **A faulted frame owes an image** (DB-R1): the device holds these
     // bytes, so a write that tears them later is healed from the image the
     // next write fetch logs. A created one owes none until its first copy.
@@ -1194,6 +1201,7 @@ void DevicePageStore::ReleaseFrameLocked(Frame& frame) noexcept {
     // (`UnpinFrameAt`, DO's E4d).
     assert(frame.pins == 0 && "a pinned frame erased");
     const std::uint32_t slot = frame.slot;
+    if (frame.hinted) hinted_untouched_.Add();
     frames_.erase(frame.page_id);  // `frame` dies here
     ReturnSlotLocked(slot);
 }
@@ -1220,9 +1228,17 @@ std::span<std::byte, kPageSize> DevicePageStore::HitLocked(Frame& frame, bool ma
     if (mark_dirty) frame.MarkDirty(++dirty_gens_);
     // §3.1-2: a saturating bump on every hit, including a read -
     // "recently used" is about access, not about mutation. A *ring*
-    // fetch is the one exception (§5): a scan's touch is not heat.
-    if (heat != FetchHeat::kRing && frame.usage < kClockUsageCap) ++frame.usage;
+    // fetch is an exception (§5): a scan's touch is not heat; and so is a
+    // hint's, which is no statement's use of the page.
+    if (heat < FetchHeat::kRing && frame.usage < kClockUsageCap) ++frame.usage;
+    if (heat != FetchHeat::kHint) ClaimHintLocked(frame);
     return std::span<std::byte, kPageSize>(*frame.bytes);
+}
+
+void DevicePageStore::ClaimHintLocked(Frame& frame) noexcept {
+    if (!frame.hinted) return;
+    frame.hinted = false;
+    hinted_used_.Add();
 }
 
 StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FaultIn(PageId page_id,
@@ -1339,7 +1355,8 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FaultIn(PageId page_i
         log_->Trace("pagestore", "read page=" + std::to_string(page_id) + " from device");
     }
     return InsertFrame(page_id, std::move(slot), mark_dirty, Inserting::kFault,
-                       /*warm=*/heat == FetchHeat::kWarm);
+                       /*warm=*/heat == FetchHeat::kWarm || heat == FetchHeat::kHint,
+                       /*hinted=*/heat == FetchHeat::kHint);
 }
 
 void DevicePageStore::ReleaseScanSlot(PageId page_id) noexcept {
@@ -3806,6 +3823,9 @@ DevicePageStore::PoolCounters DevicePageStore::pool_counters() const {
     out.fetch_image_bytes = fetch_image_bytes_logged_.Load();
     out.would_wait = would_wait_.Load();
     out.ahead_asked = ahead_asked_.Load();
+    out.hinted = hinted_.Load();
+    out.hinted_used = hinted_used_.Load();
+    out.hinted_untouched = hinted_untouched_.Load();
     return out;
 }
 

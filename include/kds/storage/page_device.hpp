@@ -95,6 +95,13 @@ public:
         return ReadPage(page_id, out);
     }
 
+    // Whether `ReadPageNoWait` can still answer "would wait" here. `false` -
+    // the default, and a file whose kernel refused the read that does not
+    // wait - is "it reads in place", so a caller that must never read on its
+    // reactor (a `WARM`'s pass, `docs/spec/page.md` §12.3) asks this before
+    // it fetches. An answer of yes may turn to no, never back.
+    virtual bool AnswersWouldWait() const noexcept { return false; }
+
     // Brings `page_id` to where a later `ReadPageNoWait` finds it, waiting
     // for the device as long as that takes, and returns nothing: the caller
     // that wants the page reads it, and reads the failure with it. The

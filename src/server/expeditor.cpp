@@ -69,6 +69,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "aggregate_max_groups",  "aggregate_max_distinct", "sort_max_rows",
             "join_build_max_rows",   "scan_kernel",  "pass_emptied_leaves",
             "join_order",  "statistics_update", "disk_queue", "read_ahead_pages",
+            "warm_pages_in_flight",
             "lock_wait_fault_net_ms",
             "plan_holder_max_plans", "plan_holder_ddl_per_minute",
             "max_locks_per_txn",     "tcp_keepalive_s",
@@ -511,6 +512,13 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
             file.origin() + ": read_ahead_pages must be 0 (off) to " +
             std::to_string(storage::PageStore::kMaxReadAheadPages) + ", not " +
             std::to_string(read_ahead_pages));
+    }
+    if (Status s = number("warm_pages_in_flight", warm_pages_in_flight); !s.ok()) return s;
+    if (warm_pages_in_flight > sched::DiskQueue::kMaxHintBudget) {
+        return Status::InvalidArgument(
+            file.origin() + ": warm_pages_in_flight must be 0 (off) to " +
+            std::to_string(sched::DiskQueue::kMaxHintBudget) + ", not " +
+            std::to_string(warm_pages_in_flight));
     }
     // 0 is the off-switch, not a refusal: no statement is refused by
     // this knob at any value. The semantics have one home, at
@@ -1968,6 +1976,7 @@ OptimizerSurface Expeditor::Optimizer() {
     surface.index_stats = &index_stats_;
     surface.access_stats = &*access_stats_;
     surface.column_statistics = &column_statistics_;
+    surface.warm_counters = &warm_counters_;
     surface.cabin_optimizer_on = &cabin_optimizer_on_;
     if (cabin_controller_) surface.view_board = &cabin_view_board_;
     return surface;
@@ -2106,7 +2115,7 @@ struct Expeditor::ServeRuntime {
     std::optional<TcpServer> text_listener;
     std::optional<KwpLoadServer> kwp_listener;
     std::optional<sched::Scheduler> scheduler;
-    // The dispatcher holding a view of `scheduler` (`set_scheduler_view`,
+    // The dispatcher holding a view of `scheduler` (`set_scheduler`,
     // `SHOW META`'s group-accounting block), or null. Withdrawn by the
     // destructor below, before any member - the reactor it names included -
     // is destroyed.
@@ -2121,7 +2130,7 @@ struct Expeditor::ServeRuntime {
     // (`~Expeditor`) unwind this struct without the tail, so it detaches
     // here too. Idempotent, so the tail's explicit detach still stands.
     ~ServeRuntime() {
-        if (scheduler_view_of != nullptr) scheduler_view_of->set_scheduler_view(nullptr);
+        if (scheduler_view_of != nullptr) scheduler_view_of->set_scheduler(nullptr);
         if (listener.has_value()) listener->Detach();
         if (text_listener.has_value()) text_listener->Detach();
         if (kwp_listener.has_value()) kwp_listener->Detach();
@@ -2386,7 +2395,7 @@ Status Expeditor::Start() {
     if (optimizer_signals_) scheduler.ash().set_wait_sink(&*optimizer_signals_);
     // `SHOW META`'s group-accounting block on core 0 (sched.md §4), cleared
     // on every exit by `~ServeRuntime`.
-    dispatcher_->set_scheduler_view(&scheduler);
+    dispatcher_->set_scheduler(&scheduler);
     live.scheduler_view_of = &*dispatcher_;
     dispatcher_->set_connection_limits(&connection_limits_);
 
@@ -2428,6 +2437,7 @@ Status Expeditor::Start() {
                                        std::to_string(storage::ThreadDiskQueue::kPageReadThreads) +
                                        " threads");
     }
+    ActiveDiskQueue()->set_hint_budget(config_.warm_pages_in_flight);
     dispatcher_->set_disk_queue(ActiveDiskQueue());
     store_->SetReadAhead(config_.read_ahead_pages);
     // Gate 1's word for core 0 (`sched/unit_stamps.hpp`), before any task is

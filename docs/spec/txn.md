@@ -182,7 +182,7 @@ is no session default and no `SET TRANSACTION` spelling (CS-Q2 (a)); KWP's
 - **Every write is refused at the statement head** (CS-R1, `[quiet-wrong]`):
   on `DispatchInner`'s routing token, before the statement is parsed,
   read, borrowed or logged, every verb but the reads (`SELECT`, `WITH`,
-  `ANALYZE`, `SHOW`, `DESCRIBE`), the session statements (`USE`, `SET`,
+  `ANALYZE`, `SHOW`, `DESCRIBE`), `WARM` (`page.md` §12.3), the session statements (`USE`, `SET`,
   `PING`, `SYNC`, `STOP`, `BACKUP`, whose own handler refuses inside a
   transaction) and transaction control is refused
   `READ_ONLY_TRANSACTION retryable=0` (`StatusCode::kReadOnlyTransaction`,

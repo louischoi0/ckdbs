@@ -810,6 +810,13 @@ join_order = fixed
 # this key again.
 statistics_update = auto
 
+# `WARM <table> WHERE <keys>`: a client's ask for the pages of rows it will
+# use soon, answered at once and read behind (manual/sql/sql.md, WARM). This
+# is how many pages all such asks together may have in flight, 0 to 64.
+# 0 is off: a WARM is answered and does nothing. It lowers a statement's p50
+# where its pages are on the device; other sessions' point reads may slow.
+warm_pages_in_flight = 0
+
 # How much one Cabin may hold: distinct observed values, and entries per
 # value. `[PROPOSED]` - docs/spec/cabin.md section 8 leaves the budget open,
 # so these are configurable rather than compiled in, and nothing depends on

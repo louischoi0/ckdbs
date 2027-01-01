@@ -47,6 +47,17 @@ derive. The ops are the ones the seed draws without it, less the reads ordered
 by `name` and the indexes over it, which a vector refuses. With `--conversions`
 `name` is converted too, to a `varchar` and back to a vector out of the row.
 
+**`--warm`** puts `WARM`s between the ops (`docs/spec/page.md` §12.3), drawn
+from a fork of their own over every relation the stream has named, dropped ones
+among them. The instance then has a reactor of its own and a disk queue that
+completes a read when the loop says so, a drawn number between two ops or
+never, and its pool is emptied now and then so that a warm has pages to ask
+for. A run fails if a warm answers anything but `WARM` or a refusal, or if a
+turn of the reactor reads a page in place. With `--pair` the second instance
+alone has them, so a warm that changed an answer would diverge the pair. The
+last line's `warms`, `warm_keys_read`, `warm_pages`, `warm_pages_used` and
+`warm_relation_drops` say what they met.
+
 ## The multi-core harness - `ckdbs-sim-mc`
 
 `mc_instance.*`, `mc_loop.*`, `mc_main.cpp`

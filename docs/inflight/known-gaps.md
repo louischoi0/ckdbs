@@ -2685,8 +2685,9 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   batch and from 5,216 to 1,294 at 64, asked by `SELECT` over eight connections 100
   device reads ahead.
   At 8 keys the point readers beside the writer paid in their p50 in both pairs
-  whose base did not stall, back to back. A verb for it, `WARM`, was built,
-  measured and withdrawn (IO-AE-001, `55edb2139`).
+  whose base did not stall, back to back. A verb for it, `WARM`, is an option a
+  server may switch on (IO-AE-001, `page.md` §12.3); a write's own miss still
+  stops its core.
 - **KG-090. Three things DT-S0's measurement met and nobody owns** (measured at
   `60dc593af`, the same file):
   - the co-located sessions' p99 is near 5 ms beside 2,000 point

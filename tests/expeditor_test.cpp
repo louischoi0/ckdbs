@@ -360,7 +360,7 @@ TEST_F(ExpeditorTest, TwoCoresComeUpOnOneLogAndEachHoldsTheVolumesOwnImage) {
     EXPECT_EQ(peer.recovery().redo_applied, 0u);
 
     // **Core 0's own `SHOW META` carries the scheduler block**, which is
-    // the borrow this file nearly lost. `set_scheduler_view` installs it
+    // the borrow this file nearly lost. `set_scheduler` installs it
     // and the reactor-borrow guard withdraws it; a guard built as a
     // temporary - the shape `optional::emplace(T{...})` produces for an
     // aggregate with a destructor - copies in and then destroys the
@@ -923,6 +923,42 @@ TEST_F(ExpeditorTest, TheDiskQueueInForceIsChosenAtStartAndNamedInSysMeta) {
             ASSERT_NE(SendLine(c, "CREATE TABLE t (id int64, k int64)").rfind("ERR", 0), 0u);
             ASSERT_NE(SendLine(c, "INSERT INTO t VALUES (1, 2), (3, 4)").rfind("ERR", 0), 0u);
             EXPECT_NE(SendLine(c, "SELECT k FROM t WHERE id = 3").find('4'), std::string::npos)
+                << tag;
+            EXPECT_TRUE(running.Stop().ok()) << tag;
+        }
+    }
+}
+
+// IO-AE-001-S6: `warm_pages_in_flight` reaches whichever backend is in force,
+// and at 0, the default, a `WARM` is accepted and let go.
+TEST_F(ExpeditorTest, AWarmsBudgetIsTheKeysOnEitherBackendAndOffByDefault) {
+    for (const bool ring : {false, true}) {
+        for (const std::uint32_t budget : {0U, 32U}) {
+            Expeditor::Config config = ConfigAt(/*cores=*/1);
+            ASSERT_EQ(config.warm_pages_in_flight, 0U);
+            const std::string tag =
+                std::string(ring ? "ring" : "thread") + "-" + std::to_string(budget);
+            config.data_file = (dir_ / (tag + ".db")).string();
+            config.wal_dir = (dir_ / (tag + ".wal")).string();
+            config.disk_queue_ring = ring;
+            config.warm_pages_in_flight = budget;
+            auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+            ASSERT_TRUE(opened.ok()) << opened.status().message();
+            Expeditor& db = *opened.value();
+            ASSERT_TRUE(Started(db.Start()));
+            EXPECT_EQ(db.disk_queue()->hint_budget(), budget) << tag;
+            RunningInstance running(db, config.debug_text_port);
+            ASSERT_TRUE(running.Run()) << "the debug text port never accepted";
+            const int c = running.client();
+            ASSERT_NE(SendLine(c, "CREATE TABLE t (id int64 PRIMARY KEY, k int64)").rfind("ERR", 0),
+                      0u);
+            EXPECT_EQ(SendLine(c, "WARM t WHERE id IN (1, 3)").rfind("WARM", 0), 0u) << tag;
+            const std::string meta = SendLine(c, "SHOW META");
+            EXPECT_EQ(testing_view::MetaField(meta, "warm_pages_in_flight"),
+                      std::optional<std::string>(std::to_string(budget)))
+                << tag;
+            EXPECT_EQ(testing_view::MetaField(meta, "warm_dropped_off"),
+                      std::optional<std::string>(budget == 0 ? "2" : "0"))
                 << tag;
             EXPECT_TRUE(running.Stop().ok()) << tag;
         }

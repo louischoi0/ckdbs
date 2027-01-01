@@ -34,6 +34,7 @@
 #include "kds/base/status.hpp"
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/sched/clock.hpp"
+#include "kds/sched/scheduler.hpp"
 #include "kds/server/page_reclaim.hpp"
 #include "kds/server/superblock_checkpoint_anchor.hpp"
 #include "kds/server/command_dispatcher.hpp"
@@ -116,6 +117,15 @@ struct SimInstanceOptions {
     // pages; 0 is off. The loop runs it with the switch above, whose device
     // makes a page wait: every second page asked is there in time.
     std::uint32_t read_ahead_pages = 0;
+    // **`WARM`'s task, run between statements** (IO-AE-001 H5, H6;
+    // `docs/spec/page.md` §12.3): the instance gets a scheduler over its
+    // manual clock, B-sim **deferred**, and the page device's "would wait",
+    // so a warm the loop issues parks on a read `TurnWarms` completes later
+    // or never. A `SELECT` run by `Dispatch` reads in place beside a queue
+    // that completes later (`MissRefusalAdmitted`). A parked warm is a unit
+    // whose stamp holds the free of an unlinked leaf and of a superseded
+    // value, so under `lock_table` the scheduler publishes this core's word.
+    bool warm = false;
 
     // **The lock family, as a server has it** (DD): a lock table given to the
     // transaction manager and the dispatcher, so a statement whose fence is
@@ -352,6 +362,18 @@ public:
     // tombstones this boot found pending, freed before the harness reads.
     // Null after a boot that skipped recovery.
     server::PageReclaimer* reclaimer() { return reclaimer_ ? &*reclaimer_ : nullptr; }
+    // `SimInstanceOptions::warm`: `reads` of the reads asked for are made, the
+    // clock moves on, and the reactor turns once.
+    void TurnWarms(std::size_t reads);
+    // Every frame a sweep may take, the dirty ones written back first.
+    void EmptyPool();
+    // Page reads the reactor stood still for in every turn, which warms alone
+    // run in: H6 asks for none.
+    std::uint64_t reads_waited_in_turns() const noexcept { return reads_waited_in_turns_; }
+    const server::WarmCounters& warm_counters() const noexcept {
+        return dispatcher_->warm_counters();
+    }
+
     // One bounded step, as core 0's tick runs it (`Expeditor::ReclaimStep`);
     // and every job driven to its end, which the harness owes a reboot
     // before it reads the volume.
@@ -463,6 +485,14 @@ private:
     std::optional<stats::TrailRecorder> trail_recorder_;
     std::optional<stats::CabinStore> cabin_store_;
     std::optional<server::CommandDispatcher> dispatcher_;
+    // `warm`: the reactor its tasks run on. Its tasks go first of all
+    // (`TearDown`), since a parked one borrows the dispatcher.
+    sched::NullIoBackend io_;
+    std::optional<sched::Scheduler> scheduler_;
+    void Turn();
+    // This core's word, as its reactor's iteration publishes it.
+    void PublishUnits();
+    std::uint64_t reads_waited_in_turns_ = 0;
     server::Session session_;
     server::MountRecovery recovery_;
     // **One anchor object per boot** (BF-R12), as `Expeditor` holds one:

@@ -1266,6 +1266,18 @@ struct DeleteStmt {
     Returning returning;
 };
 
+// `WARM <relation> WHERE <the tuple key>` (IO-AE-001 R1): a hint and no
+// statement of the grammar's variant - the dispatcher matches the word, so it
+// is reserved nowhere and has no fingerprint. The WHERE is a DELETE's, and
+// what of one a warm takes is `exec::WarmKeysOf`'s.
+struct WarmStmt {
+    std::string table_name;
+    std::string schema;
+    std::uint32_t table_byte_offset = 0;
+    std::uint32_t where_byte_offset = 0;
+    std::vector<Condition> where;
+};
+
 // The `PURGE` head's two statements; exactly one of the flags is set.
 // `PURGE` is a head matched by text and never a reserved word, and `DROPPED`,
 // `COLUMNS` and `INDEX` are contextual. **`PURGE FROM <t> WHERE ...` is no

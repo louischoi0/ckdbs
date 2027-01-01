@@ -199,6 +199,18 @@ TEST(ExpeditorConfigTest, TheReadAheadWindowIsSixteenByDefaultOffAtZeroAndRefuse
               StatusCode::kInvalidArgument);
 }
 
+TEST(ExpeditorConfigTest, WarmsAreOffByDefaultAndTheirBudgetRefusedPast64) {
+    // IO-AE-001-S6 (`page.md` §12.3).
+    Expeditor::Config config;
+    EXPECT_EQ(config.warm_pages_in_flight, 0u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("warm_pages_in_flight = 64\n")).ok());
+    EXPECT_EQ(config.warm_pages_in_flight, 64u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("warm_pages_in_flight = 0\n")).ok());
+    EXPECT_EQ(config.warm_pages_in_flight, 0u);
+    EXPECT_EQ(config.ApplyFile(WithPool("warm_pages_in_flight = 65\n")).code(),
+              StatusCode::kInvalidArgument);
+}
+
 TEST(ExpeditorConfigTest, TheArchiveCommandsBoundIsOffByDefaultAndRefusedWithoutACommand) {
     // DS-S2: `0` by default; it bounds `archive_command` and nothing else,
     // so beside `archive_dir` or alone it is refused, not accepted and

@@ -694,6 +694,11 @@ public:
         // many a search reads its vectors by in one park (`page.md` §12.2); 0
         // is off. 16 is IO-AF-001-S4's reading (§12.1).
         std::uint32_t read_ahead_pages = 16;
+        // **`warm_pages_in_flight`** (IO-AE-001-S6, `page.md` §12.3): the
+        // instance's bound on the pages its `WARM`s have asked the disk queue
+        // for and not yet had read. **0, the default, is off**: a `WARM` is
+        // accepted and every key of it let go.
+        std::uint32_t warm_pages_in_flight = 0;
         // B-ring's slots a core. Not a file key: the tests' handle on a full
         // queue and on a queue the kernel refuses to create.
         unsigned disk_queue_ring_depth = storage::RingDiskQueue::kRingDepth;
@@ -1088,6 +1093,7 @@ private:
     // (`stats/column_statistics.hpp`, PLAN-AE-002); the gather itself is its
     // core's dispatcher's. Holds nothing of the store's.
     stats::ColumnStatistics column_statistics_;
+    WarmCounters warm_counters_;  // the instance's, every core's dispatcher's
 
     std::optional<stats::CabinStore> cabin_store_;
 

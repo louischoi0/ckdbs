@@ -25,6 +25,7 @@ dispatcher's own commands):
 | DDL | `CREATE TABLE`, `CREATE NAMESPACE` / `DROP NAMESPACE`, `CREATE INDEX` / `DROP INDEX` / `REINDEX INDEX`, `CREATE ASSERTION` / `DROP ASSERTION`, `CREATE CABIN` / `DROP CABIN` |
 | DML | `INSERT`, `UPDATE`, `DELETE` |
 | Query | `SELECT` (joins, subqueries, `GROUP BY`, aggregates), `ANALYZE <select>`, `ANALYZE <update | delete>` |
+| Hint | `WARM <relation> WHERE <keys>` |
 | Waystone | `WAYSTONE ON <select>`, `WAYSTONE OFF <select>`, `WAYSTONE OFF <fetch_id>` |
 | Transactions | `BEGIN`/`START`, `COMMIT`, `ROLLBACK`/`ABORT`, `SET ISOLATION LEVEL`, `LOCK ADVISORY` |
 | Introspection | `SELECT ... FROM sys.<view>`; `SHOW META/TABLES/NAMESPACES/PAGE/PATTERNS/ACCESS/BUDGET/CABINS/INDEXES/FKEYS/ASSERTIONS/TRANSITIONS/CABIN_OPTIMIZER` and `DESCRIBE` as its shorter spellings |
@@ -3077,6 +3078,61 @@ IMPORT STATISTICS ON loans_copy (status) FROM 'KDS-STATISTICS 1 COLUMN type=varc
 
 ---
 
+### WARM - a row's pages asked for ahead of its statement (IO-AE-001; an option, off by default)
+
+```sql
+WARM stock WHERE id = 42
+WARM stock WHERE id IN (42, 97, 1310)        -- a list of keys, up to 128
+WARM line WHERE order_no = 7 AND line_no = 3 -- an embedded primary key, whole
+```
+
+`WARM <relation> WHERE <keys>` asks the server to have the pages of these rows
+in its buffer pool, **on a best effort**, and is answered `WARM` before any page is
+read. The statement that uses the rows is sent after it, on any connection.
+
+**It does nothing until the server's `warm_pages_in_flight` is set above 0**
+(`manual/server/server.md`; `0` by default): a `WARM` is then still checked and
+answered, and every key of it is let go.
+
+Verified in `HandleWarm` / `RunWarm`, `tests/warm_test.cpp`,
+`tests/warm_rig_test.cpp` and the simulator's `--warm`; the contract is
+`docs/spec/page.md` §12.3.
+
+- **No answer depends on it.** It locks nothing, reads no row and writes nothing,
+  and a later statement answers the same with it or without.
+- **The reply says nothing of the outcome**: not whether the keys exist, not whether
+  a page was read. A key may be let go at any time - the server busy, the table being
+  altered or dropped, more than 128 keys - and that is never an error. `SHOW META`'s `warm`
+  block counts what was brought in, what was used and what was let go, by cause.
+- **Keys only**: the tuple key with `=` or `IN`, or every column of a `BTREE`'s embedded
+  primary key with `=`. Any other condition, a subquery, a view and a `HEAP` table are
+  `NOT_IMPLEMENTED`. An index's entries, a value stored outside its row and a row's older
+  versions are not warmed.
+- **Who and where**: any user who may `SELECT`, in autocommit or in any transaction
+  but a failed one; not in a template's body. Keys may be bound (`?`).
+
+**When to use it, and what was measured.** On the development host, one NVMe drive, 4
+cores, 900,000 rows of 1 GiB over a 128 MiB pool, `relaxed` durability, keys drawn at random so that nearly
+every page came from the device (`bench/v3.7.11/`, `results-io-ae-001-s1-*` and `-s4-*`):
+
+| what was read | figure |
+|---|---|
+| a writer of 64 cold keys, asked 0.46 ms ahead: its p50 after one `WARM`, over its p50 after one `SELECT` of the same keys | 0.30, 0.34 and 0.34 in three rounds (1.2 to 1.6 ms against 4.0 to 4.7) |
+| the same with 8.9 ms ahead | 0.89 to 1.03 in five rounds of six: **one `SELECT` sent early enough does as well** |
+| page reads left on a core by that `WARM`, over those one `SELECT` leaves | 0.49, 0.59 and 0.68 |
+| a writer's p50 at 1 and at 8 keys, back to back, asked ahead over not asked | 0.14 to 0.41 |
+| the same asked by `SELECT`s over eight connections, 100 device reads ahead: the writer's p50, medians of three | 829 to 347 µs at 8 keys, 5,216 to 1,294 at 64 |
+| and the point reads beside it, 8 keys back to back, their p50 | 2.0 and 5.3 ms against 0.7 |
+| throughput, asked ahead over not asked, back to back | **no gain shown**: 0.80 to 21 at 8 keys and 0.88 to 3.1 at 1, a round under 1 at each |
+| **point reads of other sessions on the writer's core, p50, asked ahead over not asked, 8 keys back to back** | **worse in every valid round: 1.1, 13 and 36 times** |
+| the same with a `WARM` and a write of 8 keys 255 times a second | 0.97 and 2.5 in two valid rounds; 0.69 to 0.95 in six of a run whose drive was not rested |
+
+So: send it where the keys are known at least a device read (some 50 µs here) before the statement, and
+more for a long list; where the table does not fit the pool; and not back to back beside sessions whose
+point reads matter. Where a page is in the pool already, or in the operating
+system's cache, there is little to gain. Measure it on the workload with `SHOW META`:
+`warm_pages_used` near `warm_pages_read` says the asks were right.
+
 ## 5. Transactions
 
 ```
@@ -3146,7 +3202,7 @@ Verified in `HandleBegin` / `HandleCommit` / `HandleRollback` /
   sync at `COMMIT`; it replies `BEGIN trx_id=none isolation=<level>
   access=read only`, then `COMMIT trx_id=none` / `ROLLBACK trx_id=none`. A
   `DURABILITY` clause is accepted and binds nothing. Inside it, `SELECT`,
-  `WITH`, `ANALYZE SELECT`, `SHOW`, `DESCRIBE`, `USE`, `SET`, `PING`, `SYNC`,
+  `WITH`, `ANALYZE SELECT`, `WARM`, `SHOW`, `DESCRIBE`, `USE`, `SET`, `PING`, `SYNC`,
   `STOP`, `BACKUP STATUS` and transaction control run, and every other
   statement is refused `ERR READ_ONLY_TRANSACTION retryable=0 <verb> is not
   admitted in a READ ONLY transaction (byte <n>); ...` **without poisoning
