@@ -1,6 +1,7 @@
 # Work order PLAN-AF-001 - the nearest rows by distance: `ORDER BY` a distance `LIMIT n` on the step chain, holding n rows, yielding its core, and never the query layer's
 
-Status: **WRITTEN 2026-12-30, not opened, gated on TYPE-AC-001's close.** New
+Status: **OPEN 2027-01-01**, under auto gate (runner run 1798818293113, on `wf-plan-af-001` from
+`d71c6cf4c`), S0 landed; written 2026-12-30, gated on TYPE-AC-001's close, which came first. New
 letters in `PLAN` (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows
 no order. It is the exact search TYPE-AC-001 leaves to "the next order", and
 **its close gives the figures by which the operator judges whether an
@@ -208,6 +209,20 @@ Every other item is unmarked.
 | Q8 | The README's sentence (TYPE-AC-001-Q9 (b)) | (a) corrected at this close, to the scope of M1; (b) left | (a) |
 | Q9 | A `CALL`'s statement ordered by a distance | (a) outside: a body's window is by tuple key (`template.md`); (b) inside | (a) |
 
+## 4a. Marks under auto gate
+
+None is the operator's. Each is **CLA's proposal, adopted under auto gate (runner run 1798818293113)**, 2027-01-01, where §4 has no operator's mark:
+
+| | adopted |
+|---|---|
+| Q0 | (a): TYPE-AC-001 closed 2027-01-01, so S0 to S3 and S5, S4 by Q4 |
+| Q1, Q4, Q5, Q6, Q8, Q9 | (a) each |
+| Q2 `[quiet-wrong]` | (a): the tuple key, ascending; over a join, each relation's in written order, since two joined rows share the driving one's (S0's §3.1) |
+| S0's method | `DEV-TMPFS`, the data file on the NVMe: nothing is written in a timed cell, and it is TYPE-AC-001-S4's |
+| where a computed key and a computed item are kept | **in the lists that exist**, `order_by` and `projection`, and in no list of their own: four `[quiet-wrong]` rows of S0's §3 are an empty list read as none asked for. Trade-off: every reader of a name there meets the new kind, which the compiler shows |
+| a `?` inside a call of the select list or the `ORDER BY` | not kept by S1: the statement is parsed at each bind, as today. What that costs is S3's to read, and S5 names it if it stays |
+| an output name and a column of one name in `ORDER BY` | the output's, the layer's rule today (S0's §3.1) `[quiet-wrong]` |
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 and S1**, **S2 and S3**, **S4 and S5**.
@@ -254,3 +269,26 @@ slice, and a join whose driving step is not the vector's.
 `[operator]` Q3 (a); Q7 answered: no first consumer, so no p99 bar
 (`raft-marks-2026-12-30.md` §4). S5's row says what stands in its place. Q4's
 gate is a neighbour's p99 and does not rest on Q7.
+
+### S0 - the premise, 2027-01-01
+
+On `wf-plan-af-001` at `d71c6cf4c` (`v3.7.11-144-gd71c6cf4c`), runner run 1798818293113. No engine code. `plan-af-001-s0-premise.md`;
+`bench/v3.7.11/results-plan-af-001-s0-v3.7.11-144-gd71c6cf4c.md`, its rule written before any timed run.
+
+- [opened] Under auto gate, its items adopted in §4a.
+- [measured] The layer's search at 768 dimensions: 1,000 resident rows 2.63 ms, 10,000 42 ms, 100,000 422 ms and 1,065 MiB held; 1,000 off the device 112 ms. The p99 of a point read
+  beside it is the whole statement. The native chain that exists reaches the same rows with a distance in 1.06, 8.7 and 60 ms, and 109 ms cold.
+- [verified] H3, at every dimension: 0.22 to 0.77 µs a row to reach the vector, 0.03 to 0.09 for its distance but in one cell (0.45, both rounds, cause not found).
+- [verified] H4's first half: 81 to 86 % of a cold search of 1,000 rows is its vectors read one after another.
+- [error] §1.3's third bullet and §2.4 describe what TYPE-AC-001-S3 had built: vector pages count in the slice already. S3 is a measurement first.
+- [error] §1.2 to §2.1 missed that the native select list has no alias, which §0's statement needs.
+- [hypothesis] Q4's gate will open, and H2 may fail by its letter at 1,000 rows, where a statement is shorter than a slice.
+
+Review (`critics-developer`), twice. Of the driver before the run: six faults, fixed by it, two of which bent H3's arms (`seen` carried a vector's parse, `filter`
+skipped the row's decode); its four proposals applied. Of the documents after it: a dozen figures and ranges corrected from the raw output, five conclusions
+weakened to what was measured, five readers added to the census, two of them `[quiet-wrong]`, and one row that was wrong. None rejected. Its two open questions are
+decided in §4a. Left open: the distance of 0.45 µs a row in the one cell of 1,000 rows at 1,536 dimensions, read twice and not explained, to be read again in S3.
+
+Suite: **not executed in this stage**: no build input changed since `2a4d40d81`, on whose inputs `ctest -LE bs-nightly` in Debug read 6,898 passed, 2 skipped, 2 disabled,
+0 failed (TYPE-AC-001-S5's log). Budget: about 24 of the stage's 25 minutes, no wait for the lock. Overhead not measured; measured at the milestone's close. No tag: the
+group is S0 and S1.
