@@ -19,6 +19,7 @@ Parts (`--parts`), each arm once a round, the arms' order shuffled:
     landed, landed-held   the two above for the build that landed
     keys, keys-held   S3's: a key set's window and a write's locate, cold beside `hot`
             sessions and alone, and with nothing cold.
+    write-held  the last one's `UPDATE` alone, for more statements a slice
     keys-gives  S3's sweep, `keys` with two arms more: a trailing `g` is the write that
             gives its core back at its window's first asks, on the binary of 9fca42eaf
             alone: any other runs it as the arm without the `g`, and says nothing
@@ -57,6 +58,7 @@ PARTS = {
     "keys": ["off", "w8", "w32"],
     "keys-gives": ["off", "w8", "w32", "w8g", "w32g"],
     "keys-held": ["o", "off", "w32"],
+    "write-held": ["o", "off", "w32"],
 }
 # S3's slices; the write last and open only, what it leaves written back (S0's rule).
 KEYS = [("b:in8", "closed"), ("b:in64", "closed"), ("b:in8", "hot"), ("b:in64", "hot"), ("b:up64", "hot")]
@@ -95,6 +97,7 @@ def run_mount(args, rnd, part, arm, cell, read_s, results):
     slices = ([(s, m) for s in BESIDE for m in ("hot", "park")] if part == "beside" else
               [(s, "hot") for s in BESIDE] if part == "landed" else
               list(KEYS) if part in ("keys", "keys-gives") else list(KEYS_HELD) if part == "keys-held" else
+              KEYS_HELD[-1:] if part == "write-held" else
               [(s, "closed") for s in SHAPES])
     shapes = list(dict.fromkeys(s for s, _m in slices))
     try:
@@ -104,7 +107,7 @@ def run_mount(args, rnd, part, arm, cell, read_s, results):
                 query(ctl, f"SELECT COUNT(id) FROM {t} WHERE c0 = -1")
         roles = [("stmt", 0)] + ([("hot", 0), ("hot", 1), ("park", 0), ("park", 1)]
                                  if part in ("beside", "landed") else
-                                 [("hot", 0), ("hot", 1)] if part.startswith("keys") else [])
+                                 [("hot", 0), ("hot", 1)] if part.startswith(("keys", "write")) else [])
         for n, (role, index) in enumerate(roles):
             clients.append((role, subprocess.Popen(
                 ["taskset", "-c", args.client_cpus.split(",")[n], sys.executable, s0.__file__,
@@ -186,6 +189,7 @@ def main():
     p.add_argument("--workdir", default=os.path.expanduser("~/bench-runs/io-af-001/s0"))
     p.add_argument("--parts", default="sweep,beside,held")
     p.add_argument("--arms", help="only these, comma-separated")
+    p.add_argument("--cells", default="pool,warm", help="of the held parts")
     p.add_argument("--rounds", type=int, default=3)
     p.add_argument("--seconds", type=float, default=0.6)
     p.add_argument("--open-seconds", type=float, default=1.2)
@@ -204,7 +208,7 @@ def main():
     probes = [probe_device(args.data, 4000, 1)]
     for rnd in range(1, args.rounds + 1):
         for part in args.parts.split(","):
-            mounts = [(a, c) for c in (("pool", "warm") if part.endswith("held") else ("cold",))
+            mounts = [(a, c) for c in (args.cells.split(",") if part.endswith("held") else ("cold",))
                       for a in PARTS[part] if not args.arms or a in args.arms.split(",")]
             random.Random(f"{rnd}:{part}:mounts").shuffle(mounts)
             for arm, cell in mounts:
