@@ -334,6 +334,23 @@ enum class RecordType : std::uint8_t {
     // holds none replays on an older build exactly as before, and an older
     // build refuses one at redo, as a page record it has no applier for.
     kDeltaUpdateRow = 45,
+    // **A released var-heap slot filled again** (VHEAP-AA-001-S5,
+    // `heap-and-tuple.md` §3.4c): VARHEAP_APPEND's payload, a slot and a
+    // value of exactly the length the slot held (`varheap::PageRefill`). A
+    // kind of its own because VARHEAP_APPEND's redo takes a released slot for
+    // one a later record killed, and skips it: under that kind the value
+    // would be lost at the next recovery with no error. **No superblock moved
+    // for it** (as kinds 35 and 37 to 45): a log that holds none replays on
+    // an older build exactly as before, and an older build refuses one at
+    // redo, as a page record it has no applier for. The page it leaves is one
+    // any build reads.
+    kVarHeapRefill = 46,
+    // A superseded value's slot given to a value of its length in one write
+    // (VHEAP-AA-001-S6, `heap-and-tuple.md` §3.4d): VARHEAP_APPEND's payload, in
+    // place of the release and the refill it does without. Apart from kind 46
+    // so each one's redo refuses a slot in the other's state. An older build
+    // answers it as it does kind 46.
+    kVarHeapReplace = 47,
     // INDEX_PAGE_INIT (index.md §12.1's proposal) is not assigned: a new
     // index page leaves a divide holding half the entries, so only a full
     // page image describes it.
@@ -345,7 +362,7 @@ enum class RecordType : std::uint8_t {
 // Keep it pinned to the last enumerator; the test that every named type
 // encodes proves it.
 inline constexpr std::uint8_t kMaxAssignedRecordType =
-    static_cast<std::uint8_t>(RecordType::kDeltaUpdateRow);
+    static_cast<std::uint8_t>(RecordType::kVarHeapReplace);
 
 bool IsAssignedRecordType(std::uint8_t raw) noexcept;
 

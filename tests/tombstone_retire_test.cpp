@@ -381,7 +381,7 @@ TEST_F(TombstoneRetireTest, ADeletedKeyNamedAgainWithNoReaderBehindIsRetiredFirs
     EXPECT_EQ(row.undo_ptr, 0u) << "placed over the tombstone, not as a plain insert";
     EXPECT_EQ(Counted("k", "purged"), purged + 1);
     EXPECT_EQ(Counted("k", "key_rebinds"), rebinds);
-    EXPECT_EQ(Counted("k", "rebind_spills"), debt) << "a value was left for KG-117";
+    EXPECT_EQ(Counted("k", "rebind_spills"), debt) << "a value was left to the queue";
     EXPECT_FALSE(Reads(tomb.spills.front())) << "the tombstone's value was not released";
     // The retire is no transaction's: the rollback takes the row and leaves
     // no tombstone behind.

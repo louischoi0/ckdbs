@@ -1,0 +1,13 @@
+2026-12-31 23:00:48 UTC
+loadavg 0.30 0.66 1.79 1/1295 3403905
+release created   200 B x 8000: 206 var-heap pages; log 24.8 B a value: 0 images, 0.0 B, and 24.8 B; after the reply: misses 0, CPU -0.49 us a value; the inline row's DELETE and retire 197.9 B; notes dropped 0
+update  created   200 B x 8000: log    588.4 B a value, 2.94 x its bytes
+release created  3072 B x 2000: 1000 var-heap pages; log 24.8 B a value: 0 images, 0.0 B, and 24.8 B; after the reply: misses 0, CPU -0.26 us a value; the inline row's DELETE and retire 195.9 B; notes dropped 0
+update  created  3072 B x 2000: log   7381.1 B a value, 2.40 x its bytes
+release created  8000 B x 1000: 1000 var-heap pages; log 26.3 B a value: 0 images, 0.0 B, and 26.3 B; after the reply: misses 0, CPU 8.10 us a value; the inline row's DELETE and retire 194.1 B; notes dropped 0
+update  created  8000 B x 1000: log  16449.1 B a value, 2.06 x its bytes
+release written   200 B x 8000: 206 var-heap pages; log 228.1 B a value: 205 images, 200.9 B, and 27.2 B; after the reply: misses 0, CPU -0.73 us a value; the inline row's DELETE and retire 215.3 B; notes dropped 0
+release written  3072 B x 2000: 1000 var-heap pages; log 3437.6 B a value: 999 images, 3412.7 B, and 24.9 B; after the reply: misses 0, CPU 5.86 us a value; the inline row's DELETE and retire 216.3 B; notes dropped 0
+release written  8000 B x 1000: 1000 var-heap pages; log 8239.6 B a value: 999 images, 8213.3 B, and 26.3 B; after the reply: misses 0, CPU 2.70 us a value (began before the reply); the inline row's DELETE and retire 214.9 B; notes dropped 0
+release evicted  3072 B x 2000: 1000 var-heap pages; log 3448.6 B a value: 1020 images, 3425.2 B, and 23.5 B; after the reply: misses 1027, CPU 4.61 us a value; the inline row's DELETE and retire 217.9 B; notes dropped 0
+release evicted  8000 B x 1000: 1000 var-heap pages; log 8253.0 B a value: 1014 images, 8227.8 B, and 25.3 B; after the reply: misses 1015, CPU 21.41 us a value; the inline row's DELETE and retire 216.5 B; notes dropped 0

@@ -150,9 +150,21 @@ Status SimInstance::Boot() {
     leaves_unlinked_seen_ = 0;
     leaves_freed_seen_ = 0;
     unit_stamps_.reset();
-    if (options_.unlink_emptied_leaves) {
+    owed_values_.reset();
+    if (varheap_reuse_.has_value()) {
+        varheap_filled_ += varheap_reuse_->counters().slots_filled;
+        varheap_handed_ += varheap_reuse_->counters().slots_handed;
+    }
+    varheap_reuse_.reset();
+    store_->SetVarHeapReuse(nullptr);
+    if (options_.lock_table) {
+        // What was owed at the crash is leaked, as at a server's restart.
         unit_stamps_.emplace(1U);
         txn_->SetUnitStamps(&*unit_stamps_);
+        owed_values_.emplace(1U);
+        txn_->SetOwedValues(&*owed_values_);
+        varheap_reuse_.emplace(1U);
+        store_->SetVarHeapReuse(&*varheap_reuse_);
     }
 
     // The advisory features, wired exactly as Expeditor::Open wires them
@@ -172,8 +184,8 @@ Status SimInstance::Boot() {
     dispatcher_->SetHeapSpace(&dispatcher_->heap_space());
     if (options_.unlink_emptied_leaves) {
         dispatcher_->SetUnlinkEmptiedLeaves(true);
-        dispatcher_->SetUnitStamps(&*unit_stamps_);
     }
+    if (unit_stamps_.has_value()) dispatcher_->SetUnitStamps(&*unit_stamps_);
     if (options_.index_purge_driver) {
         // The driver's signal is the process's relation statistics, which a
         // server's restart empties: emptied here at every boot, so a pass is
@@ -314,6 +326,17 @@ Status SimInstance::ReclaimStep() {
         if (!freed.ok()) return freed.status();
     }
     CountLeaves();
+    // And the superseded values (VHEAP-AA-001), against the same word. Once in
+    // sixteen: a slot is handed over where an append of its length came since the
+    // step before, and between two statements none does.
+    if (owed_values_.has_value() && ++owed_asks_ % 16 == 0) {
+        unit_stamps_->PublishUnits(0, unit_stamps_->Now());
+        const std::uint64_t before = owed_values_->counters().released.values;
+        const std::uint64_t set_back = varheap_reuse_->counters().set_back;
+        if (auto owed = dispatcher_->StepOwedRelease(64); !owed.ok()) return owed.status();
+        owed_released_ += owed_values_->counters().released.values - before;
+        varheap_set_back_ += varheap_reuse_->counters().set_back - set_back;
+    }
     // And the unasked index purge (DW), where the seed runs one.
     if (const exec::IndexPurgeDriver* driver = dispatcher_->index_purge_driver()) {
         dispatcher_->QueueIndexPurges();

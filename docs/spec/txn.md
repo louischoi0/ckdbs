@@ -632,9 +632,10 @@ is `kInsertOver`, and it writes no `kInsert`.
   `kInsertOver`, as of a `kInsert`, whose key no leaf holds counts it
   done and the mount goes on. On a page that is not a btree leaf the
   record is `Corruption`.
-- **IO-8. Nothing releases the tombstone's spilled values.** The image
-  names them, a reader older than the delete follows them, and a rollback
-  puts back the cell that names them (`known-gaps.md` KG-117).
+- **IO-8. The tombstone's spilled values are owed, not released, by the
+  write.** The image names them, a reader older than the delete follows
+  them, and a rollback puts back the cell that names them; the commit hands
+  them to the release of superseded values (`heap-and-tuple.md` §3.4a).
 
 A `DELETE`'s link is written unlogged, so a tombstone redo rebuilt from
 the delete's records alone carries the link the row had before; the
@@ -898,7 +899,9 @@ reclaim for the life of the process. So the reclaim reads two other bounds:
 the durable redo start, for replay, and the statement epoch each core
 publishes at its statement head, for readers.
 
-Three purges consume it. `PURGE INDEX` (`index.md` §2.2) removes a
+Three purges and one release consume it. The release of superseded values
+(`heap-and-tuple.md` §3.4a) asks `ResolvedForEveryReader` of the writer that
+superseded each. `PURGE INDEX` (`index.md` §2.2) removes a
 secondary-index entry once the version it is owed for is superseded by a
 writer `ResolvedForEveryReader` answers for, or its row's delete is. The catalog delete-mark purge (`ddl-transactional.md`
 §5d) judges each mark's deleter by the two branches
@@ -1783,7 +1786,10 @@ tuple key under the leaf's hold on a mismatch (§3.3's identity check). No rollb
 clears a Waystone entry: a trail entry naming the retired slot is a miss at
 its next replay, which verifies the Keystone id (`heap-and-tuple.md` §8 invariant 9). A rollback
 leaves the insert's secondary index entries, which a reader verifies
-against the base row (`index.md`).
+against the base row (`index.md`). It hands on no value: what the transaction
+superseded is a live version's again, and the values it owed
+(`heap-and-tuple.md` §3.4a) go with it. A slot its compensation released is
+noted for the next value of its length (§3.4c there).
 
 Then `TXN_ABORT`, with no durability wait — a transaction whose abort record did
 not survive is a transaction with no commit record, which recovery rolls back

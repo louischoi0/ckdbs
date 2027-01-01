@@ -1,5 +1,6 @@
 #include "kds/wal/redo.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <string>
@@ -208,6 +209,20 @@ Status ApplyVarHeapAppend(std::span<std::byte, kPageSize> page, const DecodedRec
     return varheap::PageWriteAt(page, decoded.value().fields.slot, decoded.value().value);
 }
 
+Status ApplyVarHeapRefill(std::span<std::byte, kPageSize> page, const DecodedRecord& record) {
+    auto decoded = DecodeVarHeapAppend(record.payload);
+    if (!decoded.ok()) return decoded.status();
+    const std::uint16_t slot = decoded.value().fields.slot;
+    // Re-application, reachable as ApplyVarHeapAppend's is: the value is there
+    // and the page's LSN is not. The same bytes, or the record is refused.
+    if (auto held = varheap::PageRead(page, slot);
+        held.ok() && std::ranges::equal(held.value(), decoded.value().value)) {
+        return Status::OK();
+    }
+    return varheap::PageRefill(page, slot, decoded.value().value,
+                               /*superseded=*/record.type() == RecordType::kVarHeapReplace);
+}
+
 Status ApplyVarHeapRelease(std::span<std::byte, kPageSize> page, const DecodedRecord& record) {
     auto decoded = DecodeVarHeapRelease(record.payload);
     if (!decoded.ok()) {
@@ -351,6 +366,8 @@ Applier ApplierFor(RecordType type) noexcept {
         case RecordType::kUndoWrite: return ApplyUndoWrite;
         case RecordType::kVarHeapAppend: return ApplyVarHeapAppend;
         case RecordType::kVarHeapRelease: return ApplyVarHeapRelease;
+        case RecordType::kVarHeapRefill:
+        case RecordType::kVarHeapReplace: return ApplyVarHeapRefill;
         case RecordType::kIndexInsert: return ApplyIndexInsert;
         case RecordType::kAnchorUpdate: return ApplyAnchorUpdate;
         case RecordType::kAnchorSlotRemove: return ApplyAnchorSlotRemove;

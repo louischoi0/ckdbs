@@ -636,8 +636,15 @@ void Checkpointer::SubmitRun(sched::Scheduler& scheduler, CheckpointGate* gate,
 void Checkpointer::SubmitTask(sched::Scheduler& scheduler, CheckpointGate* gate,
                               std::uint32_t core_id, bool by_volume) {
     task_in_flight_ = true;
-    scheduler.Submit(sched::MakeCoroTask(sched::SchedulingGroup::kSystem,
-                                         RunTask(gate, core_id, task_generation_, by_volume)));
+    sched::TaskPtr task = sched::MakeCoroTask(
+        sched::SchedulingGroup::kSystem, RunTask(gate, core_id, task_generation_, by_volume));
+    // `[quiet-wrong]` **No unit** (`sched/unit_stamps.hpp`): a run is parked
+    // for most of its spread, and as a unit it held every grace that long,
+    // half of each interval (VHEAP-AA-001-S3). It may be none because it
+    // reads nothing through an id it collected: a stage writes back whatever
+    // frame the id names by then, or finds none.
+    task->set_unit(false);
+    scheduler.Submit(std::move(task));
 }
 
 void Checkpointer::SubmitRunIfLogDue(sched::Scheduler& scheduler, CheckpointGate* gate,

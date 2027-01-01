@@ -67,7 +67,7 @@ enum class RelationWrite : std::uint8_t {
     kPurge,
     kKeyUpdate,
     // KEY-AA-001: a row placed over a tombstone, and the spilled values
-    // that tombstone named, which nothing releases (`known-gaps.md` KG-117).
+    // that tombstone named, owed to `txn/owed_values.hpp` at the commit.
     kRebind,
     kRebindSpill,
 };
@@ -87,8 +87,8 @@ struct RelationActivity {
     sched::RelaxedU64 key_updates;
     // The rows an `INSERT` placed over a tombstone, as its slot's next
     // version (KEY-AA-001), and the spilled values those tombstones named:
-    // superseded values no retire reaches, kept until the deferred-release
-    // drain exists (KG-117). **Counted at the row, under its leaf's hold**,
+    // superseded values no retire reaches, released once no reader can need
+    // them (`txn/owed_values.hpp`). **Counted at the row, under its leaf's hold**,
     // as `key_updates` is, so a statement that later failed or rolled back
     // is counted too - its rollback puts the tombstone and its values back.
     sched::RelaxedU64 rebinds;

@@ -1291,6 +1291,10 @@ struct Run {
         const bool ended = Phase(in, root.Fork("plan1"), root.Fork("schedule1"), crash_step);
         r.bounded_landings = in.BoundedLandings();  // phase 1's
         r.leaves_freed = in.LeavesFreed();
+        r.owed_released = in.OwedReleased();
+        r.varheap_set_back = in.VarHeapSetBack();
+        r.varheap_filled = in.VarHeapFilled();
+        r.varheap_handed = in.VarHeapHanded();
         r.relations_reclaimed = in.RelationsReclaimed();
         r.head_entries_purged = in.HeadEntriesPurged();
         if (!r.ok) return;

@@ -1,9 +1,12 @@
 #include "kds/txn/varheap_release.hpp"
 
+#include <algorithm>
 #include <array>
+#include <optional>
 #include <string>
 
 #include "kds/storage/varheap.hpp"
+#include "kds/storage/varheap_reuse.hpp"
 #include "kds/wal/payload.hpp"
 #include "kds/wal/record.hpp"
 
@@ -34,17 +37,31 @@ StatusOr<ReleaseOutcome> ReleaseVarHeapSlot(storage::PageStore& store, wal::WalM
         return ReleaseOutcome::kNothingToRelease;
     }
 
-    if (Status s = varheap::PageRelease(page.value().bytes(), slot); !s.ok()) return s;
-    if (wal == nullptr) return ReleaseOutcome::kReleased;
-
-    std::array<std::byte, wal::kVarHeapReleasePayloadSize> buf{};
-    if (auto n = wal::EncodeVarHeapRelease(buf, wal::VarHeapReleasePayload{slot}); !n.ok()) {
-        return n.status();
+    // Read before it goes: a slot released already holds nothing new to offer.
+    std::optional<std::uint16_t> freed;
+    if (const auto held = varheap::PageRead(page.value().bytes(), slot); held.ok()) {
+        freed = static_cast<std::uint16_t>(held.value().size());
     }
-    auto record = wal->Append(wal::RecordSpec{wal::RecordType::kVarHeapRelease, txn_id, page_id},
-                              buf);
-    if (!record.ok()) return record.status();
-    if (Status s = store.StampPageLsn(page_id, record.value()); !s.ok()) return s;
+    if (Status s = varheap::PageRelease(page.value().bytes(), slot); !s.ok()) return s;
+    if (wal != nullptr) {
+        std::array<std::byte, wal::kVarHeapReleasePayloadSize> buf{};
+        if (auto n = wal::EncodeVarHeapRelease(buf, wal::VarHeapReleasePayload{slot}); !n.ok()) {
+            return n.status();
+        }
+        auto record = wal->Append(
+            wal::RecordSpec{wal::RecordType::kVarHeapRelease, txn_id, page_id}, buf);
+        if (!record.ok()) return record.status();
+        if (Status s = store.StampPageLsn(page_id, record.value()); !s.ok()) return s;
+    }
+    // Under the hold that emptied it. Whoever released - a rollback, a retire,
+    // the driver, a clean - the slot and the page each take a grace of their
+    // own. The slot is noted beside an emptied page's note: a value may land
+    // in the page before the look, and the look takes the slot back.
+    if (varheap::PageReuse* const reuse = store.varheap_reuse(); reuse != nullptr) {
+        const std::uint64_t owner = storage::GetOwnerOid(page.value().bytes());
+        if (freed.has_value()) reuse->NoteSlot(owner, *freed, {page_id, slot});
+        if (varheap::PageReusable(page.value().bytes(), owner)) reuse->Note(owner, page_id);
+    }
     return ReleaseOutcome::kReleased;
 }
 
@@ -66,6 +83,31 @@ StatusOr<ReleaseOutcome> ReleaseVarHeapValue(storage::PageStore& store, wal::Wal
         if (!released.ok()) return released.status();
     }
     return ReleaseOutcome::kReleased;
+}
+
+StatusOr<bool> SetBackVarHeapPage(storage::PageStore& store, wal::WalManager* wal,
+                                  std::uint64_t owner_oid, PageId page_id) {
+    // The image below is the whole-page record that pays what the frame owes:
+    // logged here, a page's dead bytes would go in just ahead of it.
+    auto page = store.GetForReformat(page_id);
+    if (!page.ok()) return page.status();
+    const std::span<std::byte, kPageSize> bytes = page.value().bytes();
+    if (!varheap::PageReusable(bytes, owner_oid)) return false;
+    // Empty already, set back before the last stop and found again since: no
+    // byte would change, and an image of each would go in at every mount.
+    if (varheap::PageSlotCount(bytes) == 0) return true;
+    std::array<std::byte, kPageSize> emptied;
+    if (Status s = varheap::BuildEmptied(bytes, emptied); !s.ok()) return s;
+    wal::Lsn lsn = wal::kNoLsn;
+    if (wal != nullptr) {
+        auto logged = wal->LogPageImage(page_id, emptied);
+        if (!logged.ok()) return logged.status();
+        lsn = logged.value().lsn;
+    }
+    std::ranges::copy(emptied, bytes.begin());
+    if (lsn == wal::kNoLsn) return true;
+    if (Status s = store.StampReformat(page_id, lsn); !s.ok()) return s;
+    return true;
 }
 
 }  // namespace kds::txn

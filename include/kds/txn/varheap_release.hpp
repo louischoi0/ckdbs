@@ -14,10 +14,9 @@
 // **It lives here rather than at its callers because there are three of
 // them and they must not drift.** A live rollback
 // (`TransactionManager::Compensate`), recovery's undo phase
-// (`txn::RecoveryUndo`), and - when it lands - the deferred-release drain,
-// bound to release a value only once the newest version naming it is
-// reclaimed (BN-R3 of `workorder-bn-opt-read-update-path.md`,
-// `heap-and-tuple.md` §3.4), all do the same five steps: fetch the page,
+// (`txn::RecoveryUndo`), and the release of a value no version a reader can
+// reach still names (a retired tombstone's, and a superseded one's,
+// `txn/owed_values.hpp`; `heap-and-tuple.md` §3.4a), all do the same five steps: fetch the page,
 // tombstone the slot, encode the record, append it under the right
 // envelope, stamp the page. Written
 // out three times, the page-type guard or the stamp would eventually be
@@ -82,5 +81,17 @@ StatusOr<ReleaseOutcome> ReleaseVarHeapSlot(storage::PageStore& store, wal::WalM
 StatusOr<ReleaseOutcome> ReleaseVarHeapValue(storage::PageStore& store, wal::WalManager* wal,
                                              std::uint64_t txn_id, varheap::VarHeapPtr first,
                                              std::uint32_t len);
+
+// **Sets an emptied page back to empty, in its place in the chain** (SB3, SB4;
+// `storage/varheap_reuse.hpp`): `varheap::PageReusable` asked under the
+// exclusive hold, false where it does not hold; then the empty page, its owner
+// and link kept, logged whole as a page image at `wal::kNoTxnId`, and **only
+// then** laid over the frame and stamped, so a refused append leaves the page
+// as it was.
+//
+// `[quiet-wrong]` The caller holds the relation's `IX` with its oid found, and
+// the stamp taken after the page was last seen empty is past.
+StatusOr<bool> SetBackVarHeapPage(storage::PageStore& store, wal::WalManager* wal,
+                                  std::uint64_t owner_oid, PageId page_id);
 
 }  // namespace kds::txn

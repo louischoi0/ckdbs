@@ -78,7 +78,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "index_purge_driver",    "unlink_emptied_leaves", "reclaim_skip_ids",
             "latch_spin_us",         "lock_wake",             "leaf_division_cut",
             "wal_sync_gap_us",       "wal_pool_bodies",       "wal_update_delta",
-            "call_yields_to_durable_commit",
+            "call_yields_to_durable_commit", "varheap_reuse",
             "cabin_optimizer",       "cabin_optimizer_page_budget",
             "cabin_optimizer_theta_create_pct", "cabin_optimizer_theta_drop_pct",
             "cabin_optimizer_theta_swap_pct",   "cabin_optimizer_theta_extend_pct",
@@ -473,6 +473,7 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
     if (Status s = number("sort_max_rows", sort_max_rows); !s.ok()) return s;
     if (Status s = flag("scan_kernel", scan_kernel); !s.ok()) return s;
     if (Status s = flag("pass_emptied_leaves", pass_emptied_leaves); !s.ok()) return s;
+    if (Status s = flag("varheap_reuse", varheap_reuse); !s.ok()) return s;
     if (file.Has("join_order")) {
         auto v = file.GetString("join_order");
         if (!v.ok()) return v.status();
@@ -1536,6 +1537,13 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                                   ? btree::LeafDivisionCut::kRun
                                   : btree::LeafDivisionCut::kMedian);
     expeditor->unit_stamps_.emplace(expeditor->config_.cores);
+    // `varheap_reuse`: off, neither is built, so no commit owes a value and no
+    // release notes a page or a slot.
+    if (expeditor->config_.varheap_reuse) {
+        expeditor->owed_values_.emplace(expeditor->config_.cores);
+        expeditor->varheap_reuse_.emplace(expeditor->config_.cores);
+        expeditor->store_->SetVarHeapReuse(&*expeditor->varheap_reuse_);
+    }
     // **The instance's lock table** (AO-S5), before the manager that takes
     // it. Sized by the instance's core count, so its partitions are latched
     // exactly where a second reactor can reach them and latchless at one
@@ -1560,6 +1568,9 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // (AT-S5e) - the instance's, every core's catalog asks it.
     expeditor->txn_manager_->SetSchemaWord(&expeditor->instance_words_.schema_word);
     expeditor->txn_manager_->SetUnitStamps(&*expeditor->unit_stamps_);
+    if (expeditor->owed_values_.has_value()) {
+        expeditor->txn_manager_->SetOwedValues(&*expeditor->owed_values_);
+    }
 
     expeditor->dispatcher_.emplace(
         expeditor->database_->superblock, expeditor->database_->catalog, *expeditor->store_,
@@ -2149,6 +2160,34 @@ Status Expeditor::Serve() {
     return RunUntilStopped();
 }
 
+void Expeditor::ArmOwedRelease(sched::Scheduler& scheduler, sched::MonoTimeNs after) {
+    scheduler.SubmitAt(clock_.Now() + after, [this, &scheduler] { OwedReleaseTick(scheduler); });
+}
+
+// One step of `CommandDispatcher::StepOwedRelease` (`txn/owed_values.hpp`,
+// `storage/varheap_reuse.hpp`, `heap-and-tuple.md` §3.4a to §3.4d), a timer of core
+// 0's, its next by `txn::ReleaseCadence`. What the steps do not keep up with is a
+// relation's growth. Where nothing is owed, or what is waits on an old reader, the
+// step is a few uncontended latches every 10 ms.
+void Expeditor::OwedReleaseTick(sched::Scheduler& scheduler) {
+    constexpr std::uint32_t kValuesAStep = 4096;
+    auto stepped = dispatcher_->StepOwedRelease(kValuesAStep);
+    // Said once a failure, not once a tick: one that lasts keeps its values and
+    // is met again at each.
+    std::string message = stepped.ok() ? std::string() : stepped.status().message();
+    if (!stepped.ok() && message != owed_release_failure_ && logger_->enabled(LogLevel::kWarn)) {
+        logger_->Warn("varheap", "superseded value release or page set-back step failed: " + message);
+    }
+    owed_release_failure_ = std::move(message);
+
+    const txn::OwedValues::Counters owed = owed_values_->counters();
+    const varheap::PageReuse::Counters reuse = varheap_reuse_->counters();
+    const std::uint64_t moved = owed.noted.values + owed.released.values + reuse.slots_noted +
+                                reuse.noted + reuse.set_back;
+    ArmOwedRelease(scheduler,
+                   owed_release_cadence_.After(moved, stepped.ok() && stepped.value()));
+}
+
 Status Expeditor::Start() {
     if (running_ != nullptr) {
         return Status::InvalidArgument(
@@ -2591,6 +2630,7 @@ Status Expeditor::Start() {
                                           [this] { return PersistTrxIdCeiling(); },
                                           StagedTrxIdCeiling(), &trx_id_lead_};
             core_config.unit_stamps = &*unit_stamps_;
+            core_config.owed_values = owed_values_.has_value() ? &*owed_values_ : nullptr;
             core_config.pending_leaves = PendingLeavesSource();
 
             auto core = CoreRuntime::Open(core_config, *device_, clock_, &*logger_);
@@ -2835,6 +2875,10 @@ Status Expeditor::Start() {
             logger_->Warn("retire", "unlinked leaf free failed: " + freed.status().message());
         }
     });
+
+    // **The superseded values' release, and the freed slots and emptied pages
+    // offered again** (VHEAP-AA-001; `OwedReleaseTick`).
+    if (owed_values_.has_value()) ArmOwedRelease(scheduler, txn::ReleaseCadence::kIdleNs);
 
     // **The unasked index purge** (DW; `exec/index_purge_driver.hpp`,
     // `index.md` §2.3), only where `index_purge_driver` built the driver:

@@ -5,14 +5,22 @@
 // `instructions/v3.6.0/btree-ab-001-s2-proof.md` §5, gates 1 and 2).
 //
 // One instance-wide counter. It moves only at `Advance`, which an unlink
-// calls under its three page holds to read its stamp `s_L`. Everything else
-// only loads it:
+// calls under its three page holds to read its stamp `s_L`, the release of
+// superseded values calls twice a batch (`txn/owed_values.hpp`), and the
+// var-heap's reuse calls once a batch of freed slots and once a relation whose
+// emptied pages it looked at (`storage/varheap_reuse.hpp`): a few times a tick
+// of core 0. Everything else only loads it:
 //
 // - **Gate 1, the reactor's units.** A task is stamped with the counter at
 //   `Scheduler::Submit`, and its stamp is held until the task is destroyed.
 //   A task that hosts other work in a loop and holds no page id between
 //   iterations (the connection host) is submitted unstamped
-//   (`Task::set_unit(false)`). Code that runs on the reactor outside a task,
+//   (`Task::set_unit(false)`). So is **a checkpoint's run**
+//   (`wal::Checkpointer`): parked through most of its spread, it holds page
+//   ids, but as names of frames to write back, never to read what the page
+//   held when the id was collected. `FreePage` defers on a frame it has
+//   claimed, and a page freed or reused meanwhile is written as what it now
+//   is. Code that runs on the reactor outside a task,
 //   such as a timer callback or an io handler, is covered by the iteration:
 //   at the top of every `RunOnce` the core publishes the minimum of the
 //   counter, read there, and every live task's stamp. Whatever runs in that
@@ -55,8 +63,9 @@ namespace kds::sched {
 
 // One core's live stamps, as a count per distinct stamp, ascending. Stamps
 // are loaded from a counter that only rises and are entered by one thread,
-// so an entry almost always counts into the last one; the counter moves
-// only at an unlink, so the table is a handful of entries.
+// so an entry almost always counts into the last one; the counter moves a few
+// times a tick, so the table holds one entry for each distinct stamp a live
+// unit still has.
 class LiveStamps {
 public:
     static constexpr std::uint64_t kNone = std::numeric_limits<std::uint64_t>::max();
@@ -109,7 +118,8 @@ public:
     // The counter, for a stamp. Starts at 1, so an `Advance` answers 2 or
     // more and a stamp of 0 is passed by every published word.
     std::uint64_t Now() const noexcept { return counter_.load(std::memory_order_seq_cst); }
-    // An unlink's `s_L`: the counter after this call's move.
+    // An unlink's `s_L`, a release batch's stamp or a look's: the counter after this
+    // call's move.
     std::uint64_t Advance() noexcept {
         return counter_.fetch_add(1, std::memory_order_seq_cst) + 1;
     }

@@ -74,6 +74,7 @@ add_library(kds
     src/storage/keystone.cpp
     src/storage/tagged_cell.cpp
     src/storage/varheap.cpp
+    src/storage/varheap_reuse.cpp
     src/storage/heap/heap_page.cpp
     src/storage/heap/heap_chain.cpp
     src/storage/btree/btree_page.cpp
@@ -84,6 +85,7 @@ add_library(kds
     src/txn/undo_page.cpp
     src/txn/row_compensation.cpp
     src/txn/varheap_release.cpp
+    src/txn/owed_values.cpp
     src/txn/undo_log.cpp
     src/txn/recovery_undo.cpp
     src/txn/visibility.cpp

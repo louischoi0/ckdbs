@@ -11,6 +11,7 @@
 #include "kds/storage/index/index_page.hpp"
 #include "kds/storage/page_header.hpp"
 #include "kds/storage/varheap.hpp"
+#include "kds/storage/varheap_reuse.hpp"
 
 namespace kds::server {
 
@@ -459,6 +460,12 @@ void PageReclaimer::BuildPlan(Job& job) {
     // The anchor last: an anchor that is gone means every other free is
     // durable, which is what lets a re-drive read it that way.
     if (job.anchor_live) job.plan.push_back(Free{job.roots.anchor, true});
+    // Memory given back: no append names a dropped oid, and the driver forgets
+    // one it meets (`varheap_reuse.hpp`).
+    if (varheap::PageReuse* const reuse = store_.varheap_reuse();
+        reuse != nullptr && job.index_oid == 0) {
+        reuse->Forget(job.oid);
+    }
 }
 
 bool PageReclaimer::FreeSome(Job& job, std::size_t& budget) {

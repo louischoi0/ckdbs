@@ -3515,30 +3515,39 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   (`bench/v3.3.0/results-cf-s0-premise-v3.3.0-97-g3d628df4.md`); an opted
   point read still pays it. The gate's own saving is unmeasured until
   CF-S2's close.
-- **KG-117. A spilled value an UPDATE re-assigns is still never released**: BN-R3
-  stopped the copy of a value the SET list does not name, not the
-  superseded one it does. The deferred-release drain stays unbuilt, and
-  `heap-and-tuple.md` §3.4 states the rule it must take: a value goes only
-  once the newest version naming it is reclaimed.
-  **Widened by KEY-AA-001-S2** (verified at the stage's commit): a row
-  placed over a tombstone of its key (`heap-and-tuple.md` §4.1d) leaves
-  the tombstone's spilled values allocated, named by the insert-over undo
-  record's image alone once the record is recycled. Counted per relation
-  as `sys.relation_stats.rebind_spills` (an upper bound: a rebind rolled
-  back stays counted); a relation that deletes and
-  re-inserts rows with spilled values grows its var-heap by one value a
-  cycle. The retire (KEY-AA-001-S3) does not reach them: the tombstone it
-  would have retired is no longer a slot's state.
-  **Widened by TYPE-AA-001-S5**: one value is up to 1 MiB, so a thousand
-  assignments of one row's keep 1 GiB until `DROP TABLE`.
-  Its order is VHEAP-AA-001 (written 2026-12-30, not opened), moved there from
-  FC-S2: a release alone gives no space back, since no emptied var-heap page is
-  used again.
+- **KG-117. A released var-heap slot's space is used again only by a value of
+  its length or with its whole page, and a value owed at a stop is never
+  released** (narrowed by VHEAP-AA-001-S2 to -S6, verified at S6's commit): a
+  superseded value's slot takes a value of exactly its length, released first
+  or handed over as it stands, and a page of nothing but released slots takes
+  any (`heap-and-tuple.md` §3.4a to §3.4d). What is left:
+  - **Values that vary in length leave holes** until their page's last one goes.
+    Under random updates at the plateau, 23.1 % of a chain's value bytes are dead
+    with lengths uniform in 2,048 to 4,096 B, against 2.2 % and 1.8 % at one
+    length of 3,072 and 200 B (`bench/v3.7.11/results-vheap-aa-001-s5-v3.7.11-110-gee365963d.md`).
+  - **After a stop or a crash** the values pending are forgotten: each stays
+    allocated until `DROP TABLE`, and its page with it (Q3 (a), the
+    operator's). The emptied pages are found again by the first append at
+    their chain's tail; a relation none is appended to keeps them unused. The
+    released slots beside live values are not, and wait for their page.
+    That append reads the chain whole, as it did before (37.9 to 370 ms over about 8,000
+    pages by the cache, `bench/v3.7.11/results-vheap-aa-001-s4-v3.7.11-108-gdb120fe35.md`).
+  - **What each step can lose**: a slot given up at the instance's 2^20, until
+    its page empties (`varheap_slots_dropped`); a value past 2^20 or whose release failed,
+    until `DROP TABLE` (`owed_values_dropped`, `owed_values_refused`); a page
+    past 2^20 or whose set-back failed, until a later walk from its
+    chain's root, normally a mount's (`varheap_pages_dropped`, `varheap_pages_lost`).
+  - **The chain never shrinks**: a relation keeps the pages it once needed.
+  - **A rewrite faster than the step grows the chain by what the step is
+    behind**: a step has 0.2 ms of core 0, half of it for pages, and the next
+    comes 1 ms later while much moves (§3.4a). Before S6 (2 ms every 10 ms) ten passes with no pause
+    between them held 6,301 pages for 5,000 loaded, in the same file; not read
+    again since.
 - **KG-542. What a value longer than a page costs and nothing bounds**
   (TYPE-AA-001-S5, verified at the stage's commit):
   - **Its log is about 2.05 times its bytes** (measured at S0): each append
     that grows the var-heap chain logs the old tail as a page image for its
-    link. A record for the link alone would halve it, for every spill.
+    link; one that takes a page set back or a slot logs none. A record for the link alone would halve it, for every spill.
   - **The memory bounds count rows, not bytes** (`sort_max_rows`,
     `join_build_max_rows`), and a `SELECT` ships its batches at a slice
     boundary, asked once a leaf, so a leaf of rows with long values is held

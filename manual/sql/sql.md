@@ -1332,9 +1332,15 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
   `varchar` and `bytea` alike, up to 1 MiB.
   - Reading a row's long value reads a page for each 8 KB of it, and writing
     one logs about twice its bytes: name the columns a query needs, not `*`.
-  - **An `UPDATE` that assigns a long value keeps the old one's space** until
-    the table is dropped; one that assigns other columns copies nothing,
-    except a tuple key's `UPDATE`, which writes the row again.
+  - **An `UPDATE` that assigns a value stored outside the row gives the old
+    one's space back** once no transaction can read it, and the table's next
+    values use it: a value of the same length its place, any value a page on
+    which nothing else is left. The file does not shrink, and an open
+    transaction holds every value superseded since it began. Kept until the
+    table is dropped: the values superseded before the server had this, those
+    still waiting when it stops, and all of them under `varheap_reuse = off`.
+    An `UPDATE` that assigns other columns copies no long value, except a
+    tuple key's, which writes the row again.
   - A result row must fit one 16 MiB frame: a longer one is refused
     (`RESOURCE_EXHAUSTED`).
   - `sort_max_rows` and `join_build_max_rows` count rows, not bytes: an
@@ -3371,7 +3377,7 @@ newline protocol.
   transaction later rolls back stay counted), `purged` being the deleted
   rows the engine retired on a `BTREE` - with `key_rebinds`, the
   rows inserted at a deleted row's key on a `BTREE`, and `rebind_spills`,
-  the long values of those deleted rows, whose space is not given back -
+  the long values of those deleted rows, released as a superseded value is -
   and its lock columns:
   `lock_waits`, `lock_wait_us`, `lock_deadlocks`, `lock_fault_nets`, the
   lock waits on the relation since the instance started, which keep

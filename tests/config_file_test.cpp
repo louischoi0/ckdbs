@@ -254,6 +254,15 @@ TEST(ExpeditorConfigTest, ACallsYieldToADurableCommitIsOnByDefaultAndABooleanKey
     EXPECT_FALSE(config.ApplyFile(WithPool("call_yields_to_durable_commit = sometimes\n")).ok());
 }
 
+TEST(ExpeditorConfigTest, VarHeapReuseIsOnByDefaultAndABooleanKey) {
+    // VHEAP-AA-001-S6, Q7 (a).
+    Expeditor::Config config;
+    EXPECT_TRUE(config.varheap_reuse);
+    ASSERT_TRUE(config.ApplyFile(WithPool("varheap_reuse = off\n")).ok());
+    EXPECT_FALSE(config.varheap_reuse);
+    EXPECT_FALSE(config.ApplyFile(WithPool("varheap_reuse = sometimes\n")).ok());
+}
+
 TEST(ExpeditorConfigTest, TheLatchSpinIsTwentyByDefaultAndBoundedByAMillisecond) {
     // TXN-AA-001-S1; 20 by default by the operator's word of 2026-12-06;
     // `0` parks at once, as before the setting.

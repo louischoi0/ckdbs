@@ -135,6 +135,9 @@ Status McInstance::Boot(std::uint32_t cores) {
     heap_space_.emplace();
     if (options_.reclaim) {
         unit_stamps_.emplace(cores);
+        owed_values_.emplace(cores);
+        varheap_reuse_.emplace(cores);
+        store_->SetVarHeapReuse(&*varheap_reuse_);
         quiet_stamps_.assign(cores, 0);
         epochs_.emplace(cores);
         retire_queue_.emplace();
@@ -171,6 +174,7 @@ Status McInstance::Boot(std::uint32_t cores) {
         config.checkpoint_gate = &*gate_;
         if (options_.reclaim) {
             config.unit_stamps = &*unit_stamps_;
+            config.owed_values = &*owed_values_;
             config.pending_leaves = [queue = &*retire_queue_] {
                 std::vector<wal::CheckpointPendingLeaf> out;
                 for (const exec::RetireQueue::PendingLeaf& leaf : queue->PendingLeaves()) {
@@ -258,6 +262,15 @@ Status McInstance::ReclaimTick() {
     auto freed = exec::FreePendingLeaves(*store_, *retire_queue_, &*unit_stamps_, durable, wal_.get());
     if (!freed.ok()) return freed.status();
     leaves_freed_ += freed.value().freed;
+    // Once in sixteen, as `SimInstance::ReclaimStep`.
+    if (++owed_asks_ % 16 == 0) {
+        const std::uint64_t released = owed_values_->counters().released.values;
+        const std::uint64_t set_back = varheap_reuse_->counters().set_back;
+        auto owed_step = cores_[0]->dispatcher().StepOwedRelease(16);
+        if (!owed_step.ok()) return owed_step.status();
+        owed_released_ += owed_values_->counters().released.values - released;
+        varheap_set_back_ += varheap_reuse_->counters().set_back - set_back;
+    }
     const std::uint64_t owed = reclaim_counters_.pending.load();
     if (owed == 0) return Status::OK();
     if (Status s = reclaimer_->Step(durable, &*epochs_, wal_->appended_lsn()); !s.ok()) return s;
@@ -295,6 +308,13 @@ void McInstance::TearDown() {
     retire_queue_.reset();
     epochs_.reset();
     unit_stamps_.reset();
+    owed_values_.reset();
+    if (store_ != nullptr) store_->SetVarHeapReuse(nullptr);
+    if (varheap_reuse_.has_value()) {
+        varheap_filled_ += varheap_reuse_->counters().slots_filled;
+        varheap_handed_ += varheap_reuse_->counters().slots_handed;
+    }
+    varheap_reuse_.reset();
     locks_.reset();
     wakers_.reset();
     gate_.reset();

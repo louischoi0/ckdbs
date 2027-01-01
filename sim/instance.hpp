@@ -43,6 +43,7 @@
 #include "kds/stats/trail_recorder.hpp"
 #include "kds/storage/device_page_store.hpp"
 #include "kds/storage/memory_page_device.hpp"
+#include "kds/storage/varheap_reuse.hpp"
 #include "kds/storage/sim_disk_queue.hpp"
 #include "kds/txn/manager.hpp"
 #include "kds/txn/trx_id.hpp"
@@ -307,6 +308,14 @@ public:
     // BTREE-AB-001 F3: leaves unlinked and freed, across boots.
     std::uint64_t leaves_unlinked() const noexcept { return leaves_unlinked_; }
     std::uint64_t leaves_freed() const noexcept { return leaves_freed_; }
+    std::uint64_t owed_released() const noexcept { return owed_released_; }
+    std::uint64_t varheap_set_back() const noexcept { return varheap_set_back_; }
+    std::uint64_t varheap_handed() const noexcept {
+        return varheap_handed_ + (varheap_reuse_ ? varheap_reuse_->counters().slots_handed : 0);
+    }
+    std::uint64_t varheap_filled() const noexcept {
+        return varheap_filled_ + (varheap_reuse_ ? varheap_reuse_->counters().slots_filled : 0);
+    }
     std::uint64_t segments_recycled() const noexcept { return log_device_->segments_removed(); }
     // Bodies the log's pool handed to creations, over every run of this
     // instance (`pool_bodies`).
@@ -420,6 +429,13 @@ private:
     // One boot's start stamps (`sched/unit_stamps.hpp`), where the unlink
     // is on; nothing in them outlives a crash, as nothing in a server's does.
     std::optional<sched::UnitStamps> unit_stamps_;
+    std::optional<txn::OwedValues> owed_values_;  // where a lock table is
+    std::optional<varheap::PageReuse> varheap_reuse_;  // the same
+    std::uint64_t owed_asks_ = 0;
+    std::uint64_t varheap_set_back_ = 0;          // across every boot
+    std::uint64_t varheap_handed_ = 0;            // as the next
+    std::uint64_t varheap_filled_ = 0;            // of the boots before this one
+    std::uint64_t owed_released_ = 0;             // across every boot
     bool last_tear_imaged_ = false;
     std::uint64_t crashes_reviving_segments_ = 0;
     std::uint64_t detach_refusals_ = 0;

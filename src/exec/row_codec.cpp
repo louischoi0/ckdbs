@@ -223,11 +223,11 @@ Status EncodeTaggedCell(const catalog::SysColumnRow& col, std::string_view value
 
     const auto append = [&](std::vector<std::byte> bytes) -> StatusOr<varheap::VarHeapPtr> {
         auto appended = varheap::ChainAppend(*varheap.store, varheap.root, bytes,
-                                             varheap.owner_oid);
+                                             varheap.owner_oid, varheap.reuse);
         if (!appended.ok()) return appended.status().WithContext("column '" + NameOf() + "'");
         varheap::ChainAppendResult& grew = appended.value();
         AppendedSpill spill{grew.ptr, std::move(bytes), grew.created_page_id,
-                            grew.linked_page_id};
+                            grew.linked_page_id, grew.use};
         if (varheap.on_append != nullptr) {
             // Under `grew`'s holds, which drop at this scope's end.
             if (Status s = (*varheap.on_append)(spill); !s.ok()) return s;

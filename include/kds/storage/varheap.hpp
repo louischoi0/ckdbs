@@ -54,15 +54,13 @@
 // `docs/spec/txn.md` §3.3 and §6 and `heap-and-tuple.md` §3.4 own the
 // lifetime.
 //
-// A page whose every slot is a tombstone holds nothing reachable, and
-// `PageLiveSlots` is the predicate that says so - but **nothing reformats
-// such a page today**: `ChainAppend` only appends at the tail, so released
-// bytes come back only when DROP TABLE's reclaim frees the chain (BF-R7).
-//
-// The accepted cost: a value whose version merely died - superseded or
-// deleted - is not released at all; its bytes stay until the engine retires
-// the tombstone naming it, which makes the retire's reach a sizing input
-// (`heap-and-tuple.md` §3.4).
+// **A page whose every slot is a tombstone is used again** once no unit that
+// could hold a pointer into it lives (`varheap_reuse.hpp`,
+// `heap-and-tuple.md` §3.4b): it is set back to empty in its place in the
+// chain, and an append takes it ahead of the tail. A tombstone beside a live
+// value is filled again, after the same wait, by a value of exactly its length
+// (`PageRefill`), and by no other. No page leaves the chain before DROP
+// TABLE's reclaim frees it (BF-R7).
 //
 // ---- Authoritative, not advisory -----------------------------------------
 //
@@ -144,8 +142,9 @@ struct VarHeapSlotFields {
     // sentinel: a live value's offset is never below the page header, so no
     // legal value can carry it.
     std::uint16_t offset;
-    // Value length in bytes. Kept across a release, so a tombstone still
-    // says how much it held.
+    // Value length in bytes. Kept across a release, and never changed for the
+    // life of the directory: a tombstone's extent is found from the lengths up
+    // to it (`PageRefill`).
     std::uint16_t length;
 };
 
@@ -282,19 +281,51 @@ StatusOr<std::span<const std::byte>> PageRead(std::span<const std::byte, kPageSi
 // what makes it legal both as a rollback compensation replayed after a
 // crash (`recovery_undo.hpp` - no CLR) and as a redo application.
 //
-// **Frees no space.** Slots are dense and values are packed from the tail,
-// so one dead value in a live page is a hole nothing can use, and a page of
-// tombstones is not reused either (no reformat is built; see the header).
+// **Frees no space by itself**: the slot is filled again by `PageRefill`, or its
+// page set back (`PageReusable`), each only after a wait this layer does not
+// make.
 //
 // Fails with Corruption for a page that is not a kVarHeap page, and for a
 // slot past this page's directory - both meaning "this record is not this
 // page's". Never for a slot already released.
 Status PageRelease(std::span<std::byte, kPageSize> page, std::uint16_t slot);
 
-// How many of the page's slots still hold a value. `0` on a page whose
-// `PageSlotCount` is non-zero means every value it ever held is dead, so the
-// page could be reformatted in place; no engine path does so today.
+// **Fills a released slot again**, with a value of exactly the length it held,
+// where that value lay: values are packed from the page's tail in slot order and
+// no length ever changes, so the lengths up to the slot place it, and nothing
+// else on the page moves. `[quiet-wrong]` Only once no unit that could hold a
+// pointer to the slot lives (`varheap_reuse.hpp`): one that does would read this
+// value for the one it was given.
+//
+// Logged as `VARHEAP_REFILL`, never as `VARHEAP_APPEND`, whose redo takes a
+// released slot for one a later record killed and drops the value.
+//
+// Writes nothing unless it answers OK. Corruption for a page that is not a
+// kVarHeap page, a slot past its directory, a slot that still holds a value, a
+// value of another length, and a live slot that is not where the lengths place
+// it.
+//
+// `superseded`: the slot holds a value still, one no unit can reach any more,
+// and is given the new one in one write, with no release between
+// (`PageReuse::Hand`). Logged as `VARHEAP_REPLACE`. A released slot is then the
+// one refused.
+Status PageRefill(std::span<std::byte, kPageSize> page, std::uint16_t slot,
+                  std::span<const std::byte> value, bool superseded = false);
+
+// The length `slot` has or had. `slot` is within the directory.
+std::uint16_t PageSlotLength(std::span<const std::byte, kPageSize> page, std::uint16_t slot);
+
+// How many of the page's slots still hold a value.
 std::uint16_t PageLiveSlots(std::span<const std::byte, kPageSize> page);
+
+// Whether `page` may be set back (SB1): a page of `owner_oid`'s chain, not the
+// chain's tail, with no live slot. Read under a hold.
+bool PageReusable(std::span<const std::byte, kPageSize> page, std::uint64_t owner_oid);
+
+// What a set-back makes of `page`, into `out`: empty, its owner and its chain
+// link kept.
+Status BuildEmptied(std::span<const std::byte, kPageSize> page,
+                    std::span<std::byte, kPageSize> out);
 
 std::uint16_t PageSlotCount(std::span<const std::byte, kPageSize> page);
 PageId PageNextPageId(std::span<const std::byte, kPageSize> page);
@@ -307,6 +338,31 @@ PageId PageNextPageId(std::span<const std::byte, kPageSize> page);
 // `owner_oid` is that relation's oid (page.md §2a) — deliberately not
 // defaulted: every chain has a relation, so every caller can say which.
 StatusOr<PageId> CreateChain(storage::PageStore& store, std::uint64_t owner_oid);
+
+// A count of values and their bytes.
+struct ValueTally {
+    std::uint64_t values = 0;
+    std::uint64_t bytes = 0;
+    void Add(std::uint64_t len) noexcept {
+        ++values;
+        bytes += len;
+    }
+    void Add(const ValueTally& t) noexcept {
+        values += t.values;
+        bytes += t.bytes;
+    }
+    void Take(const ValueTally& t) noexcept {
+        values -= t.values;
+        bytes -= t.bytes;
+    }
+};
+
+// Where the value was laid, which names its record.
+enum class SlotUse : std::uint8_t {
+    kNew,       // a slot of its own, on the tail or a page set back: VARHEAP_APPEND
+    kRefilled,  // a released slot: VARHEAP_REFILL
+    kReplaced,  // a superseded value's, in one write: VARHEAP_REPLACE
+};
 
 // What an append changed besides writing the value, so a logging caller can
 // describe all of it.
@@ -332,6 +388,8 @@ struct ChainAppendResult {
     // heap path gives for the same question.
     PageId linked_page_id = kInvalidPageId;
 
+    SlotUse use = SlotUse::kNew;
+
     // The page the value landed in, and - when the chain grew - the old
     // tail whose link reaches it, still held (AT-S21): a value's record is
     // slot-relative, and another core's append to the same page between the
@@ -345,12 +403,18 @@ struct ChainAppendResult {
 // the tail is full, and returns the pointer to write into the tuple's cell
 // plus whatever growth it had to do (above).
 //
+// `reuse` lets it take a released slot of the value's length, then a page set
+// back (`PageStore::varheap_reuse`), ahead of the tail. `[quiet-wrong]` **Only
+// for an append under a transaction, whose undo record and the value's own
+// record go in under the hold this hands back** (SB6): both rest on every
+// appender into the page having a start stamp and an end record. The tail's hint never moves to such a page (SB7).
+//
 // Fails with NotImplemented if `value` is larger than kMaxValueSize - a
 // longer value is the caller's to cut (`BuildChunk`) - and with whatever the
 // store reports otherwise.
 StatusOr<ChainAppendResult> ChainAppend(storage::PageStore& store, PageId root,
                                         std::span<const std::byte> value,
-                                        std::uint64_t owner_oid);
+                                        std::uint64_t owner_oid, bool reuse = false);
 
 // Has the store remember the chain's tail, walking to it where no append to
 // this chain is remembered. For a caller about to append inside a no-refuse

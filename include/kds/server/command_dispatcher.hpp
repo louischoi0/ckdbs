@@ -1550,6 +1550,27 @@ private:
     // every other: a drop the transaction made is queued for reclamation
     // only on the first (BF-R9), and forgotten on either.
     void EndDdlScopeById(std::uint64_t txn_id, wal::Lsn committed_lsn = wal::kNoLsn);
+    // The spilled values a write of `scope`'s transaction left with no live
+    // version, owed at its commit. `[quiet-wrong]` Called only once the write
+    // can no longer be taken back (VHEAP-AA-001 OW2).
+    void OweSpills(const WriteScope& scope, catalog::Oid rel_oid,
+                   std::span<const exec::SpillRef> spills);
+    // `[quiet-wrong]` What a step that releases into `rel_oid`'s var-heap, or
+    // sets a page of it back, asks first (VHEAP-AA-001 RL2): the relation's
+    // `IX` for `holder`, without waiting - no drop holds its `X` then - and the
+    // memo made current under it, so an oid that is found still owns every page
+    // of its chain. False where the `IX` is refused; `NotFound` for an oid no
+    // relation has any more.
+    StatusOr<bool> HoldLiveRelation(std::uint64_t holder, std::uint64_t rel_oid,
+                                    txn::LockHoldings& holdings);
+    // One step over the var-heap slots and pages releases left
+    // (`storage/varheap_reuse.hpp`): the slots whose stamp is past offered and
+    // the next batch closed and stamped. Then the pages a release emptied: each relation's
+    // awaiting pages set back and listed once their stamp is past, then its
+    // noted ones looked at and stamped. At most `budget` pages, ended at the
+    // first done at `until` or after. The first failure is the answer; the
+    // page it is about is lost and the others go on.
+    Status StepPageReuse(std::uint32_t budget, sched::MonoTimeNs until);
     // BY-R2: records what an index DDL may orphan, settled at its decide.
     void NoteOwedIndex(const WriteScope& scope, catalog::Oid rel_oid, catalog::Oid index_oid,
                        bool created);
@@ -2292,12 +2313,15 @@ private:
     // insert-over undo record (IO-2), then clears the mark and writes the
     // bytes, both stamped with the record's pointer. `AlreadyExists` for a
     // deleter still in flight, with nothing written. The log records are
-    // `LogInsert`'s, the trail entry the caller's.
+    // `LogInsert`'s, the trail entry the caller's. `kept` is left holding the
+    // values the tombstone names, which the caller owes once the insert is
+    // logged (VHEAP-AA-001 OW2).
     StatusOr<storage::InsertPlacement> PlaceOverTombstone(WriteScope& scope,
                                                           const catalog::TableAccess& ta,
                                                           std::uint64_t id,
                                                           std::span<const std::byte> encoded,
-                                                          storage::InsertPlacement placed);
+                                                          storage::InsertPlacement placed,
+                                                          std::vector<exec::SpillRef>& kept);
     // One row's no-refuse window (`eviction.md` §3.3), its share the usual one
     // and a frame for each page its spilled values may create
     // (`exec::SpillPages`). An unremembered var-heap tail is found first, so a
@@ -2826,6 +2850,19 @@ public:
     // transaction manager there is no fence and no horizon to judge under,
     // and it does nothing (DD-R8).
     StatusOr<bool> StepTombstoneRetire(std::uint32_t budget);
+    // **One step of the superseded values' release** (VHEAP-AA-001,
+    // `txn/owed_values.hpp`): the queue moved on one stage, then up to
+    // `budget` ready values released, relation by relation, each under its
+    // relation's `IX` as a read holder - a refused `IX` leaves that relation's
+    // for a later step - and ended at the first value that ends `kOwedStepNs`
+    // or more after it began, or half of that after the releases did if that is
+    // later. Core 0's `system` task calls it on a tick. Returns whether a value is still
+    // held. With no queue, no lock table or no stamps it does nothing.
+    //
+    // **The freed slots' and emptied pages' step runs first, in half the time** (`StepPageReuse`,
+    // `storage/varheap_reuse.hpp`).
+    StatusOr<bool> StepOwedRelease(std::uint32_t budget);
+    static constexpr sched::MonoTimeNs kOwedStepNs = 200'000;  // 0.2 ms, each 1 ms at most
     // Whether an `INSERT` retires the resolved tombstones it meets - the one
     // its key names (retire first) and a full leaf's (RT6). On; a test turns
     // it off to hold a tombstone for the path it pins.

@@ -442,11 +442,12 @@ with no clock records no life.
 statements reported since the instance started, every core's summed.
 `key_rebinds` and `rebind_spills`, the last two columns: the rows placed
 over a tombstone of their key on a btree, and the spilled values those
-tombstones named (`heap-and-tuple.md` §4.1d, `known-gaps.md` KG-117); a
+tombstones named (`heap-and-tuple.md` §4.1d, §3.4a); a
 rebind is an insert too. Both count at the placement, as the activity
 columns count at the answer: a rebind that is rolled back or taken back
 stays counted, though its tombstone and values stand whole again, so
-`rebind_spills` is an upper bound on the values nothing releases. A
+`rebind_spills` is an upper bound on the values a rebind left to be
+released. A
 statement is counted when it answers, not when its transaction decides -
 rows an explicit transaction rolls back, or an autocommit statement whose
 deferred commit a fail-stopped log aborts, stay counted. A KWP load chunk's
@@ -1016,6 +1017,31 @@ the page reads handed to the disk queue; `gather_looks`, the looks at whether th
 instance was quiet, and `gather_gave_way_<what>`, those that found it busy, by
 what they found first (`statements`, `share`, `stale`, `reads`, `log`,
 `checkpoint`, `pool`); and `column_statistics_bytes`, what the store holds, every version counted.
+
+**The `owed_values` section** (VHEAP-AA-001-S2, `heap-and-tuple.md` §3.4a)
+is the instance's, the same from every core: the superseded spilled values
+since the instance started, each as a count (`owed_values_<name>`) and as
+their bytes (`owed_bytes_<name>`). `noted`, taken in from commits;
+`pending`, held now; `released`; `refused`, whose release failed;
+`forgotten`, whose relation was dropped. `noted` is the sum of the other
+four. A value whose slot the next value took (§3.4d there) counts as
+`released`, and one on offer as `pending`. `dropped`, beside them, is what a full queue did not take: those and
+the refused stay allocated until `DROP TABLE`.
+
+**The `varheap_reuse` section** (VHEAP-AA-001-S3, `heap-and-tuple.md` §3.4b)
+is the instance's too: var-heap pages, each as `varheap_pages_<name>`. Since
+the instance started: `noted`, found emptied, by a release or by the walk after
+a mount; `set_back`, offered to appends, made empty first where a slot was
+left; `dropped`, past the table's 2^20; `lost`, whose look or
+set-back failed. Now: `pending`, noted or waiting out their grace; `listed`,
+offered to appends and not yet found full. And the released slots (-S5,
+§3.4c there), each as `varheap_slots_<name>`. Since the instance started:
+`noted`, by a release; `filled` again; `dropped`, given up at the
+table's 2^20; `refused`, taken by an append that then could not read its page or
+found the slot not as noted: normally 0; `handed`, superseded values written over by the next
+value with no release (-S6, §3.4d there), among `filled`. Now: `pending`, noted or waiting out their grace; `offered`. A slot
+whose page emptied first leaves the list and is counted with the page.
+With the boot key `varheap_reuse` off both sections read 0.
 
 **The `index_purge` section** (DW, `index.md` §2.3) exists only on the
 dispatcher that runs the unasked index purge - core 0's, where

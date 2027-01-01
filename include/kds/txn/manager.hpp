@@ -19,6 +19,7 @@
 #include "kds/storage/page_store.hpp"
 #include "kds/txn/instance_visibility.hpp"
 #include "kds/txn/lock_table.hpp"
+#include "kds/txn/owed_values.hpp"
 #include "kds/txn/read_view.hpp"
 #include "kds/txn/trx_id.hpp"
 #include "kds/txn/undo_log.hpp"
@@ -220,6 +221,10 @@ private:
     // `StartStatement`); `kNoMintStamp` where it passed none. A statistic.
     std::uint64_t view_minted_ns_ = kNoMintStamp;
     std::vector<TrailEntry> trail_;
+    // The spilled values its writes left with no live version
+    // (`owed_values.hpp`): handed over by its commit, dropped by every other
+    // end.
+    std::vector<OwedValue> owed_;
     // **The borrows this transaction holds** (AO-R6). Bounded by
     // `max_locks_per_txn`, released as the last act of a decide - after the
     // commit is published, so a waiter woken by the release re-checks
@@ -431,6 +436,12 @@ public:
         unit_stamps_ = stamps;
         if (unit_stamps_ != nullptr) unit_stamps_->PublishTxns(core_, live_stamps_.Min());
     }
+
+    // **The instance's queue of superseded values** (`owed_values.hpp`): what
+    // `NoteOwed` notes for and a commit hands to. Before the first `Begin`,
+    // and it must outlive this; null - a fixture's - notes nothing.
+    void SetOwedValues(OwedValues* owed) noexcept { owed_values_ = owed; }
+    OwedValues* owed_values() const noexcept { return owed_values_; }
 
     // **This core's log word** (WAL-AI-001, `wal::CheckpointAnchor::
     // TxnFloorSlot`): stored at each transaction end whose terminal record
@@ -690,6 +701,24 @@ public:
                         std::uint16_t slot, std::uint64_t tuple_key,
                         std::uint64_t deleter_trx_id, std::uint64_t prior_undo_ptr,
                         std::span<const std::byte> image);
+
+    // **`[quiet-wrong]` Only once the write can no longer be taken back**
+    // (VHEAP-AA-001 OW2): the spilled value at `first`, of `len` bytes, was
+    // named by the version `txn` just replaced and is named by no newer one.
+    // Noted earlier, a write that put the old version back would leave a live
+    // value to be released.
+    void NoteOwed(Transaction& txn, std::uint32_t rel_oid, varheap::VarHeapPtr first,
+                  std::uint32_t len);
+
+    // Runs between a mint's read of the ceiling and its store of the bound
+    // (`stored` false), and again after the store.
+    void SetMintSeamForTest(std::function<void(bool stored)> hook) {
+        mint_seam_for_test_ = std::move(hook);
+    }
+    // Runs in an abort between its last compensation and its `TXN_ABORT`.
+    void SetBeforeAbortRecordSeamForTest(std::function<void()> hook) {
+        before_abort_seam_for_test_ = std::move(hook);
+    }
 
     // The snapshot a reader hands the step VM.
     //
@@ -1012,6 +1041,9 @@ private:
     sched::UnitStamps* unit_stamps_ = nullptr;
     sched::LiveStamps live_stamps_;
     std::atomic<wal::Lsn>* log_floor_ = nullptr;  // WAL-AI-001
+    OwedValues* owed_values_ = nullptr;
+    std::function<void(bool)> mint_seam_for_test_;
+    std::function<void()> before_abort_seam_for_test_;
     void EndStamp(Transaction& txn) noexcept;
 
     // Leased readers: slot value is the view's `snapshot_lsn`, and the

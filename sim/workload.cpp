@@ -125,7 +125,8 @@ std::string Workload::NextName() {
     const bool chained = long_values_ && rng_.Below(12) == 0;
     const std::size_t len = chained ? 8145 + rng_.Below(30000)
                             : rng_.Chance(35)
-                                ? 80 + rng_.Below(240)   // spilled
+                                ? 80 + rng_.Below(240) / 120 * 120  // spilled, one of two
+                                                                    // lengths, so a slot meets its next value
                                 : rng_.Below(45);        // inline, empty included
     std::string out;
     out.reserve(len);
@@ -740,7 +741,7 @@ Op Workload::KeyedOp() {
     // Short, and one in eight long enough to spill (`NextName`'s reason).
     const auto name = [&] {
         const bool spilled = r.Chance(12);
-        const std::size_t len = spilled ? 200 + r.Below(200) : 1 + r.Below(6);
+        const std::size_t len = spilled ? 200 + r.Below(200) / 100 * 100 : 1 + r.Below(6);
         return std::string(len, static_cast<char>('a' + r.Below(26)));
     };
     const std::string group = std::to_string(kKeyedGroup);
