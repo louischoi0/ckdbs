@@ -112,7 +112,7 @@ struct SimInstanceOptions {
     // the run-again, under every crash the harness takes.
     bool read_off_reactor = false;
 
-    // **The window over an index step's rows** (IO-AF-001, `page.md` §12.1), in
+    // **The window over the rows a statement has named** (IO-AF-001, `page.md` §12.1), in
     // pages; 0 is off. The loop runs it with the switch above, whose device
     // makes a page wait: every second page asked is there in time.
     std::uint32_t read_ahead_pages = 0;

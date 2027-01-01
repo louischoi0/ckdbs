@@ -12,6 +12,7 @@
 
 #include "kds/base/common.hpp"
 #include "kds/exec/functions.hpp"
+#include "kds/exec/read_ahead.hpp"
 #include "kds/exec/set_expr.hpp"
 #include "kds/exec/template_catalog.hpp"
 #include "kds/exec/template_table.hpp"
@@ -139,6 +140,10 @@ struct WalkCursor {
         std::string declined;
     };
     std::shared_ptr<const CollectedKeys> collected;
+    // **The key loop's window** (`exec::AheadWindow`): pages were asked for past
+    // the place it stopped at, so the resume goes on asking; and what it asked for so far.
+    bool reading_ahead = false;
+    exec::AheadCounts ahead;
 };
 
 class Session {

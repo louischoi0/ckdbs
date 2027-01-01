@@ -57,6 +57,10 @@ std::string FormatStepStats(const StepChain& chain, const ExecStats& stats);
 // or nothing.
 std::string FormatEmpty(const std::optional<EmptyConjuncts>& empty);
 
+// A window's counts (`page.md` §12.1) as `ANALYZE` prints them, empty where it
+// looked at no page.
+std::string FormatAhead(const AheadCounts& ahead);
+
 // Human names for the two enums, so a plan does not print integers.
 const char* AccessKindName(AccessKind kind) noexcept;
 

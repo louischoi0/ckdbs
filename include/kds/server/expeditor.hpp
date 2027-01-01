@@ -689,7 +689,7 @@ public:
         // `info`, where it does not. `sys.meta`'s `disk_queue` section names
         // the one in force.
         bool disk_queue_ring = false;
-        // **`read_ahead_pages`** (IO-AF-001): how many pages an index step may
+        // **`read_ahead_pages`** (IO-AF-001): how many pages a statement may
         // have asked the device for ahead of the row that reads them; 0, the
         // default, is off.
         std::uint32_t read_ahead_pages = 0;

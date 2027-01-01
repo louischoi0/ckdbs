@@ -4316,6 +4316,7 @@ private:
         std::string declined;
         std::string plan;
         std::string folded;
+        exec::AheadCounts ahead;  // its key loop's window (`page.md` §12.1)
     };
     std::optional<WriteAnalysis> write_analysis_;
     DispatchOutcome AnalyzedWrite(DispatchOutcome out, bool is_delete);
