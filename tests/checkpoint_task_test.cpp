@@ -203,6 +203,27 @@ TEST_F(CheckpointTaskTest, TheCallbackReturnsWithoutRunningAStep) {
     EXPECT_EQ(target.batches(), 0u) << "the submit ran a step inline";
 }
 
+// VHEAP-AA-001-S3: a run parked on its spread is no unit, so a grace that
+// begins under it ends under it.
+TEST_F(CheckpointTaskTest, ARunParkedOnItsSpreadHoldsNoGrace) {
+    sched::UnitStamps stamps(1);
+    sched::Scheduler scheduler{clock_, io_};
+    scheduler.AttachUnitStamps(&stamps, 0);
+    ScriptedTarget target;
+    target.SetDirty(Pages(6, 1));
+    InMemoryCheckpointAnchor anchor;
+    auto c = MakePaced(target, anchor, /*spread_ns=*/1'000'000'000);
+    c->SubmitRun(scheduler, &gate_, 0);
+    for (int turn = 0; turn < 64; ++turn) scheduler.RunOnce();
+    ASSERT_TRUE(c->run_in_flight()) << "the run ended: nothing is parked";
+    ASSERT_EQ(target.batches(), 1u) << "parked, but not between two paced steps";
+    const std::uint64_t stamp = stamps.Advance();
+    scheduler.RunOnce();
+    EXPECT_TRUE(stamps.AllPast(stamp)) << "the parked run held the grace";
+    EXPECT_TRUE(c->run_in_flight());
+    c->Abandon();
+}
+
 // WAL-AF-001-S4 (Q10 (b) `[quiet-wrong]`): the publish writes the pages its
 // anchor needs - no recLSN, or one below the run's begin record - and leaves
 // a page at or above it, whose every change redo from the anchor replays.

@@ -46,6 +46,7 @@
 #include "kds/storage/ring_disk_queue.hpp"
 #include "kds/storage/thread_disk_queue.hpp"
 #include "kds/storage/page_store_checkpoint_target.hpp"
+#include "kds/storage/varheap_reuse.hpp"
 #include "kds/wal/checkpointer.hpp"
 #include "kds/wal/file_log_device.hpp"
 #include "kds/wal/manager.hpp"
@@ -1108,6 +1109,9 @@ private:
     // The instance's superseded values (`txn/owed_values.hpp`), which every
     // core's commits hand to and core 0's tick releases.
     std::optional<txn::OwedValues> owed_values_;
+    // And its emptied var-heap pages (`storage/varheap_reuse.hpp`), which the
+    // store hands to every release and append.
+    std::optional<varheap::PageReuse> varheap_reuse_;
 
     // **The instance's lock table** (AO-R2, built here at AO-S5): one for
     // every core, 64 partitions at any core count, latchless at one. Core 0's

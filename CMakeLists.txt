@@ -74,6 +74,7 @@ add_library(kds
     src/storage/keystone.cpp
     src/storage/tagged_cell.cpp
     src/storage/varheap.cpp
+    src/storage/varheap_reuse.cpp
     src/storage/heap/heap_page.cpp
     src/storage/heap/heap_chain.cpp
     src/storage/btree/btree_page.cpp

@@ -679,6 +679,7 @@ Status TransactionManager::Abort(Transaction& txn, const RowLocator& locate_row)
     }
 
     wal::Lsn abort_lsn = wal::kNoLsn;
+    if (before_abort_seam_for_test_) [[unlikely]] before_abort_seam_for_test_();
     if (wal_ != nullptr) {
         // No durability wait: a transaction whose abort record did not
         // survive is a transaction with no commit record, which recovery

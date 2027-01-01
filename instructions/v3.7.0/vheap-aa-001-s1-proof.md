@@ -83,12 +83,12 @@ resolved". That mint runs in a unit begun before the verdict.
 
 | | rule |
 |---|---|
-| SB1 | The look, under the page's exclusive hold: type and owner right, the link valid (so not the tail, R4), no live slot. **`Advance` is called under the same hold** |
+| SB1 | The look, under the page's exclusive hold: type and owner right, the link valid (so not the tail, R4), no live slot. ~~`Advance` is called under the same hold~~ **Restated at S3: under a shared hold, which excludes an append's as well, and one `Advance` after the step's last look at a relation's pages.** No append can land in a page between its look and that stamp (SB2, SB6), and G0 asks only that the look precede the `Advance` |
 | SB2 `[quiet-wrong]` | Under that hold, before the `Advance`, the page leaves the reuse list. One note a page |
 | SB3 `[quiet-wrong]` | Set back only when the stamp is past and, under the exclusive hold, SB1's tests hold again |
 | SB4 `[quiet-wrong]` | The empty page, link and owner kept, is built in a buffer; its image is appended at `kNoTxnId`; only then are the bytes laid and stamped, under SB3's hold |
 | SB5 | It joins the reuse list in the step that set it back |
-| SB6 `[quiet-wrong]` | An append takes a listed page only under a transaction, through `SpillLogFor`, whose undo record and `VARHEAP_APPEND` go in under the page's hold. **Under that hold it asks again whether the page is listed**, and goes to the tail where it is not. An append with no transaction logs outside the hold, and takes the tail |
+| SB6 `[quiet-wrong]` | An append takes a listed page only under a transaction, through `SpillLogFor`, whose undo record and `VARHEAP_APPEND` go in under the page's hold. **Under that hold it asks again whether the page is listed**, and goes to the next listed page, then the tail, where it is not. An append with no transaction logs outside the hold, and takes the tail |
 | SB7 | An append into a listed page never moves the tail hint to it |
 
 ## 3. R1 and the release
@@ -189,6 +189,7 @@ refused. By L2 and L3 no walk holding V's pointer is alive when V goes, so
 | P8 | the statement's own list, each value the retire's by L1 |
 | P9 | one releaser walks the chunks (L1), each link read before its slot goes |
 | P10 | follows none |
+| a checkpoint's run (S3) | holds page ids, no pointer: it writes back whatever frame an id names by then. BTREE-AB-001's proof §5 gate 1 says the same of a freed leaf's id, and gate 3 keeps a leaf unlinked after the run began until an anchor above its `page_lsn`. So it is submitted as no unit, and no grace waits for it |
 
 ### 3.6 The owner
 
@@ -306,7 +307,10 @@ restated: it moves once a batch as well.
   dead bytes first, about a page for incompressible values. Its contract is
   widened from a `PAGE_INIT` to any whole-page record;
 - a packed image, or the empty page logs 8 KiB;
-- the listed page found before a no-refuse window opens, beside `FindTail`;
+- ~~the listed page found before a no-refuse window opens, beside `FindTail`~~
+  **Restated at S3: not built.** The append asks the list inside the window. It
+  meets at most one part-filled page before an empty one, and pages a look took
+  off meanwhile, so its faults are within the window's share;
 - the dead share of a chain's value bytes, for Q6: no counter gives it, and a
   walk of the chain's slot lengths does.
 
@@ -335,7 +339,7 @@ inside `MintReadView`, Y9 one before `TXN_ABORT`.
 | Y7 | the sim, the log cut at every record of E1 to E4, a chained value among them: every committed value reads | a sweep: it pins no one rule | S2 |
 | Y8 | the Cabin optimizer's build held at a seam between copy and decode; the row deleted and retired, its page emptied, set back, filled with a value of the same length: the build does not read it. It is the one walk with no lock and no registered view | SB3's stamp (R2) | S3 |
 | Y9 | `T` rolled back and held before its `TXN_ABORT`, its page emptied; `U` appends after a set-back and commits; crash: `U`'s value reads | SB3's stamp (R3) | S3 |
-| Y10 | §4's schedule for the list, the unit being Y8's build and the page filled again: the build does not read the new value | SB6's second ask | S3 |
+| Y10 | §4's schedule for the list, narrowed at S3 to its first half: the driver looks between an append's read of the list and its hold, and the append goes elsewhere | SB6's second ask; SB2 | S3 |
 | Y11 | the sim, the log cut at every record of E5 to E11: every committed value reads | SB4's image: without it redo's append meets a released slot and drops the value (`src/storage/varheap.cpp:169`) | S3 |
 | Y15 | two cores appending to one listed page, crash: the mount opens and every committed value reads | SB6's hold over the undo record and the append | S3 |
 | Y12 | the image's append refused: the frame is as it was | SB4's order | S3 |

@@ -80,6 +80,7 @@
 #include "kds/storage/device_page_store.hpp"
 #include "kds/storage/file_page_device.hpp"
 #include "kds/storage/memory_page_device.hpp"
+#include "kds/storage/varheap_reuse.hpp"
 #include "kds/txn/instance_visibility.hpp"
 #include "kds/txn/lock_table.hpp"
 #include "kds/wal/file_log_device.hpp"
@@ -198,7 +199,8 @@ public:
         // `Expeditor` wires them: both reactors publish their units' and
         // transactions' words, and core 0's dispatcher stamps an unlink. With
         // them the instance's queue of superseded values
-        // (`txn/owed_values.hpp`), on both cores' managers.
+        // (`txn/owed_values.hpp`), on both cores' managers, and its emptied
+        // var-heap pages (`storage/varheap_reuse.hpp`), on the store.
         bool unit_stamps = false;
     };
 
@@ -274,6 +276,9 @@ public:
     // `Options::unit_stamps`' instance; null when it is off.
     sched::UnitStamps* unit_stamps() noexcept {
         return unit_stamps_.has_value() ? &*unit_stamps_ : nullptr;
+    }
+    varheap::PageReuse* varheap_reuse() noexcept {
+        return varheap_reuse_.has_value() ? &*varheap_reuse_ : nullptr;
     }
     // The volume's device, and - unless the rig is file-backed - the memory
     // device it is, for a cell that sets its modes.
@@ -486,6 +491,10 @@ private:
 
         if (options_.unit_stamps) unit_stamps_.emplace(/*cores=*/2);
         if (options_.unit_stamps) owed_values_.emplace(/*cores=*/2);
+        if (options_.unit_stamps) {
+            varheap_reuse_.emplace(/*cores=*/2);
+            store_->SetVarHeapReuse(&*varheap_reuse_);
+        }
         for (std::uint32_t id = 0; id < 2; ++id) {
             CoreRuntime::Config config;
             config.core_id = id;
@@ -577,6 +586,7 @@ private:
     std::array<std::thread, 2> threads_;
     std::optional<sched::UnitStamps> unit_stamps_;  // `Options::unit_stamps`
     std::optional<txn::OwedValues> owed_values_;    // `Options::unit_stamps`
+    std::optional<varheap::PageReuse> varheap_reuse_;  // `Options::unit_stamps`
     // Before the runtimes, which hold the pumps that read them.
     std::array<Inbox, 2> inboxes_;
     // Last, so they die first: every runtime borrows everything above.

@@ -151,12 +151,16 @@ Status SimInstance::Boot() {
     leaves_freed_seen_ = 0;
     unit_stamps_.reset();
     owed_values_.reset();
+    varheap_reuse_.reset();
+    store_->SetVarHeapReuse(nullptr);
     if (options_.lock_table) {
         // What was owed at the crash is leaked, as at a server's restart.
         unit_stamps_.emplace(1U);
         txn_->SetUnitStamps(&*unit_stamps_);
         owed_values_.emplace(1U);
         txn_->SetOwedValues(&*owed_values_);
+        varheap_reuse_.emplace(1U);
+        store_->SetVarHeapReuse(&*varheap_reuse_);
     }
 
     // The advisory features, wired exactly as Expeditor::Open wires them
@@ -322,8 +326,10 @@ Status SimInstance::ReclaimStep() {
     if (owed_values_.has_value()) {
         unit_stamps_->PublishUnits(0, unit_stamps_->Now());
         const std::uint64_t before = owed_values_->counters().released.values;
+        const std::uint64_t set_back = varheap_reuse_->counters().set_back;
         if (auto owed = dispatcher_->StepOwedRelease(64); !owed.ok()) return owed.status();
         owed_released_ += owed_values_->counters().released.values - before;
+        varheap_set_back_ += varheap_reuse_->counters().set_back - set_back;
     }
     // And the unasked index purge (DW), where the seed runs one.
     if (const exec::IndexPurgeDriver* driver = dispatcher_->index_purge_driver()) {

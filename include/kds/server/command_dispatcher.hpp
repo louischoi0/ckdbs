@@ -1555,6 +1555,20 @@ private:
     // can no longer be taken back (VHEAP-AA-001 OW2).
     void OweSpills(const WriteScope& scope, catalog::Oid rel_oid,
                    std::span<const exec::SpillRef> spills);
+    // `[quiet-wrong]` What a step that releases into `rel_oid`'s var-heap, or
+    // sets a page of it back, asks first (VHEAP-AA-001 RL2): the relation's
+    // `IX` for `holder`, without waiting - no drop holds its `X` then - and the
+    // memo made current under it, so an oid that is found still owns every page
+    // of its chain. False where the `IX` is refused; `NotFound` for an oid no
+    // relation has any more.
+    StatusOr<bool> HoldLiveRelation(std::uint64_t holder, std::uint64_t rel_oid,
+                                    txn::LockHoldings& holdings);
+    // One step over the var-heap pages a release emptied: each relation's
+    // awaiting pages set back and listed once their stamp is past, then its
+    // noted ones looked at and stamped. At most `budget` pages, ended at the
+    // first done at `until` or after. The first failure is the answer; the
+    // page it is about is lost and the others go on.
+    Status StepPageReuse(std::uint32_t budget, sched::MonoTimeNs until);
     // BY-R2: records what an index DDL may orphan, settled at its decide.
     void NoteOwedIndex(const WriteScope& scope, catalog::Oid rel_oid, catalog::Oid index_oid,
                        bool created);
@@ -2842,8 +2856,11 @@ public:
     // or more after it began. Core
     // 0's `system` task calls it on a tick. Returns whether a value is still
     // held. With no queue, no lock table or no stamps it does nothing.
-    static constexpr sched::MonoTimeNs kOwedStepNs = 2'000'000;  // 2 ms, a walk's slice
+    //
+    // **The emptied pages' step runs first, in half the time** (`StepPageReuse`,
+    // `storage/varheap_reuse.hpp`).
     StatusOr<bool> StepOwedRelease(std::uint32_t budget);
+    static constexpr sched::MonoTimeNs kOwedStepNs = 2'000'000;  // 2 ms, a walk's slice
     // Whether an `INSERT` retires the resolved tombstones it meets - the one
     // its key names (retire first) and a full leaf's (RT6). On; a test turns
     // it off to hold a tombstone for the path it pins.

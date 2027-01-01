@@ -82,4 +82,16 @@ StatusOr<ReleaseOutcome> ReleaseVarHeapValue(storage::PageStore& store, wal::Wal
                                              std::uint64_t txn_id, varheap::VarHeapPtr first,
                                              std::uint32_t len);
 
+// **Sets an emptied page back to empty, in its place in the chain** (SB3, SB4;
+// `storage/varheap_reuse.hpp`): `varheap::PageReusable` asked under the
+// exclusive hold, false where it does not hold; then the empty page, its owner
+// and link kept, logged whole as a page image at `wal::kNoTxnId`, and **only
+// then** laid over the frame and stamped, so a refused append leaves the page
+// as it was.
+//
+// `[quiet-wrong]` The caller holds the relation's `IX` with its oid found, and
+// the stamp taken after the page was last seen empty is past.
+StatusOr<bool> SetBackVarHeapPage(storage::PageStore& store, wal::WalManager* wal,
+                                  std::uint64_t owner_oid, PageId page_id);
+
 }  // namespace kds::txn

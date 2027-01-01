@@ -563,9 +563,10 @@ public:
     // holder has changed the page - with the fail-stop the append's own
     // refusal is (`wal/manager.cpp`).
     //
-    // **A page its holder is about to format whole logs its `PAGE_INIT` in
-    // the image's place** (`GetForReformat`, the undo recycle): redo heals a
-    // tear from either, and an image a `PAGE_INIT` directly follows is laid
+    // **A page its holder is about to format whole logs its own whole-page
+    // record in the image's place** (`GetForReformat`: the undo recycle's
+    // `PAGE_INIT`, a var-heap set-back's image of the empty page): redo heals a
+    // tear from either, and an image such a record directly follows is laid
     // and wiped. The debt is cleared by that record's stamp
     // (`StampReformat`), not by the fetch, so a fetch that logs none leaves
     // it owed.

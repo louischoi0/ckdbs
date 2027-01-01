@@ -84,7 +84,8 @@ public:
     // **Whether this task is a unit** (BTREE-AB-001 Q5 (a'), gate 1): one
     // that may hold a page id across its polls, stamped at `Submit`. A host
     // that loops over other work and holds no page id between iterations is
-    // set false before its submit, and holds no gate.
+    // set false before its submit, and holds no gate; so is a checkpoint's
+    // run, whose ids name frames to write back (`unit_stamps.hpp`).
     void set_unit(bool unit) noexcept { unit_ = unit; }
     bool unit() const noexcept { return unit_; }
     // Taken by `Scheduler::Submit` once: the stamp and the core's table it

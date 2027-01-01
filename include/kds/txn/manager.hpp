@@ -715,6 +715,10 @@ public:
     void SetMintSeamForTest(std::function<void(bool stored)> hook) {
         mint_seam_for_test_ = std::move(hook);
     }
+    // Runs in an abort between its last compensation and its `TXN_ABORT`.
+    void SetBeforeAbortRecordSeamForTest(std::function<void()> hook) {
+        before_abort_seam_for_test_ = std::move(hook);
+    }
 
     // The snapshot a reader hands the step VM.
     //
@@ -1039,6 +1043,7 @@ private:
     std::atomic<wal::Lsn>* log_floor_ = nullptr;  // WAL-AI-001
     OwedValues* owed_values_ = nullptr;
     std::function<void(bool)> mint_seam_for_test_;
+    std::function<void()> before_abort_seam_for_test_;
     void EndStamp(Transaction& txn) noexcept;
 
     // Leased readers: slot value is the view's `snapshot_lsn`, and the

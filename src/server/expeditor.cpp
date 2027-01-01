@@ -1537,6 +1537,8 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                                   : btree::LeafDivisionCut::kMedian);
     expeditor->unit_stamps_.emplace(expeditor->config_.cores);
     expeditor->owed_values_.emplace(expeditor->config_.cores);
+    expeditor->varheap_reuse_.emplace(expeditor->config_.cores);
+    expeditor->store_->SetVarHeapReuse(&*expeditor->varheap_reuse_);
     // **The instance's lock table** (AO-S5), before the manager that takes
     // it. Sized by the instance's core count, so its partitions are latched
     // exactly where a second reactor can reach them and latchless at one
@@ -2839,15 +2841,25 @@ Status Expeditor::Start() {
         }
     });
 
-    // **The superseded values' release** (VHEAP-AA-001; `txn/owed_values.hpp`,
-    // `heap-and-tuple.md` §3.4a): one step a tick on core 0's `system` group,
-    // `CommandDispatcher::kOwedStepNs` and the value under way long at most -
-    // a latch and a return when no commit owed a value.
+    // **The superseded values' release and the emptied pages' set-back**
+    // (VHEAP-AA-001; `txn/owed_values.hpp`, `storage/varheap_reuse.hpp`,
+    // `heap-and-tuple.md` §3.4a, §3.4b): one step a tick on core 0's `system`
+    // group, `CommandDispatcher::kOwedStepNs` and the value or page under way
+    // long at most - two latches and a return when nothing is owed. The tick
+    // is a fifth of the release's above, since what it does not keep up with
+    // is a relation's growth: at 50 ms a whole rewrite with no pause emptied
+    // pages faster than they were set back.
+    constexpr sched::MonoTimeNs kOwedReleaseIntervalNs = 10'000'000;  // 10 ms
     constexpr std::uint32_t kOwedValuesAStep = 4096;
-    scheduler.SubmitEvery(kHeapReleaseIntervalNs, [this] {
+    scheduler.SubmitEvery(kOwedReleaseIntervalNs, [this, last = std::string()]() mutable {
         auto stepped = dispatcher_->StepOwedRelease(kOwedValuesAStep);
-        if (!stepped.ok() && logger_->enabled(LogLevel::kWarn)) {
-            logger_->Warn("varheap", "superseded value release step failed: " +
+        // Said once a failure, not once a tick: one that lasts keeps its
+        // values and is met again 100 times a second.
+        std::string message = stepped.ok() ? std::string() : stepped.status().message();
+        const bool news = message != last;
+        last = std::move(message);
+        if (!stepped.ok() && news && logger_->enabled(LogLevel::kWarn)) {
+            logger_->Warn("varheap", "superseded value release or page set-back step failed: " +
                                          stepped.status().message());
         }
     });
