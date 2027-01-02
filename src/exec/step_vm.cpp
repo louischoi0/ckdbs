@@ -4353,8 +4353,8 @@ private:
     // index order to check it against, and no trail entry to record. A
     // Cabin recording and an inner build are tested per row where they are
     // live (`recording_here`; a build needs a second step). And a step that
-    // decodes a column mask: a `kAllColumns` step - a sub-chain anywhere in
-    // the chain, or a relation wider than 64 columns - decodes every cell on
+    // decodes a column mask: a `kAllColumns` step - a correlated sub-chain on
+    // some step, or a relation wider than 64 columns - decodes every cell on
     // the full path, resolving each spill and refusing a corrupt `varchar`
     // cell the statement never reads, where a fold reads only its own cells
     // (EH-R4: the refusal stays on the row that carries it).

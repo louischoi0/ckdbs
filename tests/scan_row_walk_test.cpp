@@ -115,7 +115,9 @@ protected:
         out.status = Execute(
             boot_->catalog, store_, chain,
             [&](const ChainFrame& frame) -> StatusOr<storage::VisitControl> {
-                out.ids.push_back(frame.Get(chain.projection.front()).int_val);
+                // `SELECT *` names no column here; its rows are only counted.
+                out.ids.push_back(
+                    chain.projection.empty() ? 0 : frame.Get(chain.projection.front()).int_val);
                 return out.ids.size() >= stop_after ? storage::VisitControl::kStop
                                                     : storage::VisitControl::kContinue;
             },
@@ -424,22 +426,40 @@ TEST_F(ScanRowWalkTest, AStepWithAConjunctOrAnotherStepNeverHandsARowToTheFold) 
     EXPECT_EQ(joined.rows, 0u);
 }
 
-// A hoisted sub-chain leaves the step with no conjunct but makes it decode
-// every column (`read_columns` is `kAllColumns`): the full path then reads,
-// and may refuse, cells the fold would never read, so the fold is not asked
-// (EH-R4).
+// A step that decodes every column: the full path reads, and may refuse,
+// cells the fold would never read, so the fold is not asked (EH-R4).
 TEST_F(ScanRowWalkTest, AStepThatDecodesEveryColumnNeverHandsARowToTheFold) {
     Load(100);
-    const StepChain chain = CompileSql("SELECT t.id FROM t WHERE EXISTS (SELECT u.id FROM t AS u)");
-    ASSERT_FALSE(chain.hoisted.empty());
+    const StepChain chain = CompileSql("SELECT * FROM t");
     ASSERT_TRUE(chain.steps[0].residual.empty());
     ASSERT_EQ(chain.steps[0].read_columns, Step::kAllColumns);
     SummingFold fold;
     Ran ran = RunChain(chain, SIZE_MAX, Budget(), &fold);
     ASSERT_TRUE(ran.status.ok()) << ran.status.message();
-    EXPECT_EQ(ran.ids.size(), 100u);
+    EXPECT_EQ(ran.total.rows_matched, 100u);
     EXPECT_EQ(fold.prepared, 0u);
     EXPECT_EQ(fold.rows, 0u);
+}
+
+// A hoisted sub-chain decides before the walk opens and reads none of its
+// columns, so the walk folds as it would without one (AUDIT_001 09-4).
+TEST_F(ScanRowWalkTest, AHoistedSubChainLeavesTheFoldItsRows) {
+    Load(100);
+    SummingFold fold;
+    Ran ran = RunChain(
+        CompileSql("SELECT t.id FROM t WHERE EXISTS (SELECT u.id FROM t AS u WHERE u.id = 1)"),
+        SIZE_MAX, Budget(), &fold);
+    ASSERT_TRUE(ran.status.ok()) << ran.status.message();
+    EXPECT_EQ(fold.rows + ran.ids.size(), 100u);
+    EXPECT_GT(fold.rows, 0u);
+
+    SummingFold none;
+    Ran closed = RunChain(
+        CompileSql("SELECT t.id FROM t WHERE EXISTS (SELECT u.id FROM t AS u WHERE u.id = 0)"),
+        SIZE_MAX, Budget(), &none);
+    ASSERT_TRUE(closed.status.ok()) << closed.status.message();
+    EXPECT_EQ(none.rows, 0u);
+    EXPECT_TRUE(closed.ids.empty());
 }
 
 // A fold that declines the relation leaves every row on the sink.
