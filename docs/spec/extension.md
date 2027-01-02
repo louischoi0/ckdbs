@@ -41,7 +41,9 @@ in `include/kds/ext/extension.hpp` and `contrib/README.md`.
 (`cmake/ext_modules.cpp.in`), not by static initializers. Each module is
 checked (`ext::LinkExtension`): `interface_version` equal to this build's,
 identifier names with no dot, an `evaluate` and at most
-`exec::kMaxFunctionArgs` arguments per function, no duplicate function name,
+`exec::kMaxFunctionArgs` arguments per function, an argument and a result type
+that are column types, a `cover` on a function of one argument only, no
+duplicate function name,
 no second module of one name. **A module that fails is kept out and reported**
 (`LinkedExtension::problem`, `sys.extensions.state = 'invalid'`), never
 aborted on. Each function of an accepted module is an owned

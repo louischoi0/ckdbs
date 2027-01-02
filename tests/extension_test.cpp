@@ -121,6 +121,27 @@ TEST(ExtensionRegistryTest, AModuleBreakingTheContractIsKeptOutAndSaysWhy) {
     const Function wide_list[] = {wide};
     EXPECT_FALSE(LinkExtension(ModuleOf(wide_list)).valid());
 
+    Function no_type = kGood;
+    no_type.result_type_val = 0;
+    const Function no_type_list[] = {no_type};
+    EXPECT_NE(LinkExtension(ModuleOf(no_type_list)).problem.find("unknown result type 0"),
+              std::string::npos);
+    no_type = kGood;
+    no_type.arg_type_val = 99;
+    const Function bad_argument_list[] = {no_type};
+    EXPECT_NE(LinkExtension(ModuleOf(bad_argument_list)).problem.find("unknown argument type 99"),
+              std::string::npos);
+
+    Function two_covered = kGood;
+    two_covered.arity = 2;
+    two_covered.cover = [](std::int64_t low, std::int64_t high, std::int64_t& first,
+                           std::int64_t& last) {
+        first = low;
+        last = high;
+    };
+    const Function covered_list[] = {two_covered};
+    EXPECT_NE(LinkExtension(ModuleOf(covered_list)).problem.find("cover"), std::string::npos);
+
     Function same = kGood;
     same.name = "F";
     const Function twice[] = {kGood, same};
@@ -283,6 +304,19 @@ TEST_F(ExtensionDispatchTest, DropIsRestrictedByAStoredTextNamingTheExtension) {
     Ok("DROP EXTENSION bucket");
 }
 
+// A template's statements compile at every call, so a drop under one would
+// leave a `CALL` that is refused half way through its body.
+TEST_F(ExtensionDispatchTest, DropIsRestrictedByATemplatesBody) {
+    Ok("CREATE EXTENSION bucket");
+    Ok("CREATE TEMPLATE zero (b int64) AS DELETE FROM t WHERE bucket.thousand(v) = $b; END");
+    const DispatchOutcome refused = Do("DROP EXTENSION bucket");
+    EXPECT_EQ(refused.status.code(), StatusCode::kInvalidArgument) << refused.response;
+    EXPECT_NE(refused.response.find("template 'zero'"), std::string::npos) << refused.response;
+    Ok("CALL zero(1)");
+    Ok("DROP TEMPLATE zero");
+    Ok("DROP EXTENSION bucket");
+}
+
 // ---- FP-S3: unavailable extensions, in one instance ------------------------
 
 TEST_F(ExtensionDispatchTest, AMissingModuleIsUnavailableAndRefusedByName) {
@@ -304,19 +338,6 @@ TEST_F(ExtensionDispatchTest, AMissingModuleIsUnavailableAndRefusedByName) {
         EXPECT_EQ(Do("SELECT id FROM t WHERE id = 2").response.rfind("ERR", 0), std::string::npos);
         const std::string state = Run("SELECT name, state, problem FROM sys.extensions");
         EXPECT_NE(state.find("unavailable"), std::string::npos) << state;
-// A template's statements compile at every call, so a drop under one would
-// leave a `CALL` that is refused half way through its body.
-TEST_F(ExtensionDispatchTest, DropIsRestrictedByATemplatesBody) {
-    Ok("CREATE EXTENSION bucket");
-    Ok("CREATE TEMPLATE zero (b int64) AS DELETE FROM t WHERE bucket.thousand(v) = $b; END");
-    const DispatchOutcome refused = Do("DROP EXTENSION bucket");
-    EXPECT_EQ(refused.status.code(), StatusCode::kInvalidArgument) << refused.response;
-    EXPECT_NE(refused.response.find("template 'zero'"), std::string::npos) << refused.response;
-    Ok("CALL zero(1)");
-    Ok("DROP TEMPLATE zero");
-    Ok("DROP EXTENSION bucket");
-}
-
         EXPECT_NE(state.find("no linked module"), std::string::npos) << state;
         // A row stands: create says so, drop is still RESTRICTed by the view.
         EXPECT_EQ(CodeOf("CREATE EXTENSION bucket"), StatusCode::kAlreadyExists);
@@ -586,27 +607,6 @@ TEST_F(ExtensionCabinTest, ACabinKeyedByAnUnavailableModuleCanBeDropped) {
     }
 }
 
-TEST_F(ExtensionCabinTest, ACabinKeyedByAnotherInterfaceVersionBlocksWritesToo) {
-    Ok("CREATE CABIN ON t (bucket.thousand(v))");
-    auto other = ext::ScopedLinkedOverrideForTest::Declare("bucket", ext::kInterfaceVersion + 1);
-    Reopen();
-    EXPECT_EQ(CodeOfQuery("INSERT INTO t VALUES (3000)"), StatusCode::kUnsupported);
-    EXPECT_EQ(CodeOfQuery("DELETE FROM t WHERE id = 1"), StatusCode::kUnsupported);
-}
-
-struct TempDir {
-    fs::path path;
-    TempDir() {
-        static std::atomic<int> counter{0};
-        path = fs::temp_directory_path() / ("kds_ext_" + std::to_string(::getpid()) + "_" +
-                                            std::to_string(counter++));
-        fs::create_directories(path);
-    }
-    ~TempDir() {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    TempDir(const TempDir&) = delete;
 // 14-2 (a): a predicate Cabin is found by its stored text too, its literal in
 // whatever form the absent function's result type gave it.
 TEST_F(ExtensionCabinTest, APredicateCabinOfAnUnavailableModuleCanBeDropped) {
@@ -649,6 +649,27 @@ TEST_F(ExtensionCabinTest, ACabinWhoseFunctionIsGoneCanBeDropped) {
     Ok("INSERT INTO t VALUES (3000)");
 }
 
+TEST_F(ExtensionCabinTest, ACabinKeyedByAnotherInterfaceVersionBlocksWritesToo) {
+    Ok("CREATE CABIN ON t (bucket.thousand(v))");
+    auto other = ext::ScopedLinkedOverrideForTest::Declare("bucket", ext::kInterfaceVersion + 1);
+    Reopen();
+    EXPECT_EQ(CodeOfQuery("INSERT INTO t VALUES (3000)"), StatusCode::kUnsupported);
+    EXPECT_EQ(CodeOfQuery("DELETE FROM t WHERE id = 1"), StatusCode::kUnsupported);
+}
+
+struct TempDir {
+    fs::path path;
+    TempDir() {
+        static std::atomic<int> counter{0};
+        path = fs::temp_directory_path() / ("kds_ext_" + std::to_string(::getpid()) + "_" +
+                                            std::to_string(counter++));
+        fs::create_directories(path);
+    }
+    ~TempDir() {
+        std::error_code ec;
+        fs::remove_all(path, ec);
+    }
+    TempDir(const TempDir&) = delete;
     TempDir& operator=(const TempDir&) = delete;
 };
 
