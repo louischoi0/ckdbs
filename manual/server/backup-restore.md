@@ -337,6 +337,7 @@ in the archive written since.
 | `BACKUP ... inside a transaction is not implemented` | inside `BEGIN` | run it in autocommit |
 | `BACKUP STOP: ...'s data copy has X of Y pages` | the copy is still running | wait for `copying=0` |
 | `BACKUP STOP: ...'s data copy failed` | the copier hit an I/O error | `BACKUP ABORT`, fix the target, take a new backup |
+| `BACKUP ABORT: backup N is already being aborted` | another session's abort is waiting for the copier | nothing; that one ends it |
 | `BACKUP STOP: <dir> holds <name>` | the directory is not new | a new directory |
 | `backup: <dir> has no backup_manifest` | not a backup, or STOP never finished | take a new backup |
 | `backup: manifest format N is not this build's` | another build's backup | restore with the build that wrote it |
