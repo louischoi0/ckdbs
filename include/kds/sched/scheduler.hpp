@@ -189,7 +189,11 @@ public:
     //
     // **Each firing runs a copy of `fn`**: what a callback keeps from one
     // firing to the next lives outside it, never in a by-value capture.
-    TimerId SubmitEvery(MonoTimeNs period_ns, std::function<void()> fn);
+    //
+    // `phase_ns` delays the first firing, and with it every later one: the
+    // re-arm keeps a timer's offset from the others armed beside it, so two
+    // of one period and different phases never fall due together.
+    TimerId SubmitEvery(MonoTimeNs period_ns, std::function<void()> fn, MonoTimeNs phase_ns = 0);
 
     // Disarms a timer. Safe for an id that has already fired or was never
     // valid; safe to call from inside the timer's own callback.

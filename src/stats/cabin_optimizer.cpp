@@ -417,6 +417,12 @@ ActionSet CabinOptimizer::Decide(const OptimizerSnapshot& snapshot) {
                         scored.benefit <= MulFix(config_.theta_swap, victim_net)) {
                         break;  // the candidate waits (PO6)
                     }
+                    // One victim is the rule, so its pages must be room
+                    // enough: admitted past them, the excess would stand.
+                    if (pages_committed() - managed_.find(*victim)->second.pages + estimate >
+                        config_.page_budget) {
+                        break;
+                    }
                     Managed& vm = managed_.find(*victim)->second;
                     assert(vm.cabin_id != 0);
                     emit(ActionItem{CabinAction::kDrop, ActionReason::kBudgetSwap,

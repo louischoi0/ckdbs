@@ -77,7 +77,7 @@ struct UndoPageHeaderFields {
     // in creation order. **Historical once page reuse starts**: the purge
     // (docs/inflight/in-progress/workplan-undo-purge.md) recycles a settled page without
     // rewriting the link that points at it, so a device walk can revisit
-    // a reused page - which is why UndoLog::PageCount() counts the
+    // a reused page - which is why UndoLog::LivePages() counts the
     // in-memory chain instead. The purge keeps its per-page bound in
     // memory too: the bound is a 48-bit writer id, this field's neighbour
     // reserved1 is 32 bits, and this run's chain is the only one the log

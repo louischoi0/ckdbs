@@ -697,13 +697,21 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
             // one puts the old version back - on a poll that nothing kicks
             // (`known-gaps.md`, Locks). On the ceiling, the marker's lift
             // kicks this core.
+            //
+            // **The edge follows the unit** (`FollowBlocker`): a waiter the
+            // release left asleep waits behind another holder now, and a
+            // cycle through that one is its to find.
+            std::uint64_t drawn = block.trx_id;
             const auto freed = [this, &block, on_ceiling] {
                 if (on_ceiling) return txn_->CeilingCovers(block.ceiling_lsn);
                 return block.slot != nullptr ? txn::LockWaitReady(block.slot)
                                              : !txn_->IsInFlight(block.trx_id);
             };
-            const std::function<bool()> released = [this, &freed, deadline_ns] {
+            const auto ended = [this, &freed, deadline_ns] {
                 return freed() || NowNs() >= deadline_ns;
+            };
+            const std::function<bool()> released = [&ended, &block, &drawn] {
+                return ended() || (block.slot != nullptr && txn::BlockerMoved(*block.slot, drawn));
             };
             {
                 // Counted in before the wait's first read of the ceiling,
@@ -717,14 +725,22 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
                 sched::WaitScope wait(on_ceiling ? stats::WaitEvent::kCommitCeilingWait
                                                  : stats::WaitEvent::kAppLockWait,
                                       on_ceiling ? block.ceiling_lsn : block.trx_id);
-                co_await sched::WaitUntil{&released};
+                for (;;) {
+                    co_await sched::WaitUntil{&released};
+                    if (ended()) break;
+                    deadlocked = locks_->FollowBlocker(waiter_id, *block.slot, &drawn);
+                    if (deadlocked) break;
+                }
                 hold.Disarm();
             }
-            const bool settled = freed();
+            const bool settled = !deadlocked && freed();
             if (row.has_value()) {
-                row->End(settled ? stats::LockWaitOutcome::kGranted
-                                 : stats::LockWaitOutcome::kFaultNet);
+                row->End(deadlocked ? stats::LockWaitOutcome::kDeadlock
+                         : settled  ? stats::LockWaitOutcome::kGranted
+                                    : stats::LockWaitOutcome::kFaultNet);
             }
+            // What the refusals below name: who holds the unit now.
+            out->write_block->trx_id = drawn;
             // Dropped however the wait ended, as `AwaitRelationLock` drops
             // its own - and cleared on the outcome, so an exit below that
             // refuses the statement has nothing left to drop. **Under
@@ -736,7 +752,7 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
                 }
                 out->write_block->slot.reset();
             }
-            if (!settled) break;  // the net, not the decision
+            if (!settled) break;  // the net or a cycle, not the decision
             if (logging(LogLevel::kDebug)) {
                 log_->Debug("lock", "core " + std::to_string(core_id_) + " held a write of " +
                                         held_name(block.tuple_key) + " until transaction " +
@@ -1159,6 +1175,14 @@ sched::Coro CommandDispatcher::AwaitRelationLock(std::string_view line, Session*
     // nothing. The graph holds transactions, which is what its contract
     // says.
     // (Holder 0 is `BorrowChain`'s stale-memo re-run, which waits on nobody.)
+    std::uint64_t holder = wait.holder;
+    const auto refuse_victim = [&] {
+        RefuseParkedWrite(*out, waiting_session,
+                          DeadlockVictim(std::string(txn::LockUnitName(wait.key.unit)) + " oid " +
+                                         std::to_string(wait.key.rel_oid) + ", held by " +
+                                         HolderName(holder)),
+                          wait.poisons);
+    };
     if (waiter_id != 0 && wait.holder != 0 && !txn::IsReadHolder(wait.holder) &&
         locks_->NoteWaitFor(waiter_id, wait.holder)) {
         // A victim's row by the park's rule: a slot not yet flipped.
@@ -1169,11 +1193,7 @@ sched::Coro CommandDispatcher::AwaitRelationLock(std::string_view line, Session*
         }
         locks_->DropWake(wait.key, slot);
         locks_->ClearWaitFor(waiter_id);
-        RefuseParkedWrite(*out, waiting_session,
-                          DeadlockVictim(std::string(txn::LockUnitName(wait.key.unit)) + " oid " +
-                                         std::to_string(wait.key.rel_oid) + ", held by " +
-                                         HolderName(wait.holder)),
-                          wait.poisons);
+        refuse_victim();
         co_return Status::OK();
     }
 
@@ -1189,10 +1209,12 @@ sched::Coro CommandDispatcher::AwaitRelationLock(std::string_view line, Session*
     // advanced since it last looked, and if so restarts the statement's one
     // bound rather than refusing. The net then fires only on a net's length
     // of silence - a holder that registered nothing, or stopped advancing.
-    std::optional<std::uint64_t> holder_seen = locks_->progress().Read(wait.holder);
-    const std::function<bool()> freed = [this, slot, statement_deadline_ns,
-                                         holder = wait.holder, &holder_seen] {
-        if (txn::LockWaitReady(slot)) return true;
+    // Both follow the unit to a later holder (`FollowBlocker`), and every
+    // refusal below names the one it stands behind last.
+    std::optional<std::uint64_t> holder_seen = locks_->progress().Read(holder);
+    const std::function<bool()> freed = [this, slot, statement_deadline_ns, &holder,
+                                         &holder_seen] {
+        if (txn::LockWaitReady(slot) || txn::BlockerMoved(*slot, holder)) return true;
         const sched::MonoTimeNs now = NowNs();
         if (now < *statement_deadline_ns) return false;
         const std::optional<std::uint64_t> count = locks_->progress().Read(holder);
@@ -1201,17 +1223,30 @@ sched::Coro CommandDispatcher::AwaitRelationLock(std::string_view line, Session*
         *statement_deadline_ns = now + lock_wait_fault_net_ns_;
         return false;
     };
+    bool deadlocked = false;
     {
         txn::WakeHold hold(locks_, wait.key, slot);  // `AwaitWriteBlock`'s
         sched::WaitScope lock_wait(stats::WaitEvent::kAppLockWait, wait.holder);
-        co_await sched::WaitUntil{&freed};
+        for (;;) {
+            co_await sched::WaitUntil{&freed};
+            if (txn::LockWaitReady(slot) || !txn::BlockerMoved(*slot, holder)) break;
+            deadlocked = locks_->FollowBlocker(waiter_id, *slot, &holder);
+            if (deadlocked) break;
+            holder_seen = locks_->progress().Read(holder);
+        }
         hold.Disarm();
     }
     if (row.has_value()) {
-        row->End(txn::LockWaitReady(slot) ? stats::LockWaitOutcome::kGranted
-                                          : stats::LockWaitOutcome::kFaultNet);
+        row->End(deadlocked                 ? stats::LockWaitOutcome::kDeadlock
+                 : txn::LockWaitReady(slot) ? stats::LockWaitOutcome::kGranted
+                                            : stats::LockWaitOutcome::kFaultNet);
     }
     if (waiter_id != 0) locks_->ClearWaitFor(waiter_id);
+    if (deadlocked) {
+        locks_->DropWake(wait.key, slot);
+        refuse_victim();
+        co_return Status::OK();
+    }
     // Dropped however the wait ended. A registration left behind outlives
     // the statement that made it and would keep its entry alive with a
     // waiter nobody flips a second time - and the re-run cannot reclaim it,
@@ -1230,7 +1265,7 @@ sched::Coro CommandDispatcher::AwaitRelationLock(std::string_view line, Session*
                                    std::to_string(lock_wait_fault_net_ns_ / 1'000'000) +
                                    " ms waiting for " + txn::LockUnitName(wait.key.unit) + " oid " +
                                    std::to_string(wait.key.rel_oid) + ", held by " +
-                                   HolderName(wait.holder));
+                                   HolderName(holder));
         }
         // **The poison `EndWrite` withheld for this wait**, restored at the
         // one exit nothing else restores it on (the victim arm has
@@ -1274,6 +1309,12 @@ sched::Coro CommandDispatcher::AwaitAdvisoryLock(std::string_view line, Session*
     if (*statement_deadline_ns == 0) *statement_deadline_ns = NowNs() + wait.bound_ns;
     const sched::MonoTimeNs deadline_ns = *statement_deadline_ns;
 
+    std::uint64_t holder = wait.holder;
+    const auto refuse_victim = [&] {
+        RefuseParkedWrite(
+            *out, waiting,
+            DeadlockVictim(AdvisoryName(wait.key) + ", held by " + HolderName(holder)));
+    };
     // A holder is a transaction always: no reader and no purge takes the unit.
     if (locks_->NoteWaitFor(waiter_id, wait.holder)) {
         if (!txn::LockWaitReady(wait.slot)) {
@@ -1283,9 +1324,7 @@ sched::Coro CommandDispatcher::AwaitAdvisoryLock(std::string_view line, Session*
         }
         locks_->DropWake(wait.key, wait.slot);
         locks_->ClearWaitFor(waiter_id);
-        RefuseParkedWrite(*out, waiting,
-                          DeadlockVictim(AdvisoryName(wait.key) + ", held by " +
-                                         HolderName(wait.holder)));
+        refuse_victim();
         co_return Status::OK();
     }
 
@@ -1296,17 +1335,32 @@ sched::Coro CommandDispatcher::AwaitAdvisoryLock(std::string_view line, Session*
     // The cancel flag is polled here and not at a slice boundary: this wait can
     // be as long as a transaction may live. Each of its setters wakes this core.
     const std::atomic<bool>* const cancel = waiting.cancel_flag().get();
-    const std::function<bool()> ended = [this, &wait, deadline_ns, cancel] {
+    const auto ended = [this, &wait, deadline_ns, cancel] {
         return txn::LockWaitReady(wait.slot) || NowNs() >= deadline_ns ||
                cancel->load(std::memory_order_relaxed);
     };
+    const std::function<bool()> stirred = [&ended, &wait, &holder] {
+        return ended() || txn::BlockerMoved(*wait.slot, holder);
+    };
+    bool deadlocked = false;
     {
         txn::WakeHold hold(locks_, wait.key, wait.slot);
         sched::WaitScope lock_wait(stats::WaitEvent::kAppLockWait, wait.holder);
-        co_await sched::WaitUntil{&ended};
+        for (;;) {
+            co_await sched::WaitUntil{&stirred};
+            if (ended()) break;
+            deadlocked = locks_->FollowBlocker(waiter_id, *wait.slot, &holder);
+            if (deadlocked) break;
+        }
         hold.Disarm();
     }
     locks_->ClearWaitFor(waiter_id);
+    if (deadlocked) {
+        if (row.has_value()) row->End(stats::LockWaitOutcome::kDeadlock);
+        locks_->DropWake(wait.key, wait.slot);
+        refuse_victim();
+        co_return Status::OK();
+    }
     const bool cancelled = waiting.TakeCancel();
     const bool woken = txn::LockWaitReady(wait.slot);
     if (row.has_value()) {
@@ -1324,7 +1378,7 @@ sched::Coro CommandDispatcher::AwaitAdvisoryLock(std::string_view line, Session*
             cancelled ? Status::Cancelled("cancelled by request")
                       : Status::TxnConflict(AdvisoryName(wait.key) + " was not granted within " +
                                             std::to_string(wait.bound_ns / 1'000'000) +
-                                            " ms; it is held by " + HolderName(wait.holder));
+                                            " ms; it is held by " + HolderName(holder));
         out->response = ErrorReply(refused);
         out->status = refused;
         waiting.Poison();

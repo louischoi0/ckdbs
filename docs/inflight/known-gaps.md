@@ -2067,12 +2067,13 @@ re-read sixteen**; the others are as true as the commit each names.
 
 ## Transactions
 
-- **KG-526. TXN-AA-003's closing commit reads 4 to 5 % more server CPU a
+- **KG-561. TXN-AA-003's closing commit reads 4 to 5 % more server CPU a
   transaction than its opening commit on C02, cause unread** (measured at
   the close on `wf-txn-aa-003`, `v3.6.16-6-g694c0c395`; closing commit
   `0dc3059d0` at `reclaim_skip_ids = 0` against `88c62d407`, release,
   `DEV-GATED`, two pairs of one 240 s rep an arm:
-  `bench/v3.6.16/results-txn-aa-003-close-v3.6.16-6-g694c0c395.md`).
+  `bench/v3.6.16/results-txn-aa-003-close-v3.6.16-6-g694c0c395.md`;
+  numbered KG-526 until 2027-01-02, a number another entry carries).
   Server CPU a transaction +4.9 % and +4.1 %, NOPM -6.4 % and -4.7 %, the
   window's waits equal. The S1 diff adds no per-transaction work (the
   G = 0 path is one relaxed load and up to two relaxed tally increments a

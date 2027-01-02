@@ -81,6 +81,32 @@ TEST_F(SchedulerTimerTest, ADeadlineAlreadyPastFiresNextIterationNotRetroactivel
     EXPECT_EQ(fired, 1) << "a past deadline should fire once, not once per missed instant";
 }
 
+TEST_F(SchedulerTimerTest, APhaseKeepsTwoTimersOfOnePeriodInDifferentTurns) {
+    // AUDIT_001 25-2. Turns 10 apart: the second timer trails by its phase,
+    // after a stall of several periods as before it.
+    int turn = 0;
+    std::vector<int> first, second;
+    scheduler_.SubmitEvery(100, [&] { first.push_back(turn); });
+    scheduler_.SubmitEvery(100, [&] { second.push_back(turn); }, /*phase_ns=*/20);
+    for (; turn < 50; ++turn) {
+        scheduler_.RunOnce();
+        clock_.Advance(10);
+    }
+    EXPECT_EQ(first, (std::vector<int>{10, 20, 30, 40}));
+    EXPECT_EQ(second, (std::vector<int>{12, 22, 32, 42}));
+    clock_.Advance(500);
+    scheduler_.RunOnce();  // both due: the one turn a stall makes them share
+    first.clear();
+    second.clear();
+    for (turn = 0; turn < 20; ++turn) {
+        clock_.Advance(10);
+        scheduler_.RunOnce();
+    }
+    ASSERT_EQ(first.size(), 2u);
+    ASSERT_EQ(second.size(), 2u);
+    EXPECT_EQ((second[0] - first[0] + 10) % 10, 2);
+}
+
 TEST_F(SchedulerTimerTest, APeriodicTimerFiresOncePerElapsedPeriod) {
     int fired = 0;
     scheduler_.SubmitEvery(100, [&] { ++fired; });

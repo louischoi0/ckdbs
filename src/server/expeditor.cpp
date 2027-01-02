@@ -2854,6 +2854,13 @@ Status Expeditor::Start() {
     // long statement holds the reactor and this does not run, which is why
     // the inline path is bounded on its own (BE-R2).
     constexpr sched::MonoTimeNs kWritebackIntervalNs = 50'000'000;  // 50 ms [PROPOSED]
+    // **Each maintenance timer its own phase** (AUDIT_001 25-2): a turn runs
+    // every callback due in it before it polls a task, and timers armed
+    // together would fall due together for the life of the process, so each
+    // statement on core 0 would wait their sum. The 50 ms ones stand 10 ms
+    // apart and the 1 s ones in the gaps between them.
+    constexpr sched::MonoTimeNs kPhaseStepNs = 10'000'000;
+    constexpr sched::MonoTimeNs kSecondPhaseNs = 5'000'000;
     // **DROP TABLE page reclamation** (BF-R8, BF-Q16 (a)): one bounded step
     // per tick on core 0's `system` group, a predicate and a return when no
     // tombstone is owed. A failed step is logged and the next tick retries.
@@ -2883,7 +2890,7 @@ Status Expeditor::Start() {
         if (!stepped.ok() && logger_->enabled(LogLevel::kWarn)) {
             logger_->Warn("heap", "heap slot release step failed: " + stepped.status().message());
         }
-    });
+    }, kPhaseStepNs);
 
     // **The btree retire** (KEY-AA-001-S3; `exec/tombstone_retire.hpp`,
     // `heap-and-tuple.md` §4.1e): one bounded step per tick on core 0's
@@ -2902,7 +2909,7 @@ Status Expeditor::Start() {
         if (!freed.ok() && logger_->enabled(LogLevel::kWarn)) {
             logger_->Warn("retire", "unlinked leaf free failed: " + freed.status().message());
         }
-    });
+    }, 2 * kPhaseStepNs);
 
     // **The superseded values' release, and the freed slots and emptied pages
     // offered again** (VHEAP-AA-001; `OwedReleaseTick`).
@@ -2916,14 +2923,15 @@ Status Expeditor::Start() {
     if (dispatcher_->index_purge_driver() != nullptr) {
         constexpr sched::MonoTimeNs kIndexPurgeOfferNs = 1'000'000'000;  // 1 s
         constexpr sched::MonoTimeNs kIndexPurgeStepNs = 50'000'000;      // 50 ms, the release's
-        scheduler.SubmitEvery(kIndexPurgeOfferNs, [this] { dispatcher_->QueueIndexPurges(); });
+        scheduler.SubmitEvery(
+            kIndexPurgeOfferNs, [this] { dispatcher_->QueueIndexPurges(); }, kSecondPhaseNs);
         scheduler.SubmitEvery(kIndexPurgeStepNs, [this] {
             auto stepped = dispatcher_->StepIndexPurge(PagesPerSlice(Priority::kAnalytic));
             if (!stepped.ok() && logger_->enabled(LogLevel::kWarn)) {
                 logger_->Warn("index_purge",
                               "index purge step failed: " + stepped.status().message());
             }
-        });
+        }, 3 * kPhaseStepNs);
     }
 
     // **The join planner's steward** (docs/spec/plan-stats.md PS4): one
@@ -2939,7 +2947,7 @@ Status Expeditor::Start() {
         // The engine's own gathers of column statistics (PLAN-AE-002, R14)
         // ride this tick: one load under `statistics_update = manual`.
         dispatcher_->OfferColumnGather(scheduler);
-    });
+    }, kSecondPhaseNs + kPhaseStepNs);
     // **Its early step for wanted priors** (PS4a, ER-S1): one relaxed
     // exchange a tick unless a planned run met a relation with no prior, so a
     // new shape is priced blind for about this long, not up to a second.
@@ -2957,11 +2965,15 @@ Status Expeditor::Start() {
     // nothing is queued. A capture is at most this long from its row, which
     // is the window a crash can lose (CX-Q14 (a)).
     constexpr sched::MonoTimeNs kPlanPersistTickNs = 1'000'000'000;  // 1 s
-    scheduler.SubmitEvery(kPlanPersistTickNs, [this] { (void)PersistCapturedPlans(); });
+    scheduler.SubmitEvery(
+        kPlanPersistTickNs, [this] { (void)PersistCapturedPlans(); },
+        kSecondPhaseNs + 2 * kPhaseStepNs);
 
     // An open backup with nothing running past `kAbandonNs` is ended (BR-S2).
     constexpr sched::MonoTimeNs kBackupTickNs = 1'000'000'000;  // 1 s
-    scheduler.SubmitEvery(kBackupTickNs, [this] { backup_->ExpireIfAbandoned(); });
+    scheduler.SubmitEvery(
+        kBackupTickNs, [this] { backup_->ExpireIfAbandoned(); },
+        kSecondPhaseNs + 3 * kPhaseStepNs);
 
     // **The seal at an age** (HA-AA-001-S2, `wal/seal_age.hpp`), only where
     // `wal_seal_interval_s` asks for it: two atomics a tick, and a roll when
@@ -3012,7 +3024,7 @@ Status Expeditor::Start() {
         if (txn_manager_.has_value()) {
             (void)txn_manager_->MaybeBurnIdleBlock();
         }
-    });
+    }, 4 * kPhaseStepNs);
 
     // The other `system`-group task of wal.md section 6-2/6-3. It is what
     // bounds a kRelaxed commit's loss window and what resolves a kGroup

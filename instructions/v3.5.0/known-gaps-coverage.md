@@ -693,6 +693,7 @@ order, whose own text says what it does with it.
 | KG-557 | Statement scheduling | A heap's key set and a heap's write ask a cold page twice under the read-ahead window | - | - | fix | `docs/spec/page.md` | `fd67a25dc` | added at IO-AF-001's close |
 | KG-558 | The read and update paths (BN) | What a vector costs and nothing bounds, and what its milestones left unproven | - | none | fix | `docs/spec/types.md` | PLAN-AF-001's close | added at TYPE-AC-001's close; PLAN-AF-001 took the search by distance out of the query layer and batched its cold vectors |
 | KG-559 | The read and update paths (BN) | What a long read still costs the session beside it: the turn a yielded walk takes, a cold index range | - | none | fix | `docs/spec/sched.md` | PLAN-AF-001's close | added at that close |
+| KG-561 | Transactions | TXN-AA-003's closing commit reads 4 to 5 % more server CPU a transaction than its opening commit on C02, cause unread | - | - | measurement | *`docs/spec/txn.md`* | `v3.6.16-6-g694c0c395` | added at TXN-AA-003-S2 as a second KG-526 without a row here; renumbered under AUDIT_001 19-7 |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 

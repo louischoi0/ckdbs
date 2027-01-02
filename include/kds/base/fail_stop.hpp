@@ -19,7 +19,9 @@ namespace kds::base {
 
 // Makes a failed `operator new` stop the process at the allocation
 // (`std::set_new_handler`), before `std::bad_alloc` is thrown and unwound.
-// Called once, first thing in a server's `main`.
+// Called once, first thing in a server's `main`. **`new (std::nothrow)` stops
+// too**: it calls the handler before it would answer null, so a null branch is
+// reached only in a process that installed none (an in-process rig, a tool).
 void InstallAllocationFailStop() noexcept;
 
 }  // namespace kds::base

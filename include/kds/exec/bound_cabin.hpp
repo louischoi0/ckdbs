@@ -83,7 +83,9 @@ struct GroupHeader {
     std::int64_t sum = 0;
 
     // Where this group's entries live, as (page_id, index) pairs. The
-    // "entry-list linkage into headered Bound Cabin pages" of §5.2.
+    // "entry-list linkage into headered Bound Cabin pages" of §5.2. Kept by a
+    // build and a rebuild only: empty in an enforced cabin
+    // (`BoundCabin::ReleaseEntryLinkage`).
     std::vector<std::pair<PageId, std::uint16_t>> entries;
 
     // The aggregate an admission check compares against the bound.
@@ -251,6 +253,16 @@ public:
     // directory cannot produce one.
     std::uint64_t DedupeEntryLinkage();
 
+    // **Frees every group's entry list and keeps none from here on**
+    // (`AssertionEnforcer::MakeLive`, at adoption). An enforced cabin takes one
+    // entry per checked write for as long as it lives, and its admission reads
+    // headers alone; the one live reader, the abort's name check, reads the
+    // entry on its page (`AssertionEnforcer::AbortTxn`). Afterwards
+    // `Apply`/`ApplyDeparture` link nothing, `Unapply`/`UnapplyDeparture` take
+    // the pair as named by their caller, and `VerifyAgainstEntries` is refused:
+    // it has nothing to sum.
+    void ReleaseEntryLinkage();
+
     // The snapshot AS6a asks a checkpoint to write: one record per group,
     // `{group_id, key, count, sum}`, O(groups) and never the entry lists.
     struct GroupSnapshot {
@@ -288,7 +300,9 @@ public:
     Status CheckApply(const std::string& key, std::int64_t delta) const;
 
     // Removes an entry's contribution: subtracts `delta` and forgets the
-    // entry. §6.2's step 5, the abort path.
+    // entry. §6.2's step 5, the abort path. `NotFound` for a pair the group
+    // does not link - unless the lists were released, when the caller has
+    // proved the pair names this group's entry.
     //
     // **Forgets every link to it**, which on the live path is the one link
     // there is. A rebuild can hold the pair twice - attached by the page
@@ -366,6 +380,8 @@ private:
     std::size_t group_count_ = 0;
     std::size_t key_bytes_ = 0;
     std::size_t largest_key_ = 0;
+
+    bool linked_ = true;  // false once `ReleaseEntryLinkage` ran
 
     BoundAggregate aggregate_;
     std::int64_t bound_;

@@ -116,12 +116,13 @@ TimerId Scheduler::SubmitAt(MonoTimeNs deadline, std::function<void()> fn) {
     return ArmTimer(deadline, /*period_ns=*/0, std::move(fn));
 }
 
-TimerId Scheduler::SubmitEvery(MonoTimeNs period_ns, std::function<void()> fn) {
+TimerId Scheduler::SubmitEvery(MonoTimeNs period_ns, std::function<void()> fn,
+                               MonoTimeNs phase_ns) {
     // A zero period would re-arm for the same instant forever and starve
     // everything else in phase 2; one nanosecond is still effectively
     // "every iteration" but always makes progress.
     if (period_ns == 0) period_ns = 1;
-    return ArmTimer(clock_.Now() + period_ns, period_ns, std::move(fn));
+    return ArmTimer(clock_.Now() + phase_ns + period_ns, period_ns, std::move(fn));
 }
 
 void Scheduler::CancelTimer(TimerId id) {

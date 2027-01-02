@@ -206,8 +206,10 @@ and retired only on strong sustained absence of it.
 
 **Budget arbitration (PO6).** If CREATE is justified but the budget is
 full: evict the ACTIVE Cabin with the minimum `B − C` iff the candidate's
-`B − C` exceeds it by factor `θ_swap` (PROPOSED 2). Otherwise the candidate
-waits. This makes the budget a solved ranking problem, not a growth valve.
+`B − C` exceeds it by factor `θ_swap` (PROPOSED 2) and its pages, given
+back, make room for the candidate's estimate. Otherwise the candidate
+waits; one victim a swap, so a large candidate can wait behind many small
+Cabins. This makes the budget a solved ranking problem, not a growth valve.
 
 ## II.5 Lifecycle details (PO5)
 

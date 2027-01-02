@@ -405,7 +405,7 @@ writer id — so `reserved1` stays reserved.
 "which pages are this transaction's". **The purge does not read it**: a
 reclaimed page is re-linked without the link that pointed at it being
 rewritten, so the on-disk chain is historical once reuse starts, a device
-walk can revisit a reused page, and `UndoLog::PageCount()` counts the
+walk can revisit a reused page, and `UndoLog::LivePages()` counts the
 in-memory chain instead.
 
 ### 3.3 Undo record
@@ -713,7 +713,7 @@ own_trx_id         0 for a read-only view
 visibility         the instance read view the floor and the window are read
                    through (txn/instance_visibility.hpp)
 sees_everything    Everything()'s mechanism: every writer visible, nothing consulted
-in_flight_at_mint  another transaction was live on the minting core (cabin.md §6a)
+in_flight_at_mint  another transaction was live, on any core of the instance (cabin.md §6a)
 ```
 
 A copyable POD with no heap allocation — the reactor body allocates nothing in
@@ -1663,7 +1663,12 @@ never waiting, always a sink - is said of a `SELECT` without the clause.
 > next selection rather than keeping a claim. A waiter left unflipped is
 > held off by a holder, whose release selects again, or by a woken
 > waiter's claim, whose end selects again: no wake is lost, and no waiter
-> is held behind one it does not conflict with. The setting is read at
+> is held behind one it does not conflict with. **A waiter left unflipped
+> keeps its wait-for edge on the transaction it waits behind now**: a grant
+> or a release names that holder in the waiter's slot, and the waiter draws
+> its edge again at its next poll (`FollowBlocker`), so a cycle a handover
+> closes is refused by whichever waiter draws last, not left to the fault
+> net. The setting is read at
 > mount; whether its default moves is the operator's, on a C02 reading
 > (TXN-AA-001-Q5).
 >

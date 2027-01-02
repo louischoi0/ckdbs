@@ -345,7 +345,12 @@ group header maintains:
 
 - `count` (int64) — committed + reserved cardinality;
 - `sum` (int64, checked) — committed + reserved sum (SUM assertions);
-- entry-list linkage into headered Bound Cabin pages.
+- entry-list linkage into headered Bound Cabin pages, **while the cabin is
+  being built or recovered only**: an enforced cabin keeps none
+  (`BoundCabin::ReleaseEntryLinkage`, at adoption), so its memory is its
+  groups' and not its writes', and an abort proves the entry it takes back
+  on the entry's own page - group, sign, value, not yet orphaned - under the
+  page's hold.
 
 Admission checks read only the group header: **O(1)**, no entry iteration.
 Entries exist for violation diagnostics and repair/verification
@@ -356,7 +361,8 @@ the Cabin group header, recovered by WAL replay and verifiable against the
 entry list. AS6a narrows AS5's original wording — the directory does acquire a
 durable form, a per-checkpoint snapshot — but the narrowing is only of the
 word "store": the entries remain the authority, the snapshot is a derived
-cache, and `VerifyAgainstEntries` is what proves one against the other.
+cache, and `VerifyAgainstEntries` is what proves one against the other, over
+a cabin rebuilt from its pages (an enforced one refuses it).
 
 ### 5.3 One Bound Cabin per assertion
 
@@ -516,7 +522,8 @@ accepted outcome into a wait; the bullets below state the result.
   was checked, because its departure is applied first and a group lowered
   by it with nothing held would read low to another core in between. After
   a refusal whose aggregate includes a reservation of a transaction still
-  in flight, the statement waits for that decide rather than failing.
+  in flight, the statement waits for that decide rather than failing - one
+  whose rollback is giving its reservations back included, until the last.
 - **Deterministic failure, no retry storm, no livelock.** The loser of a
   race against an undecided reservation waits for it rather than failing
   immediately; the failure it eventually gets is deterministic and
@@ -749,10 +756,10 @@ use since AO-S6e-c is the family's **wait**, and §6.1 and §6.2 say where.
   >
   > **Why the snapshot is headers-only, and why the entry carries the id.**
   > A header's entry-list is not O(groups): `BoundCabin::Apply` and
-  > `ApplyDeparture` append one `(page_id, index)` pair per checked write
-  > and only ever remove one on abort, so the linkage is O(all writes,
-  > forever). It cannot simply be dropped from the snapshot either —
-  > `Unapply` answers `NotFound` when the pair is absent, so a reservation
+  > `ApplyDeparture` append one `(page_id, index)` pair per entry a build or
+  > a fold applies, so the linkage is O(all writes, forever). A recovery
+  > cannot do without it either — while it folds, `Unapply` answers
+  > `NotFound` when the pair is absent, so a reservation
   > made before a checkpoint and rolled back after it would fail the mount.
   > Carrying `group_id` on the entry and on `AssertEntryPayload` is what
   > makes the linkage reconstructible instead, and reduces the snapshot to
