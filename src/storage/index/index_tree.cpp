@@ -335,6 +335,20 @@ StatusOr<Parents> SecureParents(storage::PageStore& store, const Descent& descen
             ", which is no longer the root: another core grew one over it after this core read "
             "it. Nothing was written");
     }
+    // The new root would stand at level `depth + 1`, and a node at level
+    // `kMaxBtreeDepth` is one `CheckAgainst` and every descent refuse: grown,
+    // the whole index would read as corrupt. An index reaches it, where the
+    // clustered tree cannot, because its nodes hold as few separators as its
+    // entry is wide allows - two at the widest.
+    if (descent.depth + 1 >= storage::kMaxBtreeDepth) {
+        return Status::OutOfSpace(
+            "the index is at its greatest height, " + std::to_string(storage::kMaxBtreeDepth) +
+            " levels, and this entry needs one more: its " +
+            std::to_string(layout.leaf_entry_width()) + "-byte entries leave " +
+            std::to_string(MaxInternalEntries(layout)) +
+            " separators a node. Nothing was written to the index; an index with a narrower key "
+            "or COVERING clause holds more rows");
+    }
     out.grows = true;
     return out;
 }
