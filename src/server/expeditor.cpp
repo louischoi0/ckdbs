@@ -2460,6 +2460,7 @@ Status Expeditor::Start() {
                                                    config_.disk_queue_ring_depth);
         if (ring.ok()) {
             ring_disk_queue_ = std::move(ring.value());
+            ring_disk_queue_->SetLogger(&*logger_);
             logger_->Info("expeditor", "disk queue: ring backend, one queue a core, " +
                                            std::to_string(config_.disk_queue_ring_depth) +
                                            " slots each");

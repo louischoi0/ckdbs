@@ -280,7 +280,14 @@ bool RingDiskQueue::SubmitPending(std::uint32_t core) noexcept {
     // in flight until a later phase 5's submission carries the entry and its
     // completion is drained. `false`: a refusal that lasts must not keep the
     // reactor from sleeping, and each request is read here once.
-    submit_failures_.fetch_add(1, std::memory_order_relaxed);
+    const int err = errno;
+    if (submit_failures_.fetch_add(1, std::memory_order_relaxed) == 0 && log_ != nullptr &&
+        log_->enabled(LogLevel::kWarn)) {
+        log_->Warn("disk_queue", "the kernel refused a submission (" + ErrName(err) +
+                                     "); its reads are made on the reactor, which every session "
+                                     "of the core waits for. Counted from here on as "
+                                     "disk_queue_submit_failures");
+    }
     for (std::uint32_t i = 0; i < queued; ++i) {
         const std::shared_ptr<Request>& request = ring.requests[ring.untaken_slot(i)];
         if (request->done.load(std::memory_order_relaxed)) continue;

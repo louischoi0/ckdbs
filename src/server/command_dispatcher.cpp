@@ -3217,13 +3217,14 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
     // **The disk queue in force** (IO-AA-001-R4): its backend - `thread`,
     // `ring` or `sim` - and the instance's counts of requests handed on,
     // completed and, a bounded queue being full, made where they were
-    // asked. Absent where no queue is held (before `Start`, a tool).
+    // asked, and of the submissions the kernel refused. Absent where no queue is held (before `Start`, a tool).
     section("disk_queue");
     if (disk_queue_ != nullptr) {
         os << " disk_queue=" << disk_queue_->backend()
            << " disk_queue_submitted=" << disk_queue_->submitted()
            << " disk_queue_completed=" << disk_queue_->completed()
-           << " disk_queue_full=" << disk_queue_->full();
+           << " disk_queue_full=" << disk_queue_->full()
+           << " disk_queue_submit_failures=" << disk_queue_->submit_failures();
     }
     // The window's (`read_ahead_pages`, `page.md` §12.1), absent while it is off.
     if (page_store_.read_ahead_pages() != 0) {

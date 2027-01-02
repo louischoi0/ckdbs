@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "kds/base/common.hpp"
+#include "kds/base/log.hpp"
 #include "kds/base/status.hpp"
 #include "kds/sched/disk_queue.hpp"
 #include "kds/storage/page_device.hpp"
@@ -97,9 +98,13 @@ public:
 
     // Submissions the kernel refused (`full()`, the seam's, counts the
     // requests made where they were asked, the core's slots all in flight).
-    std::uint64_t submit_failures() const noexcept {
+    std::uint64_t submit_failures() const noexcept override {
         return submit_failures_.load(std::memory_order_relaxed);
     }
+
+    // Where the first refused submission is said, at `warn`. Set before any
+    // core submits; the logger outlives the queue.
+    void SetLogger(Logger* log) noexcept { log_ = log; }
 
     // Waits for every request in flight on every core, then closes the
     // queues; later requests are made where they are asked. Idempotent.
@@ -127,6 +132,7 @@ private:
     std::vector<std::unique_ptr<CoreRing>> rings_;
     std::atomic<bool> stopped_{false};  // written by `Stop`, after the reactors' join
     std::atomic<std::uint64_t> submit_failures_{0};
+    Logger* log_ = nullptr;
 };
 
 }  // namespace kds::storage

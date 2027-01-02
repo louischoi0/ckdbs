@@ -113,6 +113,35 @@ TEST_F(RingDiskQueueTest, ARequestLeavesAtSubmitAndIsDoneOnlyOnceItsCompletionIs
     EXPECT_EQ(queue_->full(), 0u);
 }
 
+TEST_F(RingDiskQueueTest, ARefusedSubmissionIsSaidOnceAndCountedEachTime) {
+    MAKE_OR_SKIP(1, 4);
+    MemoryLogSink sink;
+    const SystemWallClock wall;
+    Logger logger(&sink, wall, LogLevel::kWarn);
+    queue_->SetLogger(&logger);
+
+    // Another file under the queue's descriptor: `io_uring_enter` refuses it.
+    const int fd = queue_->descriptor(0);
+    const int kept = ::dup(fd);
+    ASSERT_GE(kept, 0);
+    const int null = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
+    ASSERT_GE(null, 0);
+    ASSERT_GE(::dup2(null, fd), 0);
+    const sched::DiskQueue::Ticket first = queue_->SubmitWarm(1, 0);
+    EXPECT_FALSE(queue_->SubmitPending(0));
+    const sched::DiskQueue::Ticket second = queue_->SubmitWarm(2, 0);
+    EXPECT_FALSE(queue_->SubmitPending(0));
+    ASSERT_GE(::dup2(kept, fd), 0);
+    ::close(kept);
+    ::close(null);
+
+    EXPECT_TRUE(first.done() && second.done()) << "the reactor made the reads";
+    const sched::DiskQueue& seam = *queue_;
+    EXPECT_EQ(seam.submit_failures(), 2u);
+    EXPECT_EQ(sink.lines.size(), 1u);
+    queue_->SetLogger(nullptr);
+}
+
 TEST_F(RingDiskQueueTest, PhaseFiveSubmitsAndPhaseOneDrainsOnARealReactor) {
     MAKE_OR_SKIP(1, 4);
     auto backend = sched::EpollIoBackend::Create();
