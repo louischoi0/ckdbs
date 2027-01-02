@@ -1025,6 +1025,12 @@ bool TransactionManager::ResolvedForEveryReader(std::uint64_t trx_id) const {
     // the commit while this sweep, having seen no reader, retires the
     // mark: a row physically gone from a snapshot that was owed it.
     //
+    // **The lookup takes no latch, so it can find the entry before the
+    // ceiling covers it.** The commit's own marker answers for that gap: it
+    // is set before the entry and lifted after the ceiling is raised
+    // (`FinishCommitBody`), so a bound read in the gap is below the commit,
+    // and one that finds the marker lifted is ordered after the raise.
+    //
     // This is `ReadView::Visible`'s branch 4 with the bound in place of
     // the snapshot, and it is not written as one because `Visible` reads
     // the snapshot first - which is right for a fixed snapshot and wrong
