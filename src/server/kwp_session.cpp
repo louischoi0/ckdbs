@@ -461,6 +461,11 @@ void WireResultSink::Finish() {
     if (open_rows_ > 0) Seal();
 }
 
+void WireResultSink::DropRows() noexcept {
+    std::vector<Batch>().swap(batches_);
+    std::vector<std::byte>().swap(open_);
+}
+
 void WireResultSink::Reset() {
     described_ = false;
     fields_.clear();
@@ -669,6 +674,7 @@ FrameAction KwpSession::OnHello(std::span<const std::byte> payload, std::vector<
                                    session_id_, cancel_key_);
     if (!outcome.accepted) return Refuse(out, outcome.error);
     capabilities_ = outcome.hello.capabilities;
+    version_ = outcome.hello.version;
 
     if (outcome.auth_owed) {
         // **No `S_HELLO` yet.** The session id and the cancel key are what
@@ -726,7 +732,7 @@ FrameAction KwpSession::OnAuth(std::span<const std::byte> payload, std::vector<s
     phase_ = Phase::kReady;
 
     wire::ServerHello hello;
-    hello.version = handshake_.max_version;
+    hello.version = version_;
     // §3: the intersection, as the unauthenticated path answers - not the
     // server's whole set, which would report a bit the client never offered.
     hello.capabilities = capabilities_;
@@ -959,12 +965,12 @@ void KwpSession::OnStatementComplete(const DispatchOutcome& outcome,
         return;
     }
 
-    Portal* portal = FindPortal(running_portal_);
+    Portal* portal = RunningPortal();
     if (portal == nullptr) {
         // The portal was closed while its statement ran - a client may
         // pipeline `C_CLOSE` behind `C_EXECUTE`. The statement still ran
         // and its writes stand; there is simply nobody to deliver rows to.
-        running_portal_.clear();
+        running_portal_.reset();
         return;
     }
     portal->sink.set_stream(nullptr);
@@ -997,8 +1003,8 @@ void KwpSession::OnStatementComplete(const DispatchOutcome& outcome,
             portal->sink.held_too_much()
                 ? static_cast<std::uint16_t>(ResourceDetail::kPortalHeldBytes)
                 : outcome.resource_detail;
-        portals_.erase(running_portal_);
-        running_portal_.clear();
+        portals_.erase(*running_portal_);
+        running_portal_.reset();
         // **The detail the dispatcher named, where it named one** (AO-S6c-c).
         // `protocol.md` §11's details live on the wire error and a `Status`
         // carries none, so the dispatcher hands the answer up beside the
@@ -1027,8 +1033,8 @@ void KwpSession::OnStatementComplete(const DispatchOutcome& outcome,
         portal->complete_tag = outcome.response;
         portal->rows_affected = outcome.rows_affected;
     }
-    Deliver(running_portal_, *portal, out);
-    running_portal_.clear();
+    Deliver(*running_portal_, *portal, out);
+    running_portal_.reset();
     // **`RESET SESSION` drops the protocol's half too** (DJ-S2): every
     // statement and portal, the portal that carried the reset included - its
     // completion has just been written, and a `C_CLOSE` pipelined behind it
@@ -1043,7 +1049,7 @@ void KwpSession::OnStatementComplete(const DispatchOutcome& outcome,
 
 void KwpSession::ArmStream(WireResultSink::Stream* stream) {
     if (running_txn_) return;
-    if (Portal* portal = FindPortal(running_portal_); portal != nullptr) {
+    if (Portal* portal = RunningPortal(); portal != nullptr) {
         portal->sink.set_stream(stream);
     }
 }
@@ -1058,7 +1064,7 @@ void KwpSession::SendRowDescOnce(Portal& portal, std::vector<std::byte>& out) {
 }
 
 void KwpSession::StreamRunning(std::vector<std::byte>& out) {
-    Portal* portal = FindPortal(running_portal_);
+    Portal* portal = RunningPortal();
     if (portal == nullptr || !portal->sink.described()) return;
     // **`S_ROW_DESC` ahead of the first batch**, as at completion: the
     // head described the result before the walk began, so the shape is
@@ -1165,6 +1171,7 @@ void KwpSession::Complete(Portal& portal, std::vector<std::byte>& out) {
     w.U64(portal.rows_affected);
     Send(out, ServerFrameType::kComplete, 0, w.Take());
     portal.complete_sent = true;
+    portal.sink.DropRows();
 }
 
 void KwpSession::Deliver(const std::string& name, Portal& portal, std::vector<std::byte>& out) {
@@ -1190,17 +1197,17 @@ void KwpSession::Deliver(const std::string& name, Portal& portal, std::vector<st
     // `C_EXECUTE`/`C_CONTINUE` is exactly the quota; metering at this end
     // could only stop on a boundary the sink had already chosen.
     auto& batches = portal.sink.batches();
-    if (portal.next_batch < batches.size()) {
-        Send(out, ServerFrameType::kRowBatch, 0, batches[portal.next_batch].payload);
+    // A batch is freed as it is sent: nothing reads it again.
+    const auto ship = [&] {
+        const auto payload = std::exchange(batches[portal.next_batch].payload, {});
+        Send(out, ServerFrameType::kRowBatch, 0, payload);
         ++portal.next_batch;
-    }
+    };
+    if (portal.next_batch < batches.size()) ship();
     // An uncapped portal seals at the size target alone, so its remaining
     // batches all go now; a capped one stops after the batch above.
     if (portal.batch_row_cap == 0) {
-        while (portal.next_batch < batches.size()) {
-            Send(out, ServerFrameType::kRowBatch, 0, batches[portal.next_batch].payload);
-            ++portal.next_batch;
-        }
+        while (portal.next_batch < batches.size()) ship();
     }
 
     if (portal.next_batch < batches.size()) {
@@ -1289,7 +1296,7 @@ FrameAction KwpSession::OnTxn(ClientFrameType type, std::span<const std::byte> p
     // Transaction control has no portal and no rows: it dispatches through
     // the same path with no sink, and `OnStatementComplete`'s transaction arm is `Deliver`'s
     // completion arm specialised to `S_TXN_OK`.
-    running_portal_.clear();
+    running_portal_.reset();
     running_txn_ = true;
     // **`flags.RELAXED` names the class of the transaction the frame is
     // about, and the two verbs read it at opposite moments.**

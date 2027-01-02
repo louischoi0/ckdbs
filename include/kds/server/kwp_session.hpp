@@ -166,6 +166,10 @@ public:
     };
     std::vector<Batch>& batches() noexcept { return batches_; }
 
+    // Frees the row bytes of a delivered result; the description stays, which
+    // a `C_DESCRIBE` of a spent portal still reads.
+    void DropRows() noexcept;
+
     void Reset();
 
     // ---- Streaming (CE, `instructions/v3.4.0/workorder-ce-streaming-reply.md`)
@@ -439,6 +443,7 @@ private:
     // from its `C_HELLO`: what `S_HELLO` reports and what gates a frame
     // shape the client did not ask for.
     std::uint64_t capabilities_ = 0;
+    std::uint16_t version_ = 0;  // negotiated
     ConnectionLimits* limits_ = nullptr;  // `set_connection_limits`
     ConnectionSeat seat_;
     std::uint64_t session_id_ = 0;
@@ -465,7 +470,11 @@ private:
     // The portal a `FrameAction{dispatch}` is running for. Empty when the
     // dispatch is transaction control, which has no portal and answers
     // `S_TXN_OK`.
-    std::string running_portal_;
+    // A flag and not an empty name: the unnamed portal's name is empty.
+    std::optional<std::string> running_portal_;
+    Portal* RunningPortal() noexcept {
+        return running_portal_.has_value() ? FindPortal(*running_portal_) : nullptr;
+    }
     bool running_txn_ = false;
     // Whether the transaction-control dispatch in flight runs under D3,
     // and whether that dispatch is the `BEGIN` - which decides at which

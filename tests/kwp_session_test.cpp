@@ -1,5 +1,7 @@
 #include <algorithm>
 #include <cstring>
+#include <malloc.h>
+
 #include <limits>
 #include <memory>
 #include <cstdint>
@@ -1872,6 +1874,94 @@ TEST_F(KwpSessionTest, APortalIdleBeyondTheTimeoutIsReleased) {
     EXPECT_EQ(err.value().category(), wire::ErrorCategory::kResourceExhausted);
     EXPECT_EQ(err.value().detail_code(),
               static_cast<std::uint16_t>(wire::ResourceDetail::kPortalIdleTimeout));
+}
+
+TEST_F(KwpSessionTest, AnUnnamedPortalIsReleasedAtTheTimeoutAsANamedOneIs) {
+    // AUDIT_001 07-2: the running portal's name was an empty string while no
+    // statement ran, which is the unnamed portal's own.
+    Handshake();
+    Feed(ClientFrameType::kParse, Parse("", "SELECT id FROM t"));
+    Feed(ClientFrameType::kBind, Bind("", ""));
+    auto frames = Feed(ClientFrameType::kExecute, Execute("", 1));
+    ASSERT_FALSE(frames.empty());
+    ASSERT_EQ(frames.back().type, static_cast<std::uint8_t>(ServerFrameType::kPortalSuspended));
+    EXPECT_TRUE(session_->holds_live_portal());
+    clock_.Advance(kPortalIdleTimeoutNs);
+    session_->ExpireIdlePortals();
+    EXPECT_EQ(session_->portal_count(), 0u);
+    EXPECT_FALSE(session_->holds_live_portal()) << "the idle-session sweep reads this";
+    frames = Feed(ClientFrameType::kContinue, Execute("", 1));
+    ASSERT_EQ(frames.size(), 1u);
+    auto err = wire::DecodeError(frames[0].payload);
+    ASSERT_TRUE(err.ok());
+    EXPECT_EQ(err.value().detail_code(),
+              static_cast<std::uint16_t>(wire::ResourceDetail::kPortalIdleTimeout));
+}
+
+TEST_F(KwpSessionTest, ASpentPortalKeepsNoneOfTheRowsItDelivered) {
+    // AUDIT_001 07-9. Sorted, so nothing streams and the sink holds it all.
+    Handshake();
+    ASSERT_EQ(Run("CREATE TABLE big (id int64, note varchar)").substr(0, 7), "CREATED");
+    const std::string note(200'000, 'x');
+    for (int i = 0; i < 40; ++i) {
+        ASSERT_EQ(Run("INSERT INTO big VALUES ('" + note + "')").substr(0, 8), "INSERTED");
+    }
+    Feed(ClientFrameType::kParse, Parse("s", "SELECT id, note FROM big ORDER BY note, id"));
+    // Once first, so what the engine keeps of a run is in `before`.
+    Feed(ClientFrameType::kBind, Bind("warm", "s"));
+    Feed(ClientFrameType::kExecute, Execute("warm", 0));
+    Feed(ClientFrameType::kClose, Handle(2, "warm"));
+    Feed(ClientFrameType::kBind, Bind("p", "s"));
+    const auto in_use = [] {
+        const struct mallinfo2 m = ::mallinfo2();
+        return m.uordblks + m.hblkhd;
+    };
+    const std::size_t before = in_use();
+    EXPECT_EQ(Only(Feed(ClientFrameType::kExecute, Execute("p", 0)), ServerFrameType::kComplete)
+                  .size(),
+              1u);
+    EXPECT_LT(in_use(), before + 4'000'000) << "an 8 MB result outlived its S_COMPLETE";
+    // The description outlives the rows: a spent portal is still described.
+    auto desc = Feed(ClientFrameType::kDescribe, Handle(2, "p"));
+    ASSERT_EQ(desc.size(), 1u);
+    EXPECT_EQ(desc[0].type, static_cast<std::uint8_t>(ServerFrameType::kRowDesc));
+}
+
+TEST_F(KwpSessionTest, AnAuthenticatedHelloAnswersTheNegotiatedVersion) {
+    // AUDIT_001 07-13: the server's own maximum was answered, which differs
+    // from the common version once a second one exists.
+    class Admit final : public AuthGate {
+        Result OnLine(std::string_view) override {
+            Result r;
+            r.reply = "AUTH OK";
+            r.authenticated = true;
+            r.username = "u";
+            r.role = Role::kAdmin;
+            return r;
+        }
+    };
+    Session engine;
+    wire::HandshakeConfig config;
+    config.capabilities = wire::kServerCapabilities;
+    config.max_version = 2;
+    KwpSession session(engine, config);
+    session.set_auth_gate(std::make_unique<Admit>());
+    wire::ClientHello hello;
+    hello.min_version = 1;
+    hello.max_version = 1;
+    hello.auth_method = wire::kAuthScramSha256;
+    std::vector<std::byte> out;
+    (void)session.OnFrame({static_cast<std::uint8_t>(ClientFrameType::kHello), 0,
+                           wire::EncodeClientHello(hello)},
+                          out);
+    wire::PayloadWriter w;
+    w.Text("x");
+    (void)session.OnFrame({static_cast<std::uint8_t>(ClientFrameType::kAuth), 0, w.Take()}, out);
+    auto frames = Only(Decode(out), ServerFrameType::kHello);
+    ASSERT_EQ(frames.size(), 1u);
+    auto answered = wire::DecodeServerHello(frames[0].payload);
+    ASSERT_TRUE(answered.ok());
+    EXPECT_EQ(answered.value().version, 1u);
 }
 
 TEST_F(KwpSessionTest, APortalWhoseStatementIsRunningIsNotIdle) {
