@@ -1467,7 +1467,7 @@ Status Catalog::InsertRelationRow(Oid oid, Oid namespace_oid, PageId desc_page_i
 Status Catalog::InsertColumnRow(Oid oid, Oid rel_id, std::uint32_t pos, std::string_view name,
                                  std::uint32_t type_val, std::uint32_t len, bool notnull,
                                  std::uint8_t cabin_policy, std::uint64_t trx_id,
-                                 CatalogRowRef* where, std::uint8_t flags) {
+                                 CatalogRowRef* where, std::uint8_t flags, PageId from) {
     SysColumnRow row{};
     row.oid = oid;
     row.rel_id = rel_id;
@@ -1478,7 +1478,8 @@ Status Catalog::InsertColumnRow(Oid oid, Oid rel_id, std::uint32_t pos, std::str
     row.notnull = notnull;
     row.cabin_policy = cabin_policy;
     row.flags = flags;
-    Status s = InsertRow(wal_, ddl_undo_hook_, store_, kCatalogPageColumns, row, trx_id, where);
+    Status s =
+        InsertRow(wal_, ddl_undo_hook_, store_, kCatalogPageColumns, row, trx_id, where, from);
     if (where != nullptr) where->rel_oid = kSysColumnsTable;
     // A new column row changes the schema half of a cached TableAccess.
     if (s.ok()) BumpVersion("sys.columns insert");
@@ -1700,6 +1701,7 @@ StatusOr<Oid> Catalog::CreateTable(Oid namespace_oid, std::string_view name, con
     ref.oid = new_oid;
     note(ref);
 
+    PageId columns_at = kInvalidPageId;  // the last one's page: those before it are full
     for (const auto& col : schema.columns) {
         auto col_oid = GenerateUserOid();
         if (!col_oid.ok()) return col_oid.status();
@@ -1707,8 +1709,9 @@ StatusOr<Oid> Catalog::CreateTable(Oid namespace_oid, std::string_view name, con
         // column's is 0.
         Status s = InsertColumnRow(col_oid.value(), new_oid, col.pos, NameView(col.name),
                                     col.type_val, col.len, col.notnull, col.cabin_policy,
-                                    trx_id, &ref, col.flags);
+                                    trx_id, &ref, col.flags, columns_at);
         if (!s.ok()) return s;
+        columns_at = ref.page_id;
         ref.oid = col_oid.value();
         note(ref);
     }
@@ -1728,13 +1731,22 @@ StatusOr<Oid> Catalog::CreateTable(Oid namespace_oid, std::string_view name, con
 }
 
 StatusOr<SysTableRow> Catalog::GetSysTableRow(Oid table_oid) {
-    auto rows = ScanAll<SysTableRow>(store_, kCatalogPageTables, nullptr, txn_);
-    if (!rows.ok()) return rows.status();
-
-    for (const auto& row : rows.value()) {
-        if (row.oid == table_oid) return row;
-    }
-    return Status::NotFound("no sys.tables row for this oid");
+    // `ScanAll`'s rows under no view, stopping at the one: every view and mount
+    // loop over the relations asks this once a relation.
+    std::optional<SysTableRow> found;
+    auto acted = ForRowOfOid<SysTableRow>(
+        store_, kCatalogPageTables, table_oid,
+        [&](const SysTableRow& row, heap::PageView&, PageId, std::uint16_t,
+            const heap::PageView::Tuple& tuple) -> StatusOr<bool> {
+            if (row.oid != table_oid) return false;
+            if (tuple.deleted && (txn_ == nullptr || !txn_->IsInFlight(tuple.trx_id))) return false;
+            found = row;
+            return true;
+        },
+        nullptr, storage::PageAccess::kRead);
+    if (!acted.ok()) return acted.status();
+    if (!found.has_value()) return Status::NotFound("no sys.tables row for this oid");
+    return *found;
 }
 
 StatusOr<Oid> Catalog::FindTableOidByName(Oid namespace_oid, std::string_view name,
@@ -2691,16 +2703,18 @@ Status Catalog::DropNamespace(Oid namespace_oid, std::uint64_t trx_id,
 // "dependents out"): each row `matches` accepts is delete-marked under
 // `trx_id`, its change appended to `written` for the rollback - or, at the
 // bootstrap id, retired outright (`DropTable`'s note). Loops `ForFirstRow`
-// until nothing matches, because an object owns many rows.
+// until nothing matches, because an object owns many rows; each pass starts at
+// the page the last one acted on, since those before it held no match.
 template <typename RowT, typename Matches>
 Status Catalog::MarkOwnedRows(PageId root, Matches matches, std::uint64_t trx_id,
                               std::vector<CatalogRowChange>* written) {
     const bool transactional = trx_id != kBootstrapXid;
+    PageId from = root;
     for (;;) {
         PageId acted_page = kInvalidPageId;
         CatalogRowChange marked;
         auto acted = ForFirstRow<RowT>(
-            store_, root,
+            store_, from,
             [&](RowT& row, heap::PageView& page, PageId page_id, std::uint16_t i,
                 const heap::PageView::Tuple& tuple) -> StatusOr<bool> {
                 if (!matches(row)) return false;
@@ -2753,6 +2767,7 @@ Status Catalog::MarkOwnedRows(PageId root, Matches matches, std::uint64_t trx_id
             &acted_page);
         if (!acted.ok()) return acted.status();
         if (!acted.value()) return Status::OK();
+        from = acted_page;
         if (transactional) {
             marked.page_id = acted_page;
             if (written != nullptr) written->push_back(marked);

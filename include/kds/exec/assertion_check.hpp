@@ -197,6 +197,11 @@ public:
 
     bool Holds(std::uint64_t assertion_id) const;
     bool AnyOn(catalog::Oid oid) const;
+    // What `AdmitAndReserveUpdate` reads of a row whose SET list assigns the
+    // columns of `assigned` (`row_codec.hpp`'s masks), or nullopt where no
+    // assertion on `oid` groups by or sums one of them: such an UPDATE leaves
+    // every aggregate as it is (`assertion.md` §4.2 row 2) and needs no check.
+    std::optional<std::uint64_t> UpdateReads(catalog::Oid oid, std::uint64_t assigned) const;
 
     // ---- What the instance knows about but cannot enforce (PW1c-6c) -----
     //

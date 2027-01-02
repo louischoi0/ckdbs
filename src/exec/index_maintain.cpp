@@ -459,7 +459,7 @@ StatusOr<UniqueVerdict> CheckUniqueKey(storage::PageStore& store,
     // full - the encoded key matched at most a prefix (IX6).
     std::uint64_t mask = 0;
     for (std::uint16_t col : ix.keys()) {
-        mask = col < 64 ? mask | (std::uint64_t{1} << col) : kAllColumnsMask;
+        mask |= ColumnMaskOf(col);
     }
     std::vector<parser::AstValue> row(access.schema.columns.size());
     std::vector<std::byte> payload;
@@ -534,16 +534,25 @@ Status UniqueViolation(const catalog::TableAccess& access,
                                  " (byte " + std::to_string(byte) + ")");
 }
 
+std::uint64_t IndexReads(const catalog::TableAccess::IndexRef& ix) {
+    std::uint64_t reads = 0;
+    for (const std::uint16_t col : ix.keys()) reads |= ColumnMaskOf(col);
+    for (const std::uint16_t col : ix.covered()) reads |= ColumnMaskOf(col);
+    return reads;
+}
+
 Status MaintainIndexes(catalog::Catalog& catalog, storage::PageStore& store,
                        const catalog::TableAccess& access,
                        std::span<const parser::AstValue> values, std::uint16_t first_col_pos,
                        std::span<const std::byte> row, std::uint64_t tuple_key,
                        std::span<const parser::AstValue> previous,
-                       const IndexWriteLog* log, std::uint64_t rowid, bool* appended) {
+                       const IndexWriteLog* log, std::uint64_t rowid, bool* appended,
+                       std::uint64_t assigned) {
     // The one test a relation with no index pays.
     if (access.indexes.empty()) return Status::OK();
 
     for (const catalog::TableAccess::IndexRef& ix : access.indexes) {
+        if (!previous.empty() && (IndexReads(ix) & assigned) == 0) continue;
         // With a log the root rides in the split's record
         // (`IndexWrite::new_root`); without one it is published inside.
         auto moved = AppendIndexEntry(store, access, ix, values, first_col_pos, row, tuple_key,

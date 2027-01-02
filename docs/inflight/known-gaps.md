@@ -6242,7 +6242,8 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   `index_purge_driver` is on** (DR-Q18): an `UPDATE` of a key column appends an entry and leaves the old
   one, which a reader's residual drops and the unique check passes over.
   The heap's slot release purges its indexes only when it collected a
-  retired slot, so a relation whose keys move and whose rows are never
+  retired slot, and judges a live row's entries in one job of 16 of a relation
+  (`exec::HeapSpace::kWholePurgeEvery`), so a relation whose keys move and whose rows are never
   deleted keeps every old entry: space, and a longer run for the value's
   next holder. `PURGE INDEX $pkey_<oid>` takes them out when asked
   (DR-Q21; `primary_key_test.cpp`).

@@ -83,6 +83,10 @@ public:
     // is read, as it always was. Only `KeepParse` asks.
     void AdmitHoles() noexcept { admit_holes_ = true; }
     std::uint32_t holes_read() const noexcept { return holes_read_; }
+    // What the production that read each hole takes, by ordinal: any value, a
+    // `LIMIT`'s or an `OFFSET`'s count, a `LIKE`'s pattern.
+    enum class HoleTakes : std::uint8_t { kAny, kCount, kPattern };
+    const std::vector<HoleTakes>& hole_takes() const noexcept { return hole_takes_; }
 
     // **A constant null test read and folded** (PLAN-AB-001): asked before
     // `Parse()`, each block's `WHERE` - a SELECT's, a subquery's, an
@@ -287,13 +291,16 @@ private:
     // with the clause's own byte. One production for both, since they
     // differ only in the word and where the count lands.
     Status ParseCountClause(std::string_view word, bool aggregated, std::uint32_t depth,
-                            std::optional<std::uint64_t>& out);
+                            std::optional<std::uint64_t>& out, std::optional<CountHole>& hole);
 
     // The count in a LIMIT or OFFSET clause: a non-negative integer
     // literal, decoded from its digits so a value past int64 refuses
     // rather than wraps (token.hpp's digits() note). `clause` names the
     // clause in every error.
-    StatusOr<std::uint64_t> ParsePaginationCount(std::string_view clause);
+    // With `hole`, a `?` is admitted under `AdmitHoles`: `*hole` is set and the
+    // count answered is 0, which the caller leaves unset.
+    StatusOr<std::uint64_t> ParsePaginationCount(std::string_view clause,
+                                                 std::optional<CountHole>* hole = nullptr);
 
     StatusOr<AstValue> ParseValue();
     StatusOr<CompareOp> ParseCompareOp();
@@ -458,6 +465,7 @@ private:
     bool admit_null_tests_ = false;
     std::vector<NullTest> null_tests_;
     std::uint32_t holes_read_ = 0;
+    std::vector<HoleTakes> hole_takes_;  // `holes_read_` of them
     // Parentheses and unary minuses open in a compared value's arithmetic
     // (`ParseArithOperand`).
     std::uint32_t arith_nesting_ = 0;

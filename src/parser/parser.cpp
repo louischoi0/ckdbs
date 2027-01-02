@@ -361,6 +361,7 @@ StatusOr<AstValue> Parser::ParseValue() {
                 v.type = ValueType::kParam;
                 v.byte_offset = tok.byte_offset;
                 v.int_val = holes_read_++;
+                hole_takes_.push_back(HoleTakes::kAny);
                 v.str_val = "?";
                 return v;
             }
@@ -1401,12 +1402,14 @@ StatusOr<BoolExpr> Parser::ParseOneCondition(std::uint32_t depth) {
     // reserved. Its op travels only inside a boolean conjunct (`Flatten`).
     if (IsWord(form, "LIKE")) {
         lexer_.Next();
-        if (lexer_.Peek().type != TokenType::kStrLit) {
+        const bool hole = admit_holes_ && lexer_.Peek().type == TokenType::kParam;
+        if (!hole && lexer_.Peek().type != TokenType::kStrLit) {
             return Status::InvalidArgument("LIKE takes a string literal pattern (byte " +
                                             std::to_string(lexer_.Peek().byte_offset) + ")");
         }
         auto pattern = ParseValue();
         if (!pattern.ok()) return pattern.status();
+        if (hole) hole_takes_.back() = HoleTakes::kPattern;
         if (IsWord(lexer_.Peek(), "ESCAPE")) {
             return Status::NotImplemented("LIKE ... ESCAPE is not supported (byte " +
                                           std::to_string(lexer_.Peek().byte_offset) + ")");
@@ -3731,11 +3734,16 @@ Status Parser::ParsePaginationTail(SelectStmt& stmt, bool aggregated, std::uint3
     }
 
     std::optional<std::uint64_t> limit;
-    if (Status s = ParseCountClause("LIMIT", aggregated, depth, limit); !s.ok()) return s;
+    if (Status s = ParseCountClause("LIMIT", aggregated, depth, limit, stmt.limit_hole); !s.ok()) {
+        return s;
+    }
     stmt.limit = limit;
 
     std::optional<std::uint64_t> offset;
-    if (Status s = ParseCountClause("OFFSET", aggregated, depth, offset); !s.ok()) return s;
+    if (Status s = ParseCountClause("OFFSET", aggregated, depth, offset, stmt.offset_hole);
+        !s.ok()) {
+        return s;
+    }
     if (offset.has_value()) stmt.offset = offset.value();
 
     return Status::OK();
@@ -3813,7 +3821,8 @@ Status Parser::ParseLockClause(std::optional<SelectStmt::LockClause>* into,
 // "LIMIT ... (byte 40)" against a statement whose ORDER BY would also
 // have been refused is the error that points at what was typed.
 Status Parser::ParseCountClause(std::string_view word, bool aggregated, std::uint32_t depth,
-                                std::optional<std::uint64_t>& out) {
+                                std::optional<std::uint64_t>& out,
+                                std::optional<CountHole>& hole) {
     const Token head = lexer_.Peek();
     if (head.type != TokenType::kIdent || !IEquals(head.text, word)) return Status::OK();
 
@@ -3843,9 +3852,9 @@ Status Parser::ParseCountClause(std::string_view word, bool aggregated, std::uin
     }
     lexer_.Next();
 
-    auto count = ParsePaginationCount(word);
+    auto count = ParsePaginationCount(word, &hole);
     if (!count.ok()) return count.status();
-    out = count.value();
+    if (!hole.has_value()) out = count.value();
     return Status::OK();
 }
 
@@ -3853,8 +3862,14 @@ Status Parser::ParseCountClause(std::string_view word, bool aggregated, std::uin
 // `int_val`: the signed decode wraps past 64 bits (token.hpp), and TY11's
 // lesson stands one layer down - a wrapped count silently means a number
 // the client did not write, so past-uint64 refuses instead.
-StatusOr<std::uint64_t> Parser::ParsePaginationCount(std::string_view clause) {
+StatusOr<std::uint64_t> Parser::ParsePaginationCount(std::string_view clause,
+                                                     std::optional<CountHole>* hole) {
     const Token tok = lexer_.Next();
+    if (hole != nullptr && admit_holes_ && tok.type == TokenType::kParam) {
+        hole->emplace(CountHole{holes_read_++, tok.byte_offset});
+        hole_takes_.push_back(HoleTakes::kCount);
+        return std::uint64_t{0};
+    }
     if (tok.type != TokenType::kIntLit || tok.negative) {
         return Status::InvalidArgument(std::string(clause) +
                                         " takes a non-negative integer literal, got '" +

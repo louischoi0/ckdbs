@@ -13,6 +13,7 @@
 #include "kds/parser/ast.hpp"
 #include "kds/parser/fingerprint.hpp"
 #include "kds/parser/lexer.hpp"
+#include "kds/parser/parser.hpp"
 
 // **A prepared statement's parse, kept and bound by value** (EA-S1,
 // `instructions/v3.5.0/workorder-ea-prepared-statement-reuse.md` §2).
@@ -59,6 +60,10 @@
 //   have fused with a neighbouring byte into another token: no `-`, `.`,
 //   quote, digit, letter, `_`, `$` or `?` against it (`x-?` bound with 5 is
 //   `x-5`, one signed literal, and a fingerprint of other tokens).
+//
+// **A `LIMIT`'s, an `OFFSET`'s and a `LIKE`'s hole take only what the grammar
+// takes there** - an unsigned integer, a string literal - so `Bind` refuses
+// another value and its text, where there is one, answers it.
 //
 // A bind carrying a NULL is not served either (`kwp_session.cpp`): a `NULL`
 // literal is shape where a value is argument (`fingerprint.hpp`), so its
@@ -194,6 +199,7 @@ private:
     std::vector<std::uint32_t> hole_offsets_;
     std::vector<std::uint32_t> value_offsets_;
     std::vector<bool> takes_bytes_;
+    std::vector<Parser::HoleTakes> takes_;
     Fingerprint fingerprint_;
     // `ArgumentsOf` of the text, owned: inline literals as written, holes
     // `kUnbound`, in token order.
@@ -266,7 +272,7 @@ private:
 
 // `kept` bound with one value per hole, in marker order; `text` is what the
 // statement's dispatch is handed (`BoundStatement::text`). InvalidArgument
-// when the count disagrees.
+// when the count disagrees, or a value is none its hole's production takes.
 StatusOr<std::shared_ptr<const BoundStatement>> Bind(std::shared_ptr<const KeptParse> kept,
                                                      std::vector<HoleValue> values,
                                                      std::string text);

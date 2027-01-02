@@ -9910,12 +9910,10 @@ StatusOr<std::optional<parser::InsertStmt>> NormalizeInsertRows(
 
 }  // namespace
 
-std::vector<parser::AstValue> CommandDispatcher::InsertBodyOf(
+std::span<const parser::AstValue> CommandDispatcher::InsertBodyOf(
     const catalog::TableAccess& ta, const std::vector<parser::AstValue>& values) {
     const std::size_t ncols = ta.schema.columns.size();
-    if (ncols > 0 && values.size() == ncols) {
-        return std::vector<parser::AstValue>(values.begin() + 1, values.end());
-    }
+    if (ncols > 0 && values.size() == ncols) return std::span(values).subspan(1);
     if (ncols > 0 && values.size() == ncols - 1) return values;
     // Neither legal arity. Empty rather than a guess: `InsertOneRow` refuses
     // this row by name, and resolving foreign keys against a shape nobody
@@ -12534,7 +12532,7 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
     exec::FkParentVerdicts fk_held;
     if (!ta.fkeys_out.empty()) {
         for (const auto& values : stmt.rows) {
-            const std::vector<parser::AstValue> body = InsertBodyOf(ta, values);
+            const std::span<const parser::AstValue> body = InsertBodyOf(ta, values);
             if (Status s = ResolveForeignKeyParents(ta, body, fk_held, scope); !s.ok()) {
                 GiveBackAbsentParents(fk_held, scope);  // EZ-S1, KG-049
                 return Refused(s);
@@ -13001,7 +12999,7 @@ std::optional<CommandDispatcher::ConflictKey> CommandDispatcher::ConflictTupleKe
         if (!written.has_value()) return std::nullopt;
         return ConflictKey{*written, row.front().byte_offset};
     }
-    const std::vector<parser::AstValue> body = InsertBodyOf(ta, row);
+    const std::span<const parser::AstValue> body = InsertBodyOf(ta, row);
     if (body.empty()) return std::nullopt;
     ConflictKey key{written.value_or(0), named ? row.front().byte_offset : 0};
     // A key that does not encode, a NULL in it, or a `keyidentity` that is
@@ -13118,7 +13116,8 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
     for (std::size_t k = 0; k < shaped.rows.size(); ++k) {
         const std::vector<parser::AstValue>& r = shaped.rows[k];
         RowPlan& p = plans[k];
-        p.body = InsertBodyOf(ta, r);
+        const std::span<const parser::AstValue> body = InsertBodyOf(ta, r);
+        p.body.assign(body.begin(), body.end());
         bool repeated = false;
         if (arbiter == nullptr) {
             if (const auto key = ConflictTupleKeyOf(ta, r); key.has_value()) {
@@ -17402,7 +17401,16 @@ void CommandDispatcher::NoteCabinWrite(const catalog::TableAccess& access,
         if (!changed) continue;
         const std::optional<parser::AstValue> value = exec::CabinKeyOf(*ref.f, row);
         if (!value.has_value()) continue;
-        if (auto key = stats::MakeCabinKey(ref.id, *value); key.has_value()) append(*key);
+        auto key = stats::MakeCabinKey(ref.id, *value);
+        if (!key.has_value()) continue;
+        // An input moved and the key did not (a predicate's key is one
+        // constant; a NULL input compares as moved): the row is in the set
+        // under this key already, as for a column that kept its value.
+        if (previous.size() == row.size()) {
+            const std::optional<parser::AstValue> old = exec::CabinKeyOf(*ref.f, previous);
+            if (old.has_value() && stats::MakeCabinKey(ref.id, *old) == key) continue;
+        }
+        append(*key);
     }
 }
 
@@ -20236,21 +20244,47 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
     // not allocate.
     std::vector<exec::PendingSpill> spills;
 
-    // Stage 2's decode target and what it decodes (BN-R2): every column but
-    // a vector (`hook_mask`) where a Cabin or an index reads the row (an
-    // assertion is asked per row, below), otherwise the columns the SET
-    // expressions read.
-    // `row_poisoned` says the slots outside the mask hold `kUndecoded`.
+    // Stage 2's decode target and what it decodes (BN-R2): the columns the SET
+    // expressions read, and those of every write hook the SET list reaches
+    // (`hook_reads`; an assertion is asked per row, below).
+    // `poisoned_for` is the mask outside which the slots hold `kUndecoded`.
     std::vector<parser::AstValue>& row = room.row;
     row.resize(ta.schema.columns.size());
-    bool row_poisoned = false;
-    // The negation of `NoteCabinWrite`'s and `MaintainIndexes`' early
-    // returns: loosen either and that hook is handed `kUndecoded`.
-    // `CabinsWitness` is asked once per statement, so a relation with no
-    // Cabin pays no per-row call (AQ's close: the call alone cost an
-    // every-row UPDATE 20-30 ns a row).
-    const bool witnessed = CabinsWitness(ta);
-    const bool hooked = witnessed || !ta.indexes.empty();
+    std::optional<std::uint64_t> poisoned_for;
+    // The row before the SET list, for the hooks; statement scratch, like the
+    // record's buffer, so a row past the first allocates neither.
+    std::vector<parser::AstValue> previous;
+    std::vector<std::byte> update_record;
+    // **A hook none of whose columns the SET list names has nothing to do**:
+    // an index entry, a Cabin key and an assertion's contribution are each
+    // computed from the hook's own columns, and an UPDATE in place moves no
+    // other (a heap's Keystone index, on column 0, is never reached). What is
+    // asked here per hook is what each is handed: `MaintainIndexes` and
+    // `UniqueKeysOf` pass over the same indexes by `assigned_mask`, and
+    // `NoteCabinWrite` is not called unless `witnessed`.
+    std::uint64_t assigned_mask = 0;
+    for (const exec::CompiledAssignment& c : compiled) {
+        assigned_mask |= exec::ColumnMaskOf(c.column_no);
+    }
+    std::uint64_t hook_reads = 0;
+    bool indexed = false;
+    for (const catalog::TableAccess::IndexRef& ix : ta.indexes) {
+        const std::uint64_t reads = exec::IndexReads(ix);
+        if ((reads & assigned_mask) == 0) continue;
+        indexed = true;
+        hook_reads |= reads;
+    }
+    bool witnessed = false;
+    if (CabinsWitness(ta)) {
+        std::uint64_t reads = 0;
+        for (const std::uint16_t col : ta.cabin_columns) reads |= exec::ColumnMaskOf(col);
+        for (const catalog::TableAccess::ExprCabinRef& ref : ta.expr_cabins) {
+            if (ref.f == nullptr) continue;  // `NoteCabinWrite` passes it over
+            for (const std::uint16_t col : ref.f->inputs) reads |= exec::ColumnMaskOf(col);
+        }
+        witnessed = (reads & assigned_mask) != 0;
+        if (witnessed) hook_reads |= reads;
+    }
     std::uint64_t set_read_mask = 0;
     for (const exec::CompiledAssignment& c : compiled) set_read_mask |= c.reads;
 
@@ -20272,19 +20306,18 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         }
     }
 
-    // **No hook reads a vector** (TYPE-AC-001-S4): an index, a Cabin, an
-    // assertion and a Transition each refuse the column, so where they have the
-    // row decoded, a vector the SET list does not read is left where it is. A
-    // hook that comes to read one needs its bit here. A key's move decodes its
-    // row whole by itself (`move_key`).
-    std::uint64_t hook_mask = exec::kAllColumnsMask;
+    // The mask of a row decoded whole, which a key assignment and a Transition
+    // past bit 63 ask for: less a vector the SET list does not read, which
+    // nothing here reads either (TYPE-AC-001-S4). A key's move decodes its row
+    // whole by itself (`move_key`).
+    std::uint64_t whole_mask = exec::kAllColumnsMask;
     if (ta.schema.columns.size() <= 64) {
         for (std::size_t c = 0; c < ta.schema.columns.size(); ++c) {
             if (ta.schema.columns[c].type_val == catalog::kTypeValVector) {
-                hook_mask &= ~(std::uint64_t{1} << c);
+                whole_mask &= ~(std::uint64_t{1} << c);
             }
         }
-        hook_mask |= set_read_mask;
+        whole_mask |= set_read_mask;
     }
 
     // ---- Which foreign keys this SET list touches (§2) -------------------
@@ -20499,7 +20532,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
                 !s.ok()) {
                 return Refused(s);
             }
-            row_poisoned = false;
+            poisoned_for.reset();
             // BJ-S4, as `apply`: every expression against the row as read.
             if (Status s = evaluate_set(row, *old_key); !s.ok()) return Refused(s);
             auto after = key_after(row);
@@ -20717,13 +20750,11 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         // BN-R3). Decoded from `payload_copy`, whose bytes outlive every page
         // fetch stage 1 may have made.
         //
-        // **Whole only where a hook reads it.** A Cabin, an index and an
-        // assertion each take the row full-width, so a relation with any of
-        // them decodes every column but a vector (`hook_mask`); one with
-        // none decodes only the columns the SET expressions read
-        // (`set_read_mask`). Every other slot
-        // holds `kUndecoded`, which the evaluator refuses `Corruption` rather
-        // than read as a value.
+        // **Only what is read**: the SET expressions' columns
+        // (`set_read_mask`) and those of the hooks the SET list reaches
+        // (`hook_reads`, an assertion's). Every other slot holds
+        // `kUndecoded`, which the evaluator refuses `Corruption` rather than
+        // read as a value, and the key encoders refuse too.
         //
         // **The registry is asked here, after the conflict check, and only
         // here** - the answer is the assertion site's too (AT-S5d: an
@@ -20732,23 +20763,20 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         // the row's writer takes the relation's `IX`, and a build adopts its
         // assertion under `X`: asked before the grant, a build that adopts in
         // between would leave this row written unchecked.
-        const bool asserted = enforcer_->AnyOn(ta.oid);
-        const bool whole_row =
-            hooked || asserted || transition_needs_whole_row || key_at.has_value();
-        const std::uint64_t mask = whole_row ? hook_mask : set_read_mask;
-        if (whole_row) {
-            row_poisoned = false;
-            // Each row, since the SET values land in `row` below.
-            for (std::uint64_t left = ~mask; left != 0; left &= left - 1) {
-                row[static_cast<std::size_t>(std::countr_zero(left))] = exec::kUndecoded;
-            }
-        } else if (!row_poisoned) {
+        const std::optional<std::uint64_t> assertion_reads =
+            enforcer_->UpdateReads(ta.oid, assigned_mask);
+        const bool asserted = assertion_reads.has_value();
+        const bool whole_row = transition_needs_whole_row || key_at.has_value();
+        const std::uint64_t mask =
+            whole_row ? whole_mask : set_read_mask | hook_reads | assertion_reads.value_or(0);
+        const auto decoded = [mask](std::size_t c) {
+            return mask == exec::kAllColumnsMask || (c < 64 && ((mask >> c) & 1) != 0);
+        };
+        if (poisoned_for != mask) {
             for (std::size_t c = 0; c < row.size(); ++c) {
-                if (c >= 64 || (set_read_mask & (std::uint64_t{1} << c)) == 0) {
-                    row[c] = exec::kUndecoded;
-                }
+                if (!decoded(c)) row[c] = exec::kUndecoded;
             }
-            row_poisoned = true;
+            poisoned_for = mask;
         }
         if (Status s = exec::DecodeAndResolve(page_store_, ta.schema, ta.layout, payload_copy, row,
                                               mask, spills);
@@ -20817,12 +20845,12 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         // The row as it stands *before* the SET list is applied - what tells
         // the Cabin, index and assertion hooks whether a column they read
         // actually moved (cabin.md §5's third row, index.md §2) - taken only
-        // where a hook reads it, which is where the row was decoded whole.
-        std::vector<parser::AstValue> previous;
-        if (whole_row) {
+        // where a hook runs. A SET value lands only in a decoded slot: no
+        // hook reads another, and each stays poisoned for the next row.
+        if (indexed || witnessed || asserted) {
             previous = row;
             for (std::size_t i = 0; i < compiled.size(); ++i) {
-                row[compiled[i].column_no] = values[i];
+                if (decoded(compiled[i].column_no)) row[compiled[i].column_no] = values[i];
             }
         }
 
@@ -20832,8 +20860,9 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         // walk here, before the assertion reservation and every write. A
         // resumed row is written under the clearance only if its keys encode
         // as the checked ones did; otherwise they are checked again.
-        if (!ta.indexes.empty()) {
-            UniqueKeysOfRow unique_keys = UniqueKeysOf(ta, row, /*first_col_pos=*/0, previous);
+        if (indexed) {
+            UniqueKeysOfRow unique_keys =
+                UniqueKeysOf(ta, row, /*first_col_pos=*/0, previous, assigned_mask);
             if (!unique_keys.empty() &&
                 !(unique_cleared.has_value() && unique_cleared->first == id &&
                   same_keys(unique_cleared->second, unique_keys))) {
@@ -20936,12 +20965,14 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         // A heap's entry carries the row's rowid, which an in-place
         // overwrite keeps (DN, IX1).
         bool appended = false;
-        const Status maintained = exec::MaintainIndexes(
-            catalog_, page_store_, ta, row,
-            /*first_col_pos=*/0, encoded.value(), id, previous,
-            log_index ? &log_index : nullptr,
-            ta.heap() ? heap::EncodeRowid(heap::Rowid{page_id, slot}) : 0,
-            count_key_updates_ ? &appended : nullptr);
+        const Status maintained =
+            !indexed ? Status::OK()
+                     : exec::MaintainIndexes(
+                           catalog_, page_store_, ta, row,
+                           /*first_col_pos=*/0, encoded.value(), id, previous,
+                           log_index ? &log_index : nullptr,
+                           ta.heap() ? heap::EncodeRowid(heap::Rowid{page_id, slot}) : 0,
+                           count_key_updates_ ? &appended : nullptr, assigned_mask);
         // The unasked index purge's signal (DW-Q7 (b)): the tree holds a dead
         // entry more from here, whatever becomes of the statement - counted
         // before the refusal below, which may follow an index that appended.
@@ -20972,7 +21003,6 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         std::uint64_t new_trx_id = trx_id;
         std::uint64_t new_undo_ptr = undo_ptr;
         std::optional<txn::TransactionManager::UndoReservation> reserved;
-        std::vector<std::byte> update_record;
         if (scope.txn != nullptr) {
             // The bytes as they stand: `payload_copy`, the version this walk
             // read - not reconstructed from `row`, which has had the SET list
@@ -21002,7 +21032,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
                     reserved->at.page_id, reserved->at.offset, slot, 0, f.type, f.flags,
                     f.reserved, f.prior_trx_id, f.prior_undo_ptr, f.txn_prev_undo_ptr,
                     f.tuple_key};
-                update_record.resize(wal::UpdateRowSize(encoded.value().size()));
+                update_record.assign(wal::UpdateRowSize(encoded.value().size()), std::byte{0});
                 if (auto n = wal::EncodeUpdateRow(update_record, fields, image, encoded.value());
                     !n.ok()) {
                     return n.status();
@@ -22710,12 +22740,14 @@ void CommandDispatcher::UniqueKeyHolds::Release() {
 
 CommandDispatcher::UniqueKeysOfRow CommandDispatcher::UniqueKeysOf(
     const catalog::TableAccess& ta, std::span<const parser::AstValue> values,
-    std::uint16_t first_col_pos, std::span<const parser::AstValue> previous) {
+    std::uint16_t first_col_pos, std::span<const parser::AstValue> previous,
+    std::uint64_t assigned) {
     UniqueKeysOfRow out;
     for (const catalog::TableAccess::IndexRef& ix : ta.indexes) {
         // A heap's Keystone index is unique by its key's own placement
         // check, under the row's unit (DN), never by this one's.
         if (!ix.unique || ix.keystone) continue;
+        if (!previous.empty() && (exec::IndexReads(ix) & assigned) == 0) continue;
         auto key = exec::EncodeUniqueKey(ta, ix, values, first_col_pos, previous);
         // **A key that does not encode is not checked**: the row cannot be
         // written with it - the row's own encode refuses a NULL in a NOT NULL

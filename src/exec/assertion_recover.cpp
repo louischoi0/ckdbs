@@ -5,6 +5,7 @@
 #include <set>
 #include <span>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "kds/storage/cabin_bound_page.hpp"
@@ -161,15 +162,19 @@ StatusOr<AssertionRecoveryReport> RecoverAssertions(
     // `ASSERT_RESERVE` records folded after the base, each removed by the
     // `ASSERT_ROLLBACK` that gave it back. What is left when the scan ends, for
     // a transaction analysis did not find committed, is compensated.
+    // Kept by the entry's place, so a rollback's record erases its own without
+    // a look at the others, and **only for a transaction that is to be
+    // compensated**: a winner's would be passed over at the end.
     struct Owed {
-        std::uint64_t assertion_id = 0;
-        PageId page = kInvalidPageId;
-        std::uint16_t index = 0;
         std::string key;
         std::int64_t delta = 0;
         bool departure = false;
     };
-    std::map<std::uint64_t, std::vector<Owed>> owed;  // by transaction id
+    using OwedAt = std::tuple<std::uint64_t, PageId, std::uint16_t>;  // assertion, page, index
+    std::map<std::uint64_t, std::map<OwedAt, Owed>> owed;  // by transaction id
+    const auto owe = [&](std::uint64_t txn_id, const OwedAt& at, Owed held) {
+        if (undecided_txns.count(txn_id) != 0) owed[txn_id].insert_or_assign(at, std::move(held));
+    };
     // The assertions whose base just closed and whose `ASSERT_PENDING` run
     // follows. A later checkpoint's snapshot is skipped (below) and so is its
     // list, which only repeats what the folded records already show.
@@ -300,8 +305,8 @@ StatusOr<AssertionRecoveryReport> RecoverAssertions(
             auto decoded = wal::DecodeAssertRollback(record.payload);
             if (!decoded.ok()) return decoded.status();
             const wal::DecodedAssertRollback& d = decoded.value();
-            owed[record.header.txn_id].push_back(
-                Owed{id, record.header.page_id, d.fields.index, AssertionKeyOf(d.key), d.fields.delta,
+            owe(record.header.txn_id, {id, record.header.page_id, d.fields.index},
+                Owed{AssertionKeyOf(d.key), d.fields.delta,
                      (record.header.flags & wal::kAssertRollbackFlagDeparture) != 0});
             return Status::OK();
         }
@@ -340,18 +345,14 @@ StatusOr<AssertionRecoveryReport> RecoverAssertions(
                 const storage::cabin::BoundCabinEntry entry = storage::cabin::DecodeEntry(
                     std::span<const std::byte, storage::cabin::kEntryBytes>(
                         d.entry.data(), storage::cabin::kEntryBytes));
-                owed[record.header.txn_id].push_back(
-                    Owed{id, record.header.page_id, d.fields.index, AssertionKeyOf(d.key), entry.value,
-                         entry.departure()});
+                owe(record.header.txn_id, {id, record.header.page_id, d.fields.index},
+                    Owed{AssertionKeyOf(d.key), entry.value, entry.departure()});
             }
         } else if (record.type() == wal::RecordType::kAssertRollback) {
             auto decoded = wal::DecodeAssertRollback(record.payload);
             if (!decoded.ok()) return decoded.status();
             if (auto held = owed.find(record.header.txn_id); held != owed.end()) {
-                std::erase_if(held->second, [&](const Owed& o) {
-                    return o.assertion_id == id && o.page == record.header.page_id &&
-                           o.index == decoded.value().fields.index;
-                });
+                held->second.erase({id, record.header.page_id, decoded.value().fields.index});
             }
         }
         if (Status s = ReplayAssertionRecord(record, store, context); !s.ok()) {
@@ -394,12 +395,12 @@ StatusOr<AssertionRecoveryReport> RecoverAssertions(
     // transaction analysis found committed is not in `undecided_txns`, and one
     // it never saw is left alone.
     for (auto& [txn_id, entries] : owed) {
-        if (undecided_txns.count(txn_id) == 0) continue;
-        for (const Owed& o : entries) {
-            AssertionRecoveryResult* r = result_for(o.assertion_id);
+        for (const auto& [at, o] : entries) {
+            const auto& [assertion_id, page, index] = at;
+            AssertionRecoveryResult* r = result_for(assertion_id);
             if (r == nullptr || !r->recovered) continue;  // no base: nothing counts it
-            if (Status s = GiveBackReservation(store, *by_id.at(o.assertion_id)->cabin, o.key,
-                                               o.delta, o.departure, o.page, o.index);
+            if (Status s = GiveBackReservation(store, *by_id.at(assertion_id)->cabin, o.key,
+                                               o.delta, o.departure, page, index);
                 !s.ok()) {
                 return s.WithContext("assertion recovery: giving back transaction " +
                                      std::to_string(txn_id) + "'s reservation");

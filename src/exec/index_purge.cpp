@@ -27,16 +27,18 @@ struct CopiedLeaf {
 };
 
 StatusOr<CopiedLeaf> CopyLeaf(storage::PageStore& store, PageId leaf,
-                              const index::IndexLayout& layout) {
+                              const index::IndexLayout& layout,
+                              const std::set<std::uint64_t>* only = nullptr) {
     auto page = index::IndexFetchLeaf(store, leaf, layout, storage::PageAccess::kRead);
     if (!page.ok()) return page.status();
     const index::IndexLeafView view(page.value().bytes());
     CopiedLeaf out;
     out.right = view.right_sibling();
-    out.entries.reserve(view.entry_count());
+    if (only == nullptr) out.entries.reserve(view.entry_count());
     for (std::uint16_t i = 0; i < view.entry_count(); ++i) {
         auto e = view.Entry(i);
         if (!e.ok()) return e.status();
+        if (only != nullptr && !only->contains(index::GetIndexRowid(layout, e.value()))) continue;
         out.entries.emplace_back(e.value().begin(), e.value().end());
     }
     return out;
@@ -112,7 +114,7 @@ Status PurgeIndexLeaves(storage::PageStore& store, catalog::Catalog& catalog,
                         wal::WalManager* wal, txn::LockTable& locks, std::uint64_t holder,
                         txn::LockHoldings& holdings, const catalog::TableAccess::IndexRef& ix,
                         std::span<const std::byte> from, std::uint32_t max_leaves,
-                        IndexPurgeAttempt& out) {
+                        IndexPurgeAttempt& out, const std::set<std::uint64_t>* only) {
     const index::IndexLayout layout = IndexLayoutOf(ix);
     out.resume.clear();
 
@@ -132,7 +134,7 @@ Status PurgeIndexLeaves(storage::PageStore& store, catalog::Catalog& catalog,
     storage::PageChainGuard guard("index leaf chain");
     for (std::uint32_t walked = 0; leaf != kInvalidPageId && walked < max_leaves; ++walked) {
         if (Status s = guard.Visit(leaf); !s.ok()) return s;
-        auto copied = CopyLeaf(store, leaf, layout);
+        auto copied = CopyLeaf(store, leaf, layout, only);
         if (!copied.ok()) return copied.status();
         out.read += copied.value().entries.size();
         const Status purged = PurgeCopiedLeaf(store, catalog, access, txns, wal, locks, holder,
@@ -222,7 +224,7 @@ Status RelationIndexPurge::Step(storage::PageStore& store, catalog::Catalog& cat
                                 const txn::TransactionManager* txns, wal::WalManager* wal,
                                 txn::LockTable& locks, std::uint64_t holder,
                                 txn::LockHoldings& holdings, std::uint32_t max_leaves,
-                                IndexPurgeAttempt& out) {
+                                IndexPurgeAttempt& out, const std::set<std::uint64_t>* only) {
     const catalog::TableAccess::IndexRef* ix = nullptr;
     while (!done_ && ix == nullptr) {
         if (index_oid_ == 0) {
@@ -243,7 +245,7 @@ Status RelationIndexPurge::Step(storage::PageStore& store, catalog::Catalog& cat
     }
     if (ix == nullptr) return Status::OK();
     const Status ran = PurgeIndexLeaves(store, catalog, access, txns, wal, locks, holder, holdings,
-                                        *ix, resume_, max_leaves, out);
+                                        *ix, resume_, max_leaves, out, only);
     if (!ran.ok()) return ran;
     resume_ = std::move(out.resume);
     if (resume_.empty()) {

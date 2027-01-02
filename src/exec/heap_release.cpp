@@ -152,9 +152,11 @@ Status HeapSlotRelease::Collect(HeapReleaseContext& cx, const catalog::TableAcce
 
 Status HeapSlotRelease::Purge(HeapReleaseContext& cx, const catalog::TableAccess& access,
                               std::uint32_t budget) {
+    if (!purge_whole_.has_value()) purge_whole_ = cx.space.PurgesWhole(rel_oid_);
     IndexPurgeAttempt attempt;
     const Status ran = purge_.Step(cx.store, cx.catalog, access, cx.txns, cx.wal, cx.locks,
-                                   cx.holder, cx.holdings, budget, attempt);
+                                   cx.holder, cx.holdings, budget, attempt,
+                                   *purge_whole_ ? nullptr : &candidates_);
     counts_.removed += attempt.removed;
     if (!ran.ok()) return ran;
     if (purge_.done()) phase_ = Phase::kVerify;

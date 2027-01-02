@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <utility>
 #include <variant>
 
@@ -48,6 +49,18 @@ bool HolesDelimited(std::string_view sql) {
         if (at + 1 < sql.size() && Fuses(sql[at + 1])) return false;
     }
     return true;
+}
+
+// The count a `LIMIT`'s or an `OFFSET`'s value spells - `ParsePaginationCount`'s
+// answer for its token, from the digits - or nullopt where that refuses it.
+std::optional<std::uint64_t> CountOf(const HoleValue& v) {
+    const std::string& digits = v.value.raw_int_text;
+    if (v.value.type != ValueType::kInt || digits.empty()) return std::nullopt;
+    std::uint64_t count = 0;
+    const char* const end = digits.data() + digits.size();
+    const auto read = std::from_chars(digits.data(), end, count);
+    if (read.ec != std::errc() || read.ptr != end) return std::nullopt;
+    return count;
 }
 
 // The walk over every value position `kept_parse.hpp` names. With `values`
@@ -103,6 +116,12 @@ private:
     void Select(SelectStmt& s) {
         Where(s.where);
         for (HavingCondition& h : s.having) Value(h.val);
+        if (const HoleValue* v = TakeCount(s.limit_hole); v != nullptr) s.limit = CountOf(*v);
+        if (const HoleValue* v = TakeCount(s.offset_hole); v != nullptr) s.offset = *CountOf(*v);
+    }
+
+    const HoleValue* TakeCount(const std::optional<CountHole>& hole) {
+        return hole.has_value() ? Take(hole->ordinal, hole->byte_offset) : nullptr;
     }
 
     void Where(std::vector<Condition>& where) {
@@ -185,10 +204,12 @@ private:
 
     // Marks the hole reached and answers its value, or null when probing.
     const HoleValue* Take(const AstValue& hole) {
-        const auto index = static_cast<std::size_t>(hole.int_val);
+        return Take(static_cast<std::size_t>(hole.int_val), hole.byte_offset);
+    }
+    const HoleValue* Take(std::size_t index, std::uint32_t byte_offset) {
         if (index >= reached_.size()) return nullptr;
         reached_[index] = true;
-        if (offsets_ != nullptr) (*offsets_)[index] = hole.byte_offset;
+        if (offsets_ != nullptr) (*offsets_)[index] = byte_offset;
         if (values_ == nullptr) return nullptr;
         ++filled_;
         return &(*values_)[index];
@@ -347,6 +368,7 @@ std::optional<KeptParse> KeptParse::Of(std::string_view sql) {
     kept.value_offsets_.assign(kept.holes_ + kept.computed_.size(), 0);
     HoleWalk standing(nullptr, kept.values(), &kept.value_offsets_);
     standing.Walk(kept.statement_);
+    kept.takes_ = parser.hole_takes();
     kept.takes_bytes_.assign(kept.holes_, false);
     MarkWholeValues(kept.statement_, &kept.takes_bytes_);
     return kept;
@@ -366,6 +388,20 @@ StatusOr<std::shared_ptr<const BoundStatement>> Bind(std::shared_ptr<const KeptP
         return Status::InvalidArgument(std::to_string(values.size()) +
                                        " values were bound to a statement with " +
                                        std::to_string(kept->holes_) + " '?' placeholders");
+    }
+    // A count's and a pattern's hole takes what the grammar takes there.
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        const HoleValue& v = values[i];
+        const Parser::HoleTakes takes = kept->takes_[i];
+        if ((takes == Parser::HoleTakes::kCount && !CountOf(v).has_value()) ||
+            (takes == Parser::HoleTakes::kPattern &&
+             (v.value.type != ValueType::kStr || v.bare_numeric))) {
+            return Status::InvalidArgument(
+                std::string(takes == Parser::HoleTakes::kCount
+                                ? "LIMIT and OFFSET take a non-negative integer"
+                                : "LIKE takes a string literal pattern") +
+                " (byte " + std::to_string(kept->hole_offsets_[i]) + ")");
+        }
     }
     // Built in place and never moved: `arguments()` views `values`.
     auto bound = std::make_shared<BoundStatement>(BoundStatement::Key{});

@@ -891,6 +891,12 @@ struct AbsorbedView {
     const ColumnName* Column(std::string_view name) const;
 };
 
+// A `LIMIT ?`'s or an `OFFSET ?`'s hole: its ordinal and its `?`'s byte.
+struct CountHole {
+    std::uint32_t ordinal = 0;
+    std::uint32_t byte_offset = 0;
+};
+
 struct SelectStmt {
     // The select list, or empty for `SELECT *`. Star is refused once
     // there is more than one relation for it to be ambiguous across:
@@ -991,6 +997,12 @@ struct SelectStmt {
     // 0 when absent, and `OFFSET 0` means exactly that, so no flag is
     // needed to tell the two apart.
     std::uint64_t offset = 0;
+
+    // The `?` a kept parse holds where either count stands (`kept_parse.hpp`),
+    // its count unset until the bind's walk writes it: set in no statement
+    // `Parse` gives of a text with no hole.
+    std::optional<CountHole> limit_hole;
+    std::optional<CountHole> offset_hole;
 
     // ---- The locking clause (docs/spec/parser-v2.md I11a; DC) ------------
     //

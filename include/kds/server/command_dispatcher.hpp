@@ -1316,12 +1316,13 @@ private:
     };
 
     // `ta`'s unique keys the write moves, from `values` as `MaintainIndexes`
-    // takes them; empty for a relation with no unique index, and for a row
+    // takes them, `assigned` included; empty for a relation with no unique index, and for a row
     // one of whose keys does not encode (the row's own encode refuses it).
     UniqueKeysOfRow UniqueKeysOf(const catalog::TableAccess& ta,
                                            std::span<const parser::AstValue> values,
                                            std::uint16_t first_col_pos,
-                                           std::span<const parser::AstValue> previous);
+                                           std::span<const parser::AstValue> previous,
+                                           std::uint64_t assigned = exec::kAllColumnsMask);
 
     // BX-R1..R4: for each key, its unit `X` (a refusal is a wait, as any
     // refused borrow), then the latest-state check - held is the row's
@@ -2275,8 +2276,8 @@ private:
     // since `NormalizeInsertRows` maps a listed row onto it first (BW-S6).
     // Mirrors `InsertOneRow`'s arity split without repeating its refusals -
     // a row of neither legal length yields an empty body here and is
-    // refused there, in the order it always was.
-    static std::vector<parser::AstValue> InsertBodyOf(
+    // refused there, in the order it always was. A view of `values`.
+    static std::span<const parser::AstValue> InsertBodyOf(
         const catalog::TableAccess& ta, const std::vector<parser::AstValue>& values);
 
     // The reverse check for every foreign key pointing at `parent` (§3),

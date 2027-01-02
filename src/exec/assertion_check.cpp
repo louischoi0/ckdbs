@@ -189,6 +189,24 @@ bool AssertionEnforcer::AnyOn(catalog::Oid oid) const {
     return by_oid_.count(oid) != 0;
 }
 
+std::optional<std::uint64_t> AssertionEnforcer::UpdateReads(catalog::Oid oid,
+                                                            std::uint64_t assigned) const {
+    if (NothingDeclared()) return std::nullopt;
+    const LatchGuard guard(latch_.get());
+    // The check refuses such a relation's every write, whatever it assigns.
+    if (unenforceable_.count(oid) != 0) return kAllColumnsMask;
+    const auto on = by_oid_.find(oid);
+    if (on == by_oid_.end()) return std::nullopt;
+    std::uint64_t reads = 0;
+    for (const std::uint64_t id : on->second) {
+        const LiveAssertion& a = live_.at(id)->a;
+        for (const std::uint16_t col : a.group_cols) reads |= ColumnMaskOf(col);
+        if (a.aggregate == BoundAggregate::kSum) reads |= ColumnMaskOf(a.sum_col);
+    }
+    if ((reads & assigned) == 0) return std::nullopt;
+    return reads;
+}
+
 bool AssertionEnforcer::CannotEnforce(catalog::Oid oid) const {
     if (NothingDeclared()) return false;
     const LatchGuard guard(latch_.get());

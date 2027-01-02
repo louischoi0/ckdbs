@@ -10,6 +10,7 @@
 #include "kds/base/status.hpp"
 #include "kds/catalog/catalog.hpp"
 #include "kds/exec/index_key.hpp"
+#include "kds/exec/row_codec.hpp"
 #include "kds/parser/ast.hpp"
 #include "kds/storage/index/index_page.hpp"
 #include "kds/storage/page_store.hpp"
@@ -146,13 +147,20 @@ using IndexWriteLog = std::function<Status(const IndexWrite&)>;
 // counts (DW): the append that finds its entry there kills the row's
 // current one and brings the earlier one back, and the dead are as many as
 // before.
+//
+// `assigned` is the columns an UPDATE's SET list names (`row_codec.hpp`'s
+// masks): an index that carries none of them is passed over, and `values` and
+// `previous` need hold only the columns of the others (`IndexReads`).
 Status MaintainIndexes(catalog::Catalog& catalog, storage::PageStore& store,
                        const catalog::TableAccess& access,
                        std::span<const parser::AstValue> values, std::uint16_t first_col_pos,
                        std::span<const std::byte> row, std::uint64_t tuple_key,
                        std::span<const parser::AstValue> previous = {},
                        const IndexWriteLog* log = nullptr, std::uint64_t rowid = 0,
-                       bool* appended = nullptr);
+                       bool* appended = nullptr, std::uint64_t assigned = kAllColumnsMask);
+
+// The columns `ix` carries, key and covered.
+std::uint64_t IndexReads(const catalog::TableAccess::IndexRef& ix);
 
 // The same append, for **one** index and with no catalog.
 //

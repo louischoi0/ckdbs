@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <set>
 #include <span>
 #include <vector>
 
@@ -54,7 +55,7 @@ class WalManager;
 namespace kds::exec {
 
 struct IndexPurgeAttempt {
-    std::uint64_t read = 0;      // entries the walked leaves held
+    std::uint64_t read = 0;      // entries the walked leaves held, those judged under `only`
     std::uint64_t removed = 0;   // entries taken out
     std::uint64_t skipped = 0;   // rows whose unit was refused: their entries stay
     // The first entry of the leaf the next attempt starts at, or empty when
@@ -71,12 +72,14 @@ struct IndexPurgeAttempt {
 // back before the next leaf. `out` counts what was done **whatever the
 // answer**: a refusal part-way keeps every leaf already rewritten, and says
 // how many entries went (DD-R9). `wal` null logs nothing (tests).
+// `only`, on a heap: the rowids whose entries are judged, every other entry
+// passed over and its row's unit not asked.
 Status PurgeIndexLeaves(storage::PageStore& store, catalog::Catalog& catalog,
                         const catalog::TableAccess& access, const txn::TransactionManager* txns,
                         wal::WalManager* wal, txn::LockTable& locks, std::uint64_t holder,
                         txn::LockHoldings& holdings, const catalog::TableAccess::IndexRef& ix,
                         std::span<const std::byte> from, std::uint32_t max_leaves,
-                        IndexPurgeAttempt& out);
+                        IndexPurgeAttempt& out, const std::set<std::uint64_t>* only = nullptr);
 
 // **The Keystone entries of `keys`, ascending, on heap `access`**, judged and
 // removed as `PurgeIndexLeaves` does a leaf's: the same units, the same judge,
@@ -111,7 +114,8 @@ public:
     Status Step(storage::PageStore& store, catalog::Catalog& catalog,
                 const catalog::TableAccess& access, const txn::TransactionManager* txns,
                 wal::WalManager* wal, txn::LockTable& locks, std::uint64_t holder,
-                txn::LockHoldings& holdings, std::uint32_t max_leaves, IndexPurgeAttempt& out);
+                txn::LockHoldings& holdings, std::uint32_t max_leaves, IndexPurgeAttempt& out,
+                const std::set<std::uint64_t>* only = nullptr);
     bool done() const noexcept { return done_; }
 
 private:

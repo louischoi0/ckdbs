@@ -370,6 +370,12 @@ StatusOr<LeafFrees> FreePendingLeaves(storage::PageStore& store, RetireQueue& qu
                 continue;
             }
         }
+        // Gate 3 on the unlink's own LSN, which the page's is never below: an
+        // entry it holds costs the tick no page fetch.
+        if (!leaf.claimed && leaf.unlink_lsn >= durable_redo_start) {
+            keep();
+            continue;
+        }
         // Gate 4, then gate 3 on the `page_lsn` read after gates 1 and 2.
         std::uint64_t page_lsn = 0;
         {

@@ -74,15 +74,20 @@ StatusOr<std::optional<std::uint64_t>> ForeignKeyValue(const catalog::TableAcces
     if (scratch.size() != child.schema.columns.size()) {
         scratch.assign(child.schema.columns.size(), parser::AstValue{});
     }
-    std::vector<PendingSpill> spills;
-    if (Status s = DecodeRowInto(child.schema, child.layout, payload, scratch, &spills); !s.ok()) {
-        return s;
-    }
     if (column_no >= scratch.size()) {
         return Status::Corruption("a foreign key names column " + std::to_string(column_no) +
                                    " of a relation with " + std::to_string(scratch.size()) +
                                    " column(s)");
     }
+    // The one column, per child row; a relation past the mask's 64 is decoded
+    // whole.
+    const std::uint64_t mask = ColumnMaskOf(column_no);
+    std::vector<PendingSpill> spills;
+    const Status decoded =
+        mask == kAllColumnsMask
+            ? DecodeRowInto(child.schema, child.layout, payload, scratch, &spills)
+            : DecodeColumnsInto(child.schema, child.layout, payload, scratch, mask, &spills);
+    if (!decoded.ok()) return decoded;
     const parser::AstValue& value = scratch[column_no];
     if (value.type != parser::ValueType::kInt || value.int_val < 0) {
         return std::optional<std::uint64_t>{};
