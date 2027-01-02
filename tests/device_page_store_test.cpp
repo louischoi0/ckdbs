@@ -1,8 +1,10 @@
 #include "kds/base/current_core.hpp"
 #include "kds/storage/device_page_store.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <unistd.h>
 #include <vector>
@@ -873,6 +875,61 @@ TEST(FreeMapRegionTest, TheCeilingIsTheDesignCeilingNotOneBitmapPage) {
     // - "no id left" - which CreateNew already reports as OutOfSpace.
     EXPECT_EQ(store->RaiseAllocationFloor(kMaxPageCount + 1).code(), StatusCode::kOutOfRange);
     EXPECT_TRUE(store->RaiseAllocationFloor(kMaxPageCount).ok());
+}
+
+// A device of any capacity that holds only the pages written.
+class SparseDevice final : public PageDevice {
+public:
+    std::uint32_t page_capacity() const noexcept override { return capacity_; }
+    Status ReadPage(PageId id, std::span<std::byte, kPageSize> out) override {
+        const auto it = pages_.find(id);
+        if (it == pages_.end()) {
+            std::fill(out.begin(), out.end(), std::byte{0});
+        } else {
+            std::copy(it->second.begin(), it->second.end(), out.begin());
+        }
+        return Status::OK();
+    }
+    Status WritePage(PageId id, std::span<const std::byte, kPageSize> in) override {
+        std::copy(in.begin(), in.end(), pages_[id].begin());
+        return Status::OK();
+    }
+    Status EnsureCapacity(std::uint32_t nr_pages) override {
+        if (nr_pages > kMaxPageCount) return Status::InvalidArgument("beyond the ceiling");
+        capacity_ = std::max(capacity_, nr_pages);
+        return Status::OK();
+    }
+    Status Sync() override { return Status::OK(); }
+
+private:
+    std::uint32_t capacity_ = 0;
+    std::map<PageId, Page> pages_;
+};
+
+// The last region's map covers ids past the ceiling: a volume with no id left
+// says it is full, each time, and hands out no id the device cannot address.
+TEST(FreeMapRegionTest, AVolumeAtTheCeilingIsFullAndNotABadRequest) {
+    SparseDevice device;
+    auto store = OpenStore(device);
+    ASSERT_NE(store, nullptr);
+    ASSERT_TRUE(store->RaiseAllocationFloor(kMaxPageCount - 1).ok());
+    {
+        auto last = store->CreateNew();
+        ASSERT_TRUE(last.ok()) << last.status().message();
+        EXPECT_EQ(last.value().first, kMaxPageCount - 1);
+        Fill(last.value().second.bytes(), 1);
+    }
+    // A restart puts the cursor below ids already taken, so the scan starts
+    // inside the last region and not past its end.
+    ASSERT_TRUE(store->Sync().ok());
+    store = OpenStore(device);
+    ASSERT_NE(store, nullptr);
+    ASSERT_TRUE(store->RaiseAllocationFloor(kMaxPageCount - 1).ok());
+    for (int i = 0; i < 2; ++i) {
+        auto past = store->CreateNew();
+        ASSERT_FALSE(past.ok());
+        EXPECT_EQ(past.status().code(), StatusCode::kOutOfSpace) << past.status().message();
+    }
 }
 
 // ---- FM6-FM11: the headerless map, grants, residency ------------------

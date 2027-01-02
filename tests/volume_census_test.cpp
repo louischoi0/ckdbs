@@ -436,6 +436,28 @@ TEST_F(VolumeCensusTest, ACrashLosersReclaimLeavesItsOidsTakersUnlinkedLeavesAlo
     const VolumeCensus c = Census();
     Print("a loser's reclaim beside its oid's taker with unlinked leaves", c);
     EXPECT_EQ(c.unmarked, 0u);
+    // A census frees nothing, so it takes no leaf from the list's own free.
+    const auto pending = db_->dispatcher().retire_queue().PendingLeaves();
+    ASSERT_FALSE(pending.empty());
+    for (const auto& leaf : pending) EXPECT_FALSE(leaf.claimed) << leaf.page;
+}
+
+// A forget the hook put off is owed a step although no job is (AUDIT_001 06-7).
+TEST_F(VolumeCensusTest, AForgetPutOffAtTheLastJobIsStillOwedAStep) {
+    Boot(/*waystone=*/false);
+    Ok("CREATE TABLE t (id int64, v int64)", "CREATED");
+    int asked = 0;
+    Ok("DROP TABLE t", "DROPPED");
+    ASSERT_TRUE(db_->CleanShutdown().ok());
+    ASSERT_TRUE(db_->Reboot().ok());
+    db_->reclaimer()->SetOnRelationReclaimed([&](catalog::Oid) { return ++asked > 1; });
+    ASSERT_TRUE(db_->SettleReclaim().ok());
+    ASSERT_EQ(asked, 1);
+    ASSERT_EQ(db_->reclaim_counters().pending.load(), 0u);
+    EXPECT_TRUE(db_->reclaimer()->owes_step());
+    ASSERT_TRUE(db_->reclaimer()->Step(0).ok());
+    EXPECT_EQ(asked, 2);
+    EXPECT_FALSE(db_->reclaimer()->owes_step());
 }
 
 // §1: a failed `CREATE INDEX`'s pages - a unique build over duplicates.

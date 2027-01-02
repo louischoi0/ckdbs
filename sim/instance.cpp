@@ -243,8 +243,8 @@ Status SimInstance::Boot() {
         // and what a later statement may find is a reclaimed volume. A
         // refused job is the harness's to report (`reclaim_refused`).
         reclaimer_.emplace(boot_->catalog, *store_, reclaim_counters_, /*log=*/nullptr);
-        reclaimer_->SetPendingLeaves([this](catalog::Oid oid) {
-            return dispatcher_->retire_queue().ClaimPagesOf(oid);
+        reclaimer_->SetPendingLeaves([this](catalog::Oid oid, bool claim) {
+            return dispatcher_->retire_queue().PagesOf(oid, claim);
         });
         if (Status s = reclaimer_->CollectAtMount(reclaim_gate, recovery_.undone_creates,
                                                   recovery_.undo_end);

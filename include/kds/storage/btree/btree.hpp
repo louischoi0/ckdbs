@@ -149,7 +149,8 @@ struct Location {
 
 // **Where a leaf with a right sibling divides** (`leaf_division_cut`,
 // goal run G1796789916324; BTREE-AA-002's candidate C2 behind a setting).
-// `kMedian` is BD-Q11 (a)'s rule and the default. `kRun` cuts just above the
+// `kMedian` is BD-Q11 (a)'s rule and what a process that sets nothing uses; a
+// server sets `kRun` by default. `kRun` cuts just above the
 // incoming id when that id ends a run: it has a key below it in the leaf, a
 // key above it, and the gap up to that next key is more than twice the span
 // from the leaf's lowest key to the id (`kRunGapFactor`). Keys issued in

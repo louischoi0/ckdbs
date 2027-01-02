@@ -168,13 +168,13 @@ public:
     // the one its free is owed for.
     void Pend(PendingLeaf leaf, bool unlinked = true);
     std::vector<PendingLeaf> PendingLeaves() const;
-    // The pages of `oid` on the list, claimed: a dropped relation's reclaim
+    // The pages of `oid` on the list; with `claim`, claimed: a dropped relation's reclaim
     // frees them with the rest of its tree (`page_reclaim.cpp`), so the
     // list's free must not, or a page the reclaim planned could be freed,
     // reused and then freed again under its next owner. The entries stay
     // listed (a checkpoint still names them) until the free finds each page
-    // gone or another owner's.
-    std::vector<PageId> ClaimPagesOf(std::uint64_t oid);
+    // gone or another owner's. A walk that frees nothing does not claim.
+    std::vector<PageId> PagesOf(std::uint64_t oid, bool claim);
     // `FreePendingLeaves`' end, core 0 alone: the list `PendingLeaves` gave
     // it, replaced by what is still owed. It stays listed while it is worked,
     // for a peer's checkpoint reads it for its begin record. Every pend and

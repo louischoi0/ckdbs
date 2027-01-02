@@ -1793,9 +1793,10 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                                   expeditor->reclaim_counters_, &*expeditor->logger_);
     // A reclaimed relation's statistics rows go with its pages (FE-S3,
     // FE-Q2 (a)): on core 0's tick, where the step runs, never a statement's.
-    expeditor->reclaimer_->SetPendingLeaves([queue = &expeditor->retire_queue_](catalog::Oid oid) {
-        return queue->ClaimPagesOf(oid);
-    });
+    expeditor->reclaimer_->SetPendingLeaves(
+        [queue = &expeditor->retire_queue_](catalog::Oid oid, bool claim) {
+            return queue->PagesOf(oid, claim);
+        });
     expeditor->reclaimer_->SetOnRelationReclaimed([raw = expeditor.get()](catalog::Oid oid) {
         if (raw->access_stats_) raw->access_stats_->ForgetRelation(oid);  // takes no latch
         return stats::StatementStats::ForgetRelation(oid);
@@ -2189,6 +2190,23 @@ Status Expeditor::Serve() {
     return RunUntilStopped();
 }
 
+void Expeditor::WritebackTick(sched::Scheduler& scheduler) {
+    constexpr std::size_t kSlicePages = 256;  // 2 MiB of writes between two iterations
+    auto more = store_->WritebackSlice(kSlicePages);
+    if (!more.ok()) {
+        if (logger_->enabled(LogLevel::kWarn)) {
+            logger_->Warn("expeditor", "writeback drain failed: " + more.status().message());
+        }
+        return;
+    }
+    if (!more.value() || writeback_slice_armed_) return;
+    writeback_slice_armed_ = true;
+    scheduler.SubmitAt(clock_.Now() + 1, [this, &scheduler] {
+        writeback_slice_armed_ = false;
+        WritebackTick(scheduler);
+    });
+}
+
 void Expeditor::ArmOwedRelease(sched::Scheduler& scheduler, sched::MonoTimeNs after) {
     scheduler.SubmitAt(clock_.Now() + after, [this, &scheduler] { OwedReleaseTick(scheduler); });
 }
@@ -2442,6 +2460,7 @@ Status Expeditor::Start() {
                                                    config_.disk_queue_ring_depth);
         if (ring.ok()) {
             ring_disk_queue_ = std::move(ring.value());
+            ring_disk_queue_->SetLogger(&*logger_);
             logger_->Info("expeditor", "disk queue: ring backend, one queue a core, " +
                                            std::to_string(config_.disk_queue_ring_depth) +
                                            " slots each");
@@ -2849,7 +2868,8 @@ Status Expeditor::Start() {
     // budget / 16, draining the dirty queue between batches, so a fault
     // finds a free slot instead of paying for the reclaim itself. The drain
     // after it writes whatever the inline sweeps queued since the last
-    // tick. Both run here because the tick holds no page latch, which
+    // tick. A tick writes a slice, and the next slices follow it an
+    // iteration apart (`WritebackTick`). Both run here because the tick holds no page latch, which
     // `WriteBack(kSkip)` needs (`device_page_store.hpp`). At `cores = 1` a
     // long statement holds the reactor and this does not run, which is why
     // the inline path is bounded on its own (BE-R2).
@@ -2866,9 +2886,7 @@ Status Expeditor::Start() {
     // tombstone is owed. A failed step is logged and the next tick retries.
     constexpr sched::MonoTimeNs kReclaimIntervalNs = 50'000'000;  // 50 ms, the drain's
     scheduler.SubmitEvery(kReclaimIntervalNs, [this] {
-        // Pending, not `jobs()`: a drop committed in the run waits in the
-        // reclaimer's inbox until a step drains it.
-        if (reclaim_counters_.pending.load(std::memory_order_relaxed) == 0) return;
+        if (!reclaimer_->owes_step()) return;
         if (Status s = ReclaimStep(); !s.ok() && logger_->enabled(LogLevel::kWarn)) {
             logger_->Warn("reclaim", "reclaim step failed: " + s.message());
         }
@@ -3005,15 +3023,11 @@ Status Expeditor::Start() {
                           std::to_string(config_.wal_seal_interval_ns / 1'000'000'000) + " s");
     }
 
-    scheduler.SubmitEvery(kWritebackIntervalNs, [this] {
+    scheduler.SubmitEvery(kWritebackIntervalNs, [this, &scheduler] {
         // The delete-mark purge (BP-H11): a predicate and a return unless a
         // mark is pending and its settlement moved.
         dispatcher_->SweepSettledDeleteMarks();
-        (void)store_->MaintainFreeReserve();
-        auto drained = store_->DrainDirtyEvictionQueue();
-        if (!drained.ok() && logger_->enabled(LogLevel::kWarn)) {
-            logger_->Warn("expeditor", "writeback drain failed: " + drained.status().message());
-        }
+        WritebackTick(scheduler);
         // Core 0's half of AN-R13, riding this tick rather than taking one
         // of its own - the same `system`-group economy a peer's drain tick
         // makes.

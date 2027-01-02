@@ -34,11 +34,11 @@
 //
 //     entry := key || tuple key || covered
 //
-// The tuple key resolves through the relation's clustered tree; there is no
-// `(page_id, slot)` location hint, because a secondary index is refused on a
-// heap-clustered relation (spec IX3). So nothing here can dangle, nothing
-// needs healing, and relayout - which moves tuples but never changes a tuple key -
-// cannot invalidate an index.
+// On a btree relation the tuple key resolves through its clustered tree and
+// the entry carries no location, so nothing in it can dangle and a move of
+// tuples between pages cannot invalidate an index. **A heap relation's entry
+// carries the row's rowid too** (`index::IndexLayout::rowid_width`, spec IX1);
+// it can outlive its slot, so a reader resolves it and never trusts it.
 //
 // An entry is **not** authority over a row. It says a row *once had* this
 // key; the reader re-checks the predicate against the MVCC-resolved version

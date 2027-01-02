@@ -138,6 +138,9 @@ public:
     // Requests a backend with a bounded queue made where they were asked,
     // its queue full (B-ring); zero for the others.
     std::uint64_t full() const noexcept { return full_.load(std::memory_order_relaxed); }
+    // Submissions the kernel refused, whose reads the asking core's reactor
+    // made itself (B-ring); zero for the others.
+    virtual std::uint64_t submit_failures() const noexcept { return 0; }
 
 protected:
     // The backend's half of `TrySubmitHint`: the queued request, `hint` set,

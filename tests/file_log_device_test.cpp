@@ -119,6 +119,25 @@ TEST_F(FileLogDeviceTest, AListingThatFailsPartWayRefusesTheOpen) {
     EXPECT_EQ(whole->end_segment(), 4u);
 }
 
+// AUDIT_001 17-3: the preparer's thread starts inside an append, so a process
+// at its thread limit must lose the preparation and not the append.
+TEST_F(FileLogDeviceTest, ARefusedPreparerThreadIsNoPreparation) {
+    if (::geteuid() == 0) GTEST_SKIP() << "the limit does not bind root";
+    auto device = OpenDevice();
+    ASSERT_NE(device, nullptr);
+    ASSERT_TRUE(device->CreateSegment(0).ok());
+    ::rlimit kept{};
+    ASSERT_EQ(::getrlimit(RLIMIT_NPROC, &kept), 0);
+    ::rlimit none = kept;
+    none.rlim_cur = 0;
+    ASSERT_EQ(::setrlimit(RLIMIT_NPROC, &none), 0);
+    EXPECT_NO_THROW(device->PrepareSegment(1));
+    ASSERT_EQ(::setrlimit(RLIMIT_NPROC, &kept), 0);
+    EXPECT_TRUE(device->CreateSegment(1).ok()) << "the roll builds the body itself";
+    device->PrepareSegment(2);  // and a later ask starts the thread
+    EXPECT_TRUE(device->CreateSegment(2).ok());
+}
+
 TEST_F(FileLogDeviceTest, OpenRejectsZeroSegmentSize) {
     auto opened = FileLogDevice::Open(kds::kUnnamedVolumeId, dir_, 0, 0);
     ASSERT_FALSE(opened.ok());

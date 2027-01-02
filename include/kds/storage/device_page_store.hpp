@@ -4,6 +4,8 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <deque>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -466,7 +468,11 @@ public:
     // needed", exactly as §4 words it. Returns how many it wrote. `held` is
     // `kSkip` on the tick and `kSkipPinned` in a reservation's drain; never
     // `kWait`.
-    StatusOr<std::size_t> DrainDirtyEvictionQueue(HeldFrames held = HeldFrames::kSkip);
+    //
+    // `budget`, when given, bounds it: at most `*budget` queued pages are
+    // taken, oldest first, and counted off it; the rest stay queued.
+    StatusOr<std::size_t> DrainDirtyEvictionQueue(HeldFrames held = HeldFrames::kSkip,
+                                                  std::size_t* budget = nullptr);
     // `PageStore`'s pressure drain: the queue, in `kSkip` (DX-S2).
     StatusOr<std::size_t> DrainForPressure() override;
 
@@ -482,7 +488,18 @@ public:
     // **Its caller holds no page latch**: the tick's drain (`kSkip`) waits on
     // the log holding nothing (the header's "Held across a durability wait"
     // bullet).
-    std::size_t MaintainFreeReserve();
+    //
+    // Its drains share `budget` when one is given, and it ends once that is
+    // spent.
+    std::size_t MaintainFreeReserve(std::size_t* budget = nullptr);
+
+    // **One slice of the writeback tick**: the watermark loop, then the
+    // queue, at most `max_pages` queued pages between them - so the reactor
+    // that runs it is held for one slice's writes, not for the queue's.
+    // True when the slice was spent and wrote something: more may be queued,
+    // and the caller runs the next slice after an iteration of its other
+    // work.
+    StatusOr<bool> WritebackSlice(std::size_t max_pages);
 
     // BE-R2's numbers, each a function of the budget so none is a second
     // name for it (BE-Q5). The batch is 64 frames, or budget / 16 when that
@@ -804,7 +821,17 @@ public:
     // hold, and every accessor tests the bit under the frame table's hold
     // before it serves a frame - and no id is handed out while a fault on
     // it is in flight (the pop's `loading_` skip).
-    StatusOr<FreeOutcome> FreePage(PageId page_id) override;
+    StatusOr<FreeOutcome> FreePage(PageId page_id) override {
+        return FreePageInto(page_id, free_list_);
+    }
+    // `FreePage`, but the id is handed out by nothing until the caller has
+    // made the free durable and calls `ListWithheldFrees`: a chain's page,
+    // whose reuse ahead of its successors' durable frees would leave them
+    // allocated and unreachable after a crash (`server/page_reclaim.cpp`).
+    StatusOr<FreeOutcome> FreePageWithheld(PageId page_id) {
+        return FreePageInto(page_id, withheld_frees_);
+    }
+    void ListWithheldFrees();
 
     // BF-R11's store half: pages `FreePage` has freed, and creations served
     // from the free list rather than the cursor. Both rise only.
@@ -1028,8 +1055,9 @@ public:
 
     // Pages the sweep found dirty at usage zero, in the order it found them
     // - §4's dirty queue, returned and cleared; `DrainDirtyEvictionQueue`
-    // takes it here.
-    std::vector<PageId> TakeDirtyEvictionQueue();
+    // takes it here. At most `max_pages`, the oldest; the rest stay queued.
+    std::vector<PageId> TakeDirtyEvictionQueue(
+        std::size_t max_pages = std::numeric_limits<std::size_t>::max());
 
     // Under the hold (AM-S2 step 3f): another core may be growing the
     // table. Not `noexcept`: `LatchGuard` locks a `std::mutex`.
@@ -1360,6 +1388,10 @@ private:
     // `loading_` test, and to a headerless create. `ClaimNextFreeIdLocked`
     // passes over a listed id, and the pop takes the lowest first.
     std::set<PageId> free_list_;
+    // Freed by `FreePageWithheld` and not listed yet: neither the pop nor the
+    // cursor takes one. Under `map_latch_`.
+    std::set<PageId> withheld_frees_;
+    StatusOr<FreeOutcome> FreePageInto(PageId page_id, std::set<PageId>& list);
     // `free_list_.size()`, stored under `map_latch_` and read without it, so
     // a creation with nothing listed - the common case - takes no extra
     // hold. A stale zero skips one pop; a stale nonzero costs one hold.
@@ -2013,7 +2045,9 @@ private:
     // D8(a): the instance's allocated-page count, maintained rather than
     // swept. Seeded at mount, raised by every site that sets a free-map bit
     // and lowered by `FreePage` (BF-R5); under `map_latch_`.
-    std::uint32_t allocated_pages_ = 0;
+    // Written under the map latch only; atomic for `allocated_pages()`, which
+    // a log line reads without it.
+    std::atomic<std::uint32_t> allocated_pages_{0};
     PageId next_new_page_id_;
     // `Open`'s `first_new_page_id`: the system range below it is never
     // freed (BF-R5).
@@ -2029,7 +2063,7 @@ private:
 
     // §4's dirty queue: what the sweep found dirty at usage zero, written
     // back by `DrainDirtyEvictionQueue` (core 0's cadence, and drain mode).
-    std::vector<PageId> dirty_eviction_queue_;
+    std::deque<PageId> dirty_eviction_queue_;
 
     // The clock hand (BE-R1): the slot index the next sweep step visits,
     // advancing modulo the slots that exist. One step is one slot, O(1);

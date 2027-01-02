@@ -2033,8 +2033,8 @@ re-read sixteen**; the others are as true as the commit each names.
   durable redo start is past it (`heap-and-tuple.md` §4.1e, `page.md` §5).
   **The gap stays open**, restated at BTREE-AB-001-S5 (`wf-btree-ab-001`, read over
   `b364e9e69`):
-  both settings are off by default (R4), so a walk still fetches every
-  emptied leaf unless the operator turns them on; and with the unlink on,
+  both settings are on by default, so a walk still fetches every emptied
+  leaf only where the operator turned the unlink off; and with it on,
   a root leaf, a relation's head leaf and every level-1 node's leftmost
   child are never unlinked, so one emptied leaf per level-1 node stays in
   the chain (F1 passes it), and an internal node left with that one child
@@ -5985,7 +5985,9 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
 - **KG-401. The release is slow and walks whole.** 16 pages or leaves a 50 ms tick:
   each job walks the relation and every index, so a large heap frees its
   slots long after a delete, and longer by the number of relations owed, which
-  step in turn; each job's candidate set is uncapped; a slot pinned by
+  step in turn; each job's candidate set is uncapped; a relation whose job
+  failed or found every owed slot still held by a reader waits up to 64 ticks
+  (3.2 s) before its next one; a slot pinned by
   a leaf's first entry (DD-Q3 (a)) is collected, purged and verified again by
   every job, forever (DM's U2b would lift it).
 - **KG-546. A queue's consumed index leaves stay in a heap's Keystone index.** A
