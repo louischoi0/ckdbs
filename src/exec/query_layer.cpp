@@ -404,9 +404,9 @@ struct Join {
     std::unique_ptr<TypedSetExpr> on;  // null for a cross join
     std::size_t left_width = 0;
     std::size_t right_width = 0;
-    // Equalities of a left column and a right column of one type among
-    // `on`'s top-level `AND` terms, which the join hashes on: (left, right)
-    // column nodes of `on`.
+    // Equalities of a left column and a right column of one type among the
+    // top-level `AND` terms of `on`, and of the `WHERE` where neither side is
+    // nullable, which the join hashes on: (left, right) column nodes.
     std::vector<std::pair<const TypedSetExpr*, const TypedSetExpr*>> eq;
 };
 
@@ -453,7 +453,7 @@ struct CompiledQuery {
     std::optional<std::uint64_t> limit;
     std::uint64_t offset = 0;
     bool correlated = false;  // reads a column of an enclosing query
-    std::optional<RowSet> cached;
+    std::shared_ptr<RowSet> cached;
 
     // A set operation's left operands are a chain as long as the statement
     // writes: freed one by one, not one nested call each.
@@ -550,7 +550,10 @@ public:
         : sql_(sql), host_(host), context_(context), limits_(limits) {}
 
     StatusOr<std::unique_ptr<CompiledQuery>> Compile(const Query& q, const Scope* parent);
-    StatusOr<RowSet> Execute(CompiledQuery& q, const Row& outer);
+    // What the finished tree asks of each walk; called once, before any.
+    void NoteReads(CompiledQuery& q);
+    // Shared with the query's cache where it keeps one: read, or `Take`n.
+    StatusOr<std::shared_ptr<RowSet>> Execute(CompiledQuery& q, const Row& outer);
 
 private:
     // The keys of the rows a chain of set operations has come to, while they
@@ -584,8 +587,8 @@ private:
                                                                               CompiledBlock& cb);
 
     StatusOr<std::vector<Row>> ExecuteBlock(CompiledBlock& b, const Row& outer);
-    StatusOr<std::vector<Row>> SourceRows(Source& s);
-    StatusOr<std::vector<Row>> JoinRows(const Join& j, std::vector<Row> left,
+    StatusOr<std::shared_ptr<const std::vector<Row>>> SourceRows(Source& s);
+    StatusOr<std::vector<Row>> JoinRows(const Join& j, const std::vector<Row>& left,
                                         const std::vector<Row>& right, CompiledBlock& b,
                                         const Row& outer);
     StatusOr<std::vector<Row>> GroupRows(CompiledBlock& b, const std::vector<Row>& rows,
@@ -610,8 +613,60 @@ private:
     LayerLimits limits_;
     // A relation's rows under the statement's snapshot, keyed by relation
     // and pushed terms: a correlated subquery re-reads them per outer row.
-    std::map<std::string, std::vector<Row>> walks_;
+    // `[quiet-wrong]` One walk answers every source of its key, so it reads
+    // what any of them reads and stops only where all of them may.
+    struct Walk {
+        std::vector<bool> reads;  // the columns some source reads
+        // The rows after which no source needs another; nullopt is every row.
+        std::optional<std::uint64_t> enough = 0;
+        std::shared_ptr<const std::vector<Row>> rows;
+    };
+    std::map<std::string, Walk> walks_;
 };
+
+// The namespace too: a view's body names its relations in its own (DP-Q21),
+// so one written name can be two relations in one statement.
+std::string WalkKey(const Source& s) {
+    return s.rel.schema + "." + s.rel.table_name + "\x1d" + std::to_string(s.rel.namespace_oid) +
+           "\x1e" + s.pushed_key;
+}
+
+// The rows of `set`, moved out where nothing else holds it.
+std::vector<Row> Take(std::shared_ptr<RowSet> set) {
+    return set.use_count() == 1 ? std::move(set->rows) : set->rows;
+}
+
+// Calls `f(lower, higher)`, by column number, for each equality of two bare
+// columns of one type among `root`'s top-level `AND` terms.
+template <typename F>
+void ForEachHashable(const TypedSetExpr& root, F&& f) {
+    std::vector<const TypedSetExpr*> stack{&root};
+    while (!stack.empty()) {
+        const TypedSetExpr* t = stack.back();
+        stack.pop_back();
+        if (t->kind == Expr::Kind::kBinary && t->op == ExprOp::kAnd) {
+            stack.push_back(t->lhs.get());
+            stack.push_back(t->rhs.get());
+            continue;
+        }
+        if (t->kind != Expr::Kind::kBinary || t->op != ExprOp::kEq) continue;
+        const TypedSetExpr* a = t->lhs.get();
+        const TypedSetExpr* c = t->rhs.get();
+        if (a->kind != Expr::Kind::kColumn || c->kind != Expr::Kind::kColumn) continue;
+        if (a->column_no > c->column_no) std::swap(a, c);
+        // The key is the value's by its `type_val` (`AppendKey`), so a `len`
+        // matters only where it changes what the value means: a decimal's
+        // scale, and a char's width, kept apart because its padding is the
+        // width's. Any other `len` is a stored width a computed column
+        // carries as 0.
+        const std::uint32_t tv = a->type.type_val;
+        if (tv != c->type.type_val || ((IsDecimalType(tv) || tv == catalog::kTypeValChar) &&
+                                       a->type.len != c->type.len)) {
+            continue;
+        }
+        f(a, c);
+    }
+}
 
 Status Runner::Cap(std::size_t n, const char* what) const {
     if (n <= limits_.max_rows) return Status::OK();
@@ -645,6 +700,10 @@ std::function<StatusOr<SetType>(const Expr&, std::size_t&)> Runner::SubqueryType
             return Status::InvalidArgument("a subquery used as a value returns one column, not " +
                                            std::to_string(q.columns.size()) +
                                            At(node.op_byte_offset));
+        }
+        // One row answers it, so the walk below may stop there.
+        if (node.op == ExprOp::kExists) {
+            sub.value()->limit = std::min<std::uint64_t>(q.limit.value_or(1), 1);
         }
         id = cb.subqueries.size();
         SetType t = q.columns.front().type;
@@ -997,37 +1056,12 @@ Status Runner::CompileSources(const QueryBlock& b, const Scope* parent, Compiled
                                                At(on->byte_offset));
             }
             j.on = std::move(typed.value());
-            // The equalities the join can hash on.
-            std::vector<const TypedSetExpr*> stack{j.on.get()};
-            while (!stack.empty()) {
-                const TypedSetExpr* t = stack.back();
-                stack.pop_back();
-                if (t->kind == Expr::Kind::kBinary && t->op == ExprOp::kAnd) {
-                    stack.push_back(t->lhs.get());
-                    stack.push_back(t->rhs.get());
-                    continue;
+            ForEachHashable(*j.on, [&](const TypedSetExpr* a, const TypedSetExpr* c) {
+                if (a->column_no < right.offset && c->column_no >= right.offset &&
+                    c->column_no < right.offset + right.columns.size()) {
+                    j.eq.emplace_back(a, c);
                 }
-                if (t->kind != Expr::Kind::kBinary || t->op != ExprOp::kEq) continue;
-                const TypedSetExpr* a = t->lhs.get();
-                const TypedSetExpr* c = t->rhs.get();
-                if (a->kind != Expr::Kind::kColumn || c->kind != Expr::Kind::kColumn) continue;
-                if (a->column_no >= right.offset) std::swap(a, c);
-                const bool left_side = a->column_no < right.offset;
-                const bool right_side =
-                    c->column_no >= right.offset && c->column_no < right.offset + right.columns.size();
-                // The key is the value's by its `type_val` (`AppendKey`), so
-                // a `len` matters only where it changes what the value
-                // means: a decimal's scale, and a char's width, kept apart
-                // because its padding is the width's. Any other `len` is a
-                // stored width a computed column carries as 0.
-                const std::uint32_t tv = a->type.type_val;
-                if (!left_side || !right_side || tv != c->type.type_val ||
-                    ((IsDecimalType(tv) || tv == catalog::kTypeValChar) &&
-                     a->type.len != c->type.len)) {
-                    continue;
-                }
-                j.eq.emplace_back(a, c);
-            }
+            });
         }
         cb.joins.push_back(std::move(j));
     }
@@ -1049,6 +1083,11 @@ Status Runner::CompileWhere(const QueryBlock& b, const Scope& wide, CompiledBloc
             cb.reads_nothing |= !*truth;
             continue;
         }
+        const auto source_of = [&cb](std::size_t index) {
+            std::size_t at = 0;
+            while (at + 1 < cb.sources.size() && cb.sources[at + 1].offset <= index) ++at;
+            return at;
+        };
         // Which relation the term reads, if one: then its walk may carry it.
         std::optional<std::size_t> only;
         bool several = false;
@@ -1059,8 +1098,7 @@ Status Runner::CompileWhere(const QueryBlock& b, const Scope& wide, CompiledBloc
                 return;
             }
             reads_float |= cb.wide[index].type.type_val == catalog::kTypeValFloat;
-            std::size_t s = 0;
-            while (s + 1 < cb.sources.size() && cb.sources[s + 1].offset <= index) ++s;
+            const std::size_t s = source_of(index);
             if (only.has_value() && *only != s) several = true;
             only = s;
         });
@@ -1088,7 +1126,19 @@ Status Runner::CompileWhere(const QueryBlock& b, const Scope& wide, CompiledBloc
                 }
             }
         }
-        if (!pushed) cb.where.push_back(std::move(typed.value()));
+        if (pushed) continue;
+        // An equality of two relations is also the join's that brings the
+        // later one in, where neither is nullable: no RIGHT or FULL join then
+        // follows that could null-extend for a pair dropped early, and the
+        // term is still tested below (BU-Q7).
+        ForEachHashable(*typed.value(), [&](const TypedSetExpr* a, const TypedSetExpr* c) {
+            if (c->column_no >= cb.wide.size()) return;  // an enclosing query's column
+            const std::size_t l = source_of(a->column_no);
+            const std::size_t r = source_of(c->column_no);
+            if (l == r || cb.sources[l].nullable || cb.sources[r].nullable) return;
+            cb.joins[r - 1].eq.emplace_back(a, c);
+        });
+        cb.where.push_back(std::move(typed.value()));
     }
     return Status::OK();
 }
@@ -1429,7 +1479,7 @@ StatusOr<AstValue> Runner::AnswerSubquery(CompiledBlock& b, const TypedSetExpr& 
     CompiledQuery& q = *b.subqueries[node.subquery_id];
     auto result = Execute(q, row);
     if (!result.ok()) return result.status();
-    const RowSet& rs = result.value();
+    const RowSet& rs = *result.value();
     AstValue out;
     switch (node.op) {
         case ExprOp::kExists:
@@ -1495,18 +1545,70 @@ Row Concat(const Row& a, const Row& b) {
     return out;
 }
 
-StatusOr<std::vector<Row>> Runner::SourceRows(Source& s) {
+void Runner::NoteReads(CompiledQuery& root) {
+    std::vector<CompiledQuery*> open{&root};
+    while (!open.empty()) {
+        CompiledQuery& q = *open.back();
+        open.pop_back();
+        if (q.op != Query::Op::kBlock) {
+            open.push_back(q.lhs.get());
+            open.push_back(q.rhs.get());
+            continue;
+        }
+        CompiledBlock& b = *q.block;
+        for (const auto& sub : b.subqueries) open.push_back(sub.get());
+        std::vector<bool> reads(b.wide.size(), false);
+        // A subquery may read a column of this block as an outer one.
+        const bool all = std::any_of(b.subqueries.begin(), b.subqueries.end(),
+                                     [](const auto& sub) { return sub->correlated; });
+        const auto note = [&reads](const TypedSetExpr* e) {
+            if (e == nullptr) return;
+            ForEachColumn(*e, [&reads](std::size_t c) {
+                if (c < reads.size()) reads[c] = true;  // past it, an enclosing query's
+            });
+        };
+        for (const Join& j : b.joins) note(j.on.get());
+        for (const auto& w : b.where) note(w.get());
+        for (const auto& k : b.keys) note(k.get());
+        for (const Agg& a : b.aggs) note(a.arg.get());
+        // Over a grouped block these read the group's row.
+        if (!b.grouped) {
+            for (const auto& item : b.items) note(item.get());
+        }
+        // Each row of the one walk is a row of the answer, in its order.
+        std::optional<std::uint64_t> enough;
+        if (b.joins.empty() && b.where.empty() && !b.grouped && !b.distinct && q.sort.empty() &&
+            q.limit.has_value() && *q.limit <= UINT64_MAX - q.offset) {
+            enough = q.offset + *q.limit;
+        }
+        for (Source& s : b.sources) {
+            if (s.derived != nullptr) {
+                open.push_back(s.derived.get());
+                continue;
+            }
+            Walk& walk = walks_[WalkKey(s)];
+            walk.reads.resize(s.columns.size(), false);
+            for (std::size_t c = 0; c < s.columns.size(); ++c) {
+                if (all || reads[s.offset + c]) walk.reads[c] = true;
+            }
+            if (!enough.has_value()) {
+                walk.enough.reset();
+            } else if (walk.enough.has_value()) {
+                walk.enough = std::max(*walk.enough, *enough);
+            }
+        }
+    }
+}
+
+StatusOr<std::shared_ptr<const std::vector<Row>>> Runner::SourceRows(Source& s) {
     if (s.derived != nullptr) {
         auto rs = Execute(*s.derived, Row{});
         if (!rs.ok()) return rs.status();
-        return rs.value().rows;
+        return std::shared_ptr<const std::vector<Row>>(rs.value(), &rs.value()->rows);
     }
-    // The namespace too: a view's body names its relations in its own
-    // (DP-Q21), so one written name can be two relations in one statement.
-    const std::string key = s.rel.schema + "." + s.rel.table_name + "\x1d" +
-                            std::to_string(s.rel.namespace_oid) + "\x1e" + s.pushed_key;
-    if (auto it = walks_.find(key); it != walks_.end()) return it->second;
-    auto walked = host_.WalkRelation(s.rel, s.pushed);
+    Walk& walk = walks_[WalkKey(s)];
+    if (walk.rows != nullptr) return walk.rows;
+    auto walked = host_.WalkRelation(s.rel, s.pushed, s.columns, walk.reads, walk.enough);
     if (!walked.ok()) return walked.status();
     if (Status c = Cap(walked.value().rows.size(), "relation walk"); !c.ok()) return c;
     // Every expression was typed against the description; a row of another
@@ -1519,10 +1621,11 @@ StatusOr<std::vector<Row>> Runner::SourceRows(Source& s) {
                                        At(s.rel.byte_offset) + "; run it again");
         }
     }
-    return walks_.emplace(key, std::move(walked.value().rows)).first->second;
+    walk.rows = std::make_shared<const std::vector<Row>>(std::move(walked.value().rows));
+    return walk.rows;
 }
 
-StatusOr<std::vector<Row>> Runner::JoinRows(const Join& j, std::vector<Row> left,
+StatusOr<std::vector<Row>> Runner::JoinRows(const Join& j, const std::vector<Row>& left,
                                             const std::vector<Row>& right, CompiledBlock& b,
                                             const Row& outer) {
     std::vector<Row> out;
@@ -1555,7 +1658,7 @@ StatusOr<std::vector<Row>> Runner::JoinRows(const Join& j, std::vector<Row> left
         for (std::size_t r = 0; r < right.size(); ++r) all[r] = r;
     }
     static const std::vector<std::size_t> kNone;
-    for (Row& l : left) {
+    for (const Row& l : left) {
         const std::vector<std::size_t>* candidates = &all;
         if (!j.eq.empty()) {
             auto key = key_of(l, true);
@@ -1744,27 +1847,35 @@ StatusOr<std::vector<Row>> Runner::GroupRows(CompiledBlock& b, const std::vector
 }
 
 StatusOr<std::vector<Row>> Runner::ExecuteBlock(CompiledBlock& b, const Row& outer) {
-    std::vector<Row> rows;
+    // The rows in hand: `own`, or a walk's or a derived table's held for the
+    // statement, which are read in place and copied only where kept.
+    std::vector<Row> own;
+    std::shared_ptr<const std::vector<Row>> held;
+    const std::vector<Row>* rows = &own;
     if (b.reads_nothing) {
         // No row, whatever the FROM; an ungrouped aggregate still has its one.
     } else if (b.sources.empty()) {
-        rows.emplace_back();  // SELECT without FROM: one row of no columns
+        own.emplace_back();  // SELECT without FROM: one row of no columns
     } else {
         auto first = SourceRows(b.sources[0]);
         if (!first.ok()) return first.status();
-        rows = first.value();
+        held = std::move(first.value());
+        rows = held.get();
         for (std::size_t j = 0; j < b.joins.size(); ++j) {
             auto right = SourceRows(b.sources[j + 1]);
             if (!right.ok()) return right.status();
-            auto joined = JoinRows(b.joins[j], std::move(rows), right.value(), b, outer);
+            auto joined = JoinRows(b.joins[j], *rows, *right.value(), b, outer);
             if (!joined.ok()) return joined.status();
-            rows = std::move(joined.value());
+            own = std::move(joined.value());
+            rows = &own;
         }
     }
     if (!b.where.empty()) {
         std::vector<Row> kept;
-        for (Row& r : rows) {
-            const Row eval = outer.empty() ? r : Concat(r, outer);
+        for (std::size_t i = 0; i < rows->size(); ++i) {
+            const Row& r = (*rows)[i];
+            const Row with_outer = outer.empty() ? Row{} : Concat(r, outer);
+            const Row& eval = outer.empty() ? r : with_outer;
             bool keep = true;
             for (const auto& w : b.where) {
                 auto ok = Holds(*w, eval, b);
@@ -1774,29 +1885,37 @@ StatusOr<std::vector<Row>> Runner::ExecuteBlock(CompiledBlock& b, const Row& out
                     break;
                 }
             }
-            if (keep) kept.push_back(std::move(r));
+            if (!keep) continue;
+            if (rows == &own) {
+                kept.push_back(std::move(own[i]));
+            } else {
+                kept.push_back(r);
+            }
         }
-        rows = std::move(kept);
+        own = std::move(kept);
+        rows = &own;
     }
     if (b.grouped) {
-        auto grouped = GroupRows(b, rows, outer);
+        auto grouped = GroupRows(b, *rows, outer);
         if (!grouped.ok()) return grouped.status();
-        rows = std::move(grouped.value());
+        own = std::move(grouped.value());
+        rows = &own;
         if (b.having != nullptr) {
             std::vector<Row> kept;
-            for (Row& r : rows) {
+            for (Row& r : own) {
                 auto ok = Holds(*b.having, outer.empty() ? r : Concat(r, outer), b);
                 if (!ok.ok()) return ok.status();
                 if (ok.value()) kept.push_back(std::move(r));
             }
-            rows = std::move(kept);
+            own = std::move(kept);
         }
     }
     std::vector<Row> out;
-    out.reserve(rows.size());
+    out.reserve(rows->size());
     std::set<std::string> seen;
-    for (const Row& r : rows) {
-        const Row eval = outer.empty() ? r : Concat(r, outer);
+    for (const Row& r : *rows) {
+        const Row with_outer = outer.empty() ? Row{} : Concat(r, outer);
+        const Row& eval = outer.empty() ? r : with_outer;
         Row item_row;
         item_row.reserve(b.items.size());
         for (const auto& item : b.items) {
@@ -1853,6 +1972,7 @@ Status Runner::ExecuteSetOperation(CompiledQuery& q, const Row& outer, std::vect
                                    SeenKeys& seen) {
     auto r = Execute(*q.rhs, outer);
     if (!r.ok()) return r.status();
+    std::vector<Row> theirs = Take(std::move(r.value()));
     std::vector<SetType> types;
     std::vector<std::uint32_t> type_vals;
     for (const LayerColumn& c : q.columns) {
@@ -1862,9 +1982,9 @@ Status Runner::ExecuteSetOperation(CompiledQuery& q, const Row& outer, std::vect
     const std::size_t width = types.size();
     const auto key_of = [&](const Row& row) { return KeyOf(row, 0, width, types); };
     if (q.op == Query::Op::kUnion) {
-        if (Status c = Cap(rows.size() + r.value().rows.size(), "UNION"); !c.ok()) return c;
+        if (Status c = Cap(rows.size() + theirs.size(), "UNION"); !c.ok()) return c;
         if (q.all) {
-            for (Row& row : r.value().rows) rows.push_back(std::move(row));
+            for (Row& row : theirs) rows.push_back(std::move(row));
             seen.hold = false;
         } else {
             const auto keep_new = [&](std::vector<Row>& from, std::vector<Row>& into) -> Status {
@@ -1881,13 +2001,13 @@ Status Runner::ExecuteSetOperation(CompiledQuery& q, const Row& outer, std::vect
                 if (Status s = keep_new(rows, kept); !s.ok()) return s;
                 rows = std::move(kept);
             }
-            if (Status s = keep_new(r.value().rows, rows); !s.ok()) return s;
+            if (Status s = keep_new(theirs, rows); !s.ok()) return s;
             seen.hold = true;
         }
     } else {
         // INTERSECT and EXCEPT: by multiplicity on the right.
         std::map<std::string, std::size_t> right;
-        for (const Row& row : r.value().rows) {
+        for (const Row& row : theirs) {
             auto k = key_of(row);
             if (!k.ok()) return k.status();
             ++right[k.value()];
@@ -1918,26 +2038,26 @@ Status Runner::ExecuteSetOperation(CompiledQuery& q, const Row& outer, std::vect
     return Status::OK();
 }
 
-StatusOr<RowSet> Runner::Execute(CompiledQuery& q, const Row& outer) {
-    if (!q.correlated && q.cached.has_value()) return *q.cached;
+StatusOr<std::shared_ptr<RowSet>> Runner::Execute(CompiledQuery& q, const Row& outer) {
+    if (!q.correlated && q.cached != nullptr) return q.cached;
     // Down the left operands to the first this run holds the rows of, then up
     // again one operation at a time (`Compile`'s chain).
     std::vector<CompiledQuery*> chain;
     CompiledQuery* at = &q;
-    while (at->op != Query::Op::kBlock && (at->correlated || !at->cached.has_value())) {
+    while (at->op != Query::Op::kBlock && (at->correlated || at->cached == nullptr)) {
         chain.push_back(at);
         at = at->lhs.get();
     }
     std::vector<Row> rows;
     SeenKeys seen;
-    // Kept where it is read again: the query's own result, and under a
+    // Kept where it is read again: the query's own result, below, and under a
     // correlated operation the uncorrelated chain it starts from. A result per
     // operation would be quadratic in the chain.
     const auto keep = [&](CompiledQuery& done) {
-        if (done.correlated || (!chain.empty() && !chain.back()->correlated)) return;
-        done.cached = RowSet{done.columns, rows};
+        if (done.correlated || chain.empty() || !chain.back()->correlated) return;
+        done.cached = std::make_shared<RowSet>(RowSet{done.columns, rows});
     };
-    if (!at->correlated && at->cached.has_value()) {
+    if (!at->correlated && at->cached != nullptr) {
         rows = at->cached->rows;
     } else {
         auto r = ExecuteBlock(*at->block, at->correlated ? outer : Row{});
@@ -1953,7 +2073,9 @@ StatusOr<RowSet> Runner::Execute(CompiledQuery& q, const Row& outer) {
         if (Status s = ExecuteSetOperation(next, outer, rows, seen); !s.ok()) return s;
         keep(next);
     }
-    return RowSet{q.columns, std::move(rows)};
+    auto out = std::make_shared<RowSet>(RowSet{q.columns, std::move(rows)});
+    if (!q.correlated) q.cached = out;
+    return out;
 }
 
 }  // namespace
@@ -1963,7 +2085,11 @@ StatusOr<RowSet> RunQuery(const parser::Query& query, std::string_view sql, Laye
     Runner runner(sql, host, context, limits);
     auto compiled = runner.Compile(query, nullptr);
     if (!compiled.ok()) return compiled.status();
-    return runner.Execute(*compiled.value(), Row{});
+    runner.NoteReads(*compiled.value());
+    auto out = runner.Execute(*compiled.value(), Row{});
+    if (!out.ok()) return out.status();
+    // The outermost result is read once, so its cache gives it up.
+    return std::move(*out.value());
 }
 
 StatusOr<std::vector<LayerColumn>> DescribeQuery(const parser::Query& query, std::string_view sql,

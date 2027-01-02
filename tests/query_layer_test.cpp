@@ -416,6 +416,73 @@ TEST_F(QueryLayerTest, AJoinsOutputIsBoundedBySortMaxRows) {
     ExpectRefused("SELECT COUNT(*) FROM cust CROSS JOIN ord", "sort_max_rows (20)");
 }
 
+// AUDIT_001 11-1: an equality of two relations in the WHERE is the join's, so
+// a comma join holds its matches and not the cross product (48 rows here).
+TEST_F(QueryLayerTest, AWhereEqualityOfTwoRelationsIsTheJoins) {
+    dispatcher_->set_sort_max_rows(10);
+    ExpectRows("SELECT o.id + 0, c.name FROM ord AS o, cust AS c WHERE o.cust_id = c.id",
+               {"o.id + 0,c.name", "10,alice", "11,alice", "12,bob", "13,bob", "14,dave",
+                "15,dave", "16,frank"});
+    // Inside a group, and through a relation between the two: 13 rows joined
+    // where the products would be 48 and 384.
+    dispatcher_->set_sort_max_rows(13);
+    ExpectRows("SELECT o.id + 0, p.id FROM ord AS o, cust AS c, ord AS p "
+               "WHERE (c.id = o.cust_id AND c.region = 'EU') AND p.cust_id = o.cust_id "
+               "AND p.id != o.id",
+               {"o.id + 0,p.id", "10,11", "11,10"});
+    // A NULL equals nothing, as the term itself says.
+    ExpectRows("SELECT a.id + 0 FROM cust AS a, cust AS b WHERE a.tier = b.tier AND a.id < b.id",
+               {"a.id + 0", "2"});
+}
+
+// `[quiet-wrong]` if the equality were taken by a join beside an outer one: a
+// pair dropped early would be null-extended, or extend another.
+TEST_F(QueryLayerTest, AWhereEqualityOnANullableSideStaysAboveTheJoins) {
+    ExpectRows("SELECT c.id + 0, o.id FROM cust AS c LEFT JOIN ord AS o ON o.cust_id = c.id "
+               "AND o.status = 'open' WHERE o.cust_id = c.tier",
+               {"c.id + 0,o.id", "1,10"});
+    ExpectRows("SELECT c.id + 0, o.id FROM cust AS c CROSS JOIN cust AS d RIGHT JOIN ord AS o "
+               "ON o.cust_id = c.id AND d.id = 1 WHERE c.id = d.id",
+               {"c.id + 0,o.id", "1,10", "1,11"});
+    // Both sides outside the outer join's nullable one: the join's again.
+    ExpectRows("SELECT a.id + 0, o.id FROM cust AS a LEFT JOIN ord AS o "
+               "ON o.cust_id = a.id AND o.status = 'cancel' CROSS JOIN cust AS b "
+               "WHERE a.id = b.tier",
+               {"a.id + 0,o.id", "1,NULL", "2,13", "2,13", "3,NULL"});
+}
+
+// AUDIT_001 11-2: a walk reads the columns the statement reads, and stops
+// where one relation's rows are the answer's.
+TEST_F(QueryLayerTest, AWalkStopsAtTheLimitItsRowsAnswer) {
+    dispatcher_->set_sort_max_rows(3);
+    ExpectRows("SELECT id + 0 FROM ord LIMIT 2", {"id + 0", "10", "11"}, /*ordered=*/true);
+    ExpectRows("SELECT id + 0 FROM ord LIMIT 1 OFFSET 2", {"id + 0", "12"}, /*ordered=*/true);
+    ExpectRows("SELECT 1 + 0 WHERE EXISTS (SELECT id + 0 FROM ord)", {"1 + 0", "1"});
+    ExpectRows("SELECT 1 + 0 WHERE EXISTS (SELECT id + 0 FROM ord LIMIT 0)", {"1 + 0"});
+    ExpectRows("SELECT 1 + 0 WHERE EXISTS (SELECT id + 0 FROM ord OFFSET 2)", {"1 + 0", "1"});
+    // A row that could be dropped, folded or moved above the walk needs every
+    // one below it.
+    ExpectRefused("SELECT id + 0 FROM ord ORDER BY amount LIMIT 2", "sort_max_rows (3)");
+    ExpectRefused("SELECT DISTINCT amount + 0 FROM ord LIMIT 2", "sort_max_rows (3)");
+    ExpectRefused("SELECT SUM(amount * 2) FROM ord LIMIT 1", "sort_max_rows (3)");
+    ExpectRefused("SELECT id + 0 FROM ord WHERE amount + 0 > 1 LIMIT 2", "sort_max_rows (3)");
+}
+
+// One walk answers every source of its relation and terms, so what one of
+// them reads, or where one could stop, is not the other's limit.
+TEST_F(QueryLayerTest, OneWalkServesSourcesThatReadDifferently) {
+    ExpectRows("SELECT a.status, b.amount + 0 FROM ord AS a, ord AS b "
+               "WHERE a.id = b.id AND a.cust_id + 0 = 99",
+               {"a.status,b.amount + 0", "open,10"});
+    ExpectRows("SELECT id + 0 FROM ord WHERE cust_id IN (SELECT id + 0 FROM cust LIMIT 1) "
+               "UNION ALL SELECT COUNT(*) FROM (SELECT tier FROM cust) AS d",
+               {"id + 0", "10", "11", "6"});
+    ExpectRows("SELECT c.name, (SELECT COUNT(*) FROM ord AS o WHERE o.cust_id = c.tier) "
+               "FROM cust AS c WHERE c.id + 0 = 1",
+               {"c.name,(SELECT COUNT(*) FROM ord AS o WHERE o.cust_id = c.tier)", "alice,2"});
+    ExpectRows("SELECT COUNT(*) + 0 FROM ord", {"COUNT(*) + 0", "8"});
+}
+
 // A comma binds looser than JOIN: `x, o RIGHT JOIN c` is `x CROSS (o RIGHT
 // JOIN c)`, which pairs every unmatched `c` with every `x` (PostgreSQL: 54).
 // Read left-deep it would null-extend `x` instead (44), so a RIGHT or FULL

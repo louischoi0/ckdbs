@@ -17929,14 +17929,39 @@ public:
     }
 
     StatusOr<exec::RowSet> WalkRelation(const parser::RelationRef& rel,
-                                        const std::vector<parser::Condition>& where) override {
+                                        const std::vector<parser::Condition>& where,
+                                        const std::vector<exec::LayerColumn>& columns,
+                                        const std::vector<bool>& reads,
+                                        std::optional<std::uint64_t> enough) override {
         parser::SelectStmt stmt;
         stmt.from = rel;
         stmt.where = where;
+        stmt.limit = enough;
+        // Where each projected column goes; column 0 alone for a walk whose
+        // rows are only counted, and `*` where every column is read.
+        std::vector<std::size_t> at;
+        for (std::size_t c = 0; c < reads.size(); ++c) {
+            if (reads[c]) at.push_back(c);
+        }
+        const bool counted = at.empty();
+        if (counted) at.push_back(0);
+        if (at.size() < reads.size()) {
+            for (const std::size_t c : at) {
+                parser::SelectItem item;
+                item.column.name = columns[c].name;
+                stmt.projection.push_back(std::move(item));
+            }
+        }
         auto rows = d_.WalkForLayer(std::move(stmt), session_, snap_, context_);
         if (!rows.ok()) return rows.status();
         exec::RowSet out;
         out.rows = std::move(rows.value());
+        if (at.size() == reads.size()) return out;
+        for (std::vector<parser::AstValue>& row : out.rows) {
+            std::vector<parser::AstValue> whole(reads.size(), exec::kUndecoded);
+            for (std::size_t i = 0; i < at.size() && !counted; ++i) whole[at[i]] = std::move(row[i]);
+            row = std::move(whole);
+        }
         return out;
     }
 

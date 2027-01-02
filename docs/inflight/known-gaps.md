@@ -4197,10 +4197,12 @@ rows of BU-S4 to S8). Each is a refusal or a cost, never a wrong answer.
   or a RETURNING item naming it is refused `NotImplemented`. One relation
   after `FROM` or `USING`; a comma then a `LEFT` or inner join whose `ON`
   reads a relation before the comma is answered where PostgreSQL refuses it.
-- **KG-182. Costs measured at BU's close, not cut:** a layer statement holds every
-  relation's rows it walks (bounded by `sort_max_rows`), copies each row per
-  evaluation stage, returns a cached subquery result by value per outer row,
-  and probes `IN (subquery)` linearly; `UPDATE ... FROM`'s EXISTS carries the
+- **KG-182. Costs measured at BU's close, not cut:** a layer statement holds
+  the rows it walks of each relation (the columns it reads, bounded by
+  `sort_max_rows`, a count of rows and not of bytes: a join refused at
+  1,048,576 rows of 12 columns had taken 1.35 GiB, AUDIT_001 11-1), probes
+  `IN (subquery)` linearly, and evaluates a one-relation term of an `INNER`
+  join's `ON` over the rows held; `UPDATE ... FROM`'s EXISTS carries the
   target's own conjuncts, so even a point update walks the target.
 - **KG-184. `ON CONFLICT`'s pre-check** keeps the units it took across a wait and
   re-run inside an explicit transaction, and takes a key's unit before the

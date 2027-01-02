@@ -103,11 +103,15 @@ public:
     // column 0 marked the Keystone. Asked at compile, before any walk.
     virtual StatusOr<std::vector<LayerColumn>> DescribeRelation(const parser::RelationRef& rel) = 0;
 
-    // Every column of `rel`, in schema order and typed as the schema declares,
-    // of the rows that pass `where` - native conjuncts, positioned in the
-    // statement - walked under the statement's snapshot.
+    // `rel`'s rows that pass `where` - native conjuncts, positioned in the
+    // statement - walked under the statement's snapshot, each as wide as
+    // `columns`, `rel`'s own description, and in its order. A column `reads`
+    // leaves out holds `kUndecoded`; a walk of `enough` rows may stop, whichever they are.
     virtual StatusOr<RowSet> WalkRelation(const parser::RelationRef& rel,
-                                          const std::vector<parser::Condition>& where) = 0;
+                                          const std::vector<parser::Condition>& where,
+                                          const std::vector<LayerColumn>& columns,
+                                          const std::vector<bool>& reads,
+                                          std::optional<std::uint64_t> enough) = 0;
 };
 
 // Runs `query`, whose text is `sql`, and returns its result.
