@@ -603,6 +603,66 @@ TEST(DropTableReclaimCrashTest, APageReusedBeforeTheClearIsNotFreedByTheRedrive)
     }
 }
 
+TEST(DropTableReclaimCrashTest, AChainPageReusedMidReclaimStrandsNoPageBehindIt) {
+    // Another relation grows while a chain's frees wait for their map sync, and
+    // the crash comes with its rows in the log. Given a page of the chain, it
+    // would end the re-drive's walk there, and the freed pages behind it would
+    // stay allocated with no root (`FreePageWithheld`).
+    TempDir dir;
+    const Ledger ledger = TwoRelationsOneDropped(dir.path);
+    TempDir image;
+    bool taken = false;
+    {
+        auto opened = Mount(dir.path, /*cores=*/1);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        std::vector<PageId> chain;
+        for (const PageId id : ledger.dropped.pages) {
+            auto page = db.store().GetForRead(id);
+            ASSERT_TRUE(page.ok()) << page.status().message();
+            if (storage::RawPageType(page.value().bytes()) ==
+                static_cast<std::uint8_t>(PageType::kVarHeap)) {
+                chain.push_back(id);
+            }
+        }
+        ASSERT_GE(chain.size(), 3u);
+        db.SetReclaimCutForTest([&](const char* what) {
+            if (taken || std::string(what) != "after a free") return;
+            if (std::ranges::count_if(chain, [&](PageId id) {
+                    return db.store().IsAllocated(id);
+                }) != 1) {
+                return;
+            }
+            taken = true;
+            Ok(db, "CREATE TABLE u (id int64, v varchar)");
+            // u takes the lowest listed id each time it grows, and stops at the
+            // first page of the chain it is given: none, while they are withheld.
+            const std::uint64_t u = DescribeField(db.dispatcher(), "u", "oid");
+            const auto holds_one = [&] {
+                const auto held = PagesOf(db.store(), u);
+                return std::ranges::any_of(chain, [&](PageId id) { return held.contains(id); });
+            };
+            for (int round = 0; round < 80 && !holds_one(); ++round) {
+                Fill(db.dispatcher(), "u", 50);
+            }
+            ASSERT_TRUE(db.wal().Flush().ok());
+            CrashImage(dir.path, image.path);
+        });
+        Settle(db);
+        db.SetReclaimCutForTest(nullptr);
+        ASSERT_TRUE(taken);
+    }
+    auto mounted = Mount(image.path, /*cores=*/1);
+    ASSERT_TRUE(mounted.ok()) << mounted.status().message();
+    Expeditor& db = *mounted.value();
+    CurrentCoreGuard as(0);
+    Settle(db);
+    EXPECT_EQ(db.reclaim_counters().pending.load(), 0u);
+    EXPECT_TRUE(PagesOf(db.store(), ledger.dropped.oid).empty())
+        << "a page of the dropped chain is allocated and no root reaches it";
+}
+
 TEST(DropTableReclaimCrashTest, ARelaxedDropCrashedBeforeItsCommitIsDurableFreesNothing) {
     // BF-R1: under relaxed durability the drop's commit is acknowledged before
     // it is on the device. A crash there makes it a loser: the retype's undo
