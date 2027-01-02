@@ -336,19 +336,17 @@ std::uint64_t InstanceVisibility::PublishCommit(std::uint64_t trx_id, std::uint6
         if (commit_lsn == kNoCommitLsn) {
             commit_lsn = commit_ceiling_.load(std::memory_order_relaxed) + 1;
         }
-        // `try_emplace`, not `operator[]`: a transaction id is issued once
+        // **The first entry of an id stands**: a transaction id is issued once
         // and never reissued (invariant 12 and `trx_id.hpp`'s "unique and
         // monotonic, never gapless"), so a second commit under one id is a
-        // defect the map would otherwise absorb by overwriting the first
-        // one's order with the second's. Keeping the first is the
-        // conservative half of the choice; the assignment is simply dropped.
-        window_.try_emplace(trx_id, commit_lsn);
+        // defect an overwrite would absorb. Keeping the first is the
+        // conservative half of the choice; the second is simply dropped.
+        window_.Insert(trx_id, commit_lsn);
         // **After the entry, under the same hold** (AN-R9). A snapshot that
         // takes this ceiling must be able to find every commit it covers;
         // raising it first would publish a commit's *order* before its
         // *entry* and let one snapshot answer that commit invisible and
-        // then visible. Both writes are inside the window latch, so a
-        // reader taking the pair sees them together or not at all.
+        // then visible.
         if (commit_lsn > commit_ceiling_.load(std::memory_order_relaxed)) {
             commit_ceiling_.store(commit_lsn);  // seq_cst: the header's Concurrency note
         }
@@ -359,35 +357,33 @@ std::uint64_t InstanceVisibility::PublishCommit(std::uint64_t trx_id, std::uint6
 }
 
 InstanceVisibility::CommitLookup InstanceVisibility::LookupCommit(std::uint64_t trx_id) const {
-    // One hold, both reads (AN-R12). `Reclaim()` erases and raises the
-    // floor under this same latch, so what this returns is either wholly
-    // before that pass or wholly after it - never the half-and-half that
-    // answers "not committed" for a reclaimed winner.
+    // One state, both reads (AN-R12). `Reclaim()` drops entries and raises
+    // the floor in one step of the window, so what this returns is either
+    // wholly before that pass or wholly after it - never the half-and-half
+    // that answers "not committed" for a reclaimed winner.
     Contention::Add(Tally::kWindowLookups);
-    LatchGuard guard(window_latch_);
-    CommitLookup found;
-    auto it = window_.find(trx_id);
-    if (it != window_.end()) found.commit_lsn = it->second;
-    found.floor = floor_.load(std::memory_order_acquire);
-    return found;
+    return ReadWindow([&](const auto& find) {
+        return CommitLookup{find(trx_id), floor_.load(std::memory_order_acquire)};
+    });
 }
 
 InstanceVisibility::NewestCommit InstanceVisibility::LookupNewestCommit(
     std::span<const std::uint64_t> trx_ids) const {
     Contention::Add(Tally::kWindowLookups);
-    LatchGuard guard(window_latch_);
-    NewestCommit found;
-    const std::uint64_t floor = floor_.load(std::memory_order_acquire);
-    for (const std::uint64_t id : trx_ids) {
-        if (id < floor) continue;
-        const auto it = window_.find(id);
-        if (it == window_.end()) {
-            found.without = id;
-            return found;
+    return ReadWindow([&](const auto& find) {
+        NewestCommit found;
+        const std::uint64_t floor = floor_.load(std::memory_order_acquire);
+        for (const std::uint64_t id : trx_ids) {
+            if (id < floor) continue;
+            const std::uint64_t commit_lsn = find(id);
+            if (commit_lsn == kNoCommitLsn) {
+                found.without = id;
+                return found;
+            }
+            found.commit_lsn = std::max(found.commit_lsn, commit_lsn);
         }
-        found.commit_lsn = std::max(found.commit_lsn, it->second);
-    }
-    return found;
+        return found;
+    });
 }
 
 std::size_t InstanceVisibility::window_size() const {
@@ -450,19 +446,9 @@ InstanceVisibility::ReclaimPass InstanceVisibility::RunReclaim() {
     // is every pass in an instance with no live view. Halves the work in
     // that case rather than proving the same thing per entry.
     if (horizon != kUnboundedBound) {
-        for (const auto& [trx_id, commit_lsn] : window_) {
+        window_.ForEach([&](std::uint64_t trx_id, std::uint64_t commit_lsn) {
             if (trx_id < reachable && commit_lsn > horizon) reachable = trx_id;
-        }
-    }
-
-    std::size_t dropped = 0;
-    for (auto it = window_.begin(); it != window_.end();) {
-        if (it->first < reachable) {
-            it = window_.erase(it);
-            ++dropped;
-        } else {
-            ++it;
-        }
+        });
     }
 
     // Monotone, and the CAS is not decoration: `reachable` is at or above
@@ -478,11 +464,13 @@ InstanceVisibility::ReclaimPass InstanceVisibility::RunReclaim() {
     // class cannot check, because refusing the cursor would leave the floor
     // above that core's ids anyway. The CAS keeps a monotone floor rather
     // than repairing an instance that is already wrong.
-    std::uint64_t held = floor_.load(std::memory_order_relaxed);
-    while (reachable > held && !floor_.compare_exchange_weak(held, reachable,
-                                                             std::memory_order_release,
-                                                             std::memory_order_relaxed)) {
-    }
+    const std::size_t dropped = window_.Rebuild(reachable, [&] {
+        std::uint64_t held = floor_.load(std::memory_order_relaxed);
+        while (reachable > held && !floor_.compare_exchange_weak(held, reachable,
+                                                                 std::memory_order_release,
+                                                                 std::memory_order_relaxed)) {
+        }
+    });
 
     reclaim_at_ = std::max(kReclaimFloor, window_.size() * 2);
     pass.dropped = dropped;

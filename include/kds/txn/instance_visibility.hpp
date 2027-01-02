@@ -7,10 +7,10 @@
 #include <limits>
 #include <memory>
 #include <span>
-#include <unordered_map>
 #include <vector>
 
 #include "kds/base/latch.hpp"
+#include "kds/txn/commit_window.hpp"
 #include "kds/server/superblock.hpp"
 
 namespace kds::sched {
@@ -160,7 +160,8 @@ class WakeRegistry;
 //
 // ---- Concurrency ----------------------------------------------------------
 //
-// **The slots are lock-free and the window is latched.**
+// **The slots are lock-free; the window is written under a latch and read
+// with none** (`commit_window.hpp` carries that proof).
 //
 // A slot's fields are `std::atomic<std::uint64_t>`, written only by the
 // owning core and read by every core. **`min_snapshot_lsn`, the ceiling
@@ -200,7 +201,8 @@ class WakeRegistry;
 // side: taken with the WAL stream latch released, never under it - the
 // same shape `wal/writer.hpp`'s wait mutex has, and the reason `Commit`
 // publishes after `WalManager::Commit` has returned rather than inside the
-// append (AN-R9). On the read side it is taken **under a page latch and
+// append (AN-R9). A lookup takes it only
+// where changes kept running across its read, **under a page latch and
 // under a page span**: `ReadView::Visible` runs where a tuple is decoded,
 // and the one thing that makes that sound is that nothing holding this
 // latch touches a page. Never held across a suspension point.
@@ -549,27 +551,27 @@ public:
     void LeaveCeilingWait(std::uint32_t core) noexcept;
     void SetWakeRegistry(const sched::WakeRegistry* wake) noexcept { wake_ = wake; }
 
-    // **The window and the floor, answered together under one hold**
+    // **The window and the floor, answered together, of one state**
     // (AN-R12). `commit_lsn` is `kNoCommitLsn` when the window does not
     // hold `trx_id` - uncommitted, aborted, or reclaimed - and `floor` is
     // what separates the last from the first two.
     //
     // **Together is the whole point.** `Reclaim()` erases entries below
-    // `reachable` and raises the floor to it, both under this latch. Two
+    // `reachable` and raises the floor to it in one step. Two
     // separate reads straddling a pass - floor before, window after - see
     // `trx_id >= floor_old` and no entry, and answer **not committed for a
     // transaction committed long ago**: a lost row.
     //
     // The invariant it buys, and the one the cell asserts: **an entry that
     // is absent is an entry below the floor**, for every transaction that
-    // ever committed. Under one hold there is no third state.
+    // ever committed. In one state there is no third answer.
     struct CommitLookup {
         std::uint64_t commit_lsn = kNoCommitLsn;
         std::uint64_t floor = 0;
     };
     CommitLookup LookupCommit(std::uint64_t trx_id) const;
 
-    // `LookupCommit` over several writers under one hold: the highest commit
+    // `LookupCommit` over several writers in one state: the highest commit
     // LSN among them, 0 with every one below the floor. `without` is the
     // first with no entry and not below the floor - running or rolled back -
     // and `kNoTrxId` when there is none.
@@ -614,7 +616,7 @@ public:
     // **Not the visibility decision's floor on its own** (AN-R12). This is
     // the atomic read, taken outside the window latch. `ReadView::Visible`
     // reads it first as a fast path that can only answer `true` - a floor
-    // only rises - and decides the rest under `LookupCommit`'s hold.
+    // only rises - and decides the rest by `LookupCommit`.
     // Reclamation's own accounting, `SHOW META` and a cell asserting the
     // floor moved read it alone; pairing it with a separate window lookup
     // is the straddle that ruling exists to close.
@@ -780,7 +782,16 @@ private:
     alignas(64) mutable Latch window_latch_storage_{LatchKind::kWindow};
     // Armed above one core only (BP-H2; census in workorder-bp section 7).
     Latch* const window_latch_;
-    std::unordered_map<std::uint64_t, std::uint64_t> window_;
+    // Written under the latch, read with none (`commit_window.hpp`).
+    CommitWindow window_;
+
+    // `fn` over one state of the window and the floor.
+    template <typename Fn>
+    auto ReadWindow(Fn&& fn) const {
+        if (auto read = window_.Read(fn); read.has_value()) return *read;
+        LatchGuard guard(window_latch_);
+        return window_.ReadLatched(fn);
+    }
 
     // Amortises `Reclaim`'s O(window) pass: it runs when the window reaches
     // this size, and the threshold is then set from what the pass left, so

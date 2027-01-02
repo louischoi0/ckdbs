@@ -96,11 +96,9 @@ inline Visibility Classify(const ReadView& view, const heap::PageView::Tuple& tu
 
 // **`ReadView::Visible`, remembered for one view** (CA,
 // `instructions/v3.4.0/workorder-ca-background-advisory-optimizer.md` §7).
-// A writer at or above the floor costs the view a lookup under the
-// instance's one window latch, and a walk meets the same few writers row
-// after row - a bulk load's rows share one `trx_id` per batch - so the
-// latch was being taken once per row for an answer it gave the previous
-// row.
+// A writer at or above the floor costs the view a lookup in the instance's
+// window, and a walk meets the same few writers row after row - a bulk
+// load's rows share one `trx_id` per batch.
 //
 // **Sound because a view's answer for a writer does not change**
 // (`read_view.hpp`; `instance_visibility.hpp`, AN-R9): every commit at or
