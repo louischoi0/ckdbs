@@ -1975,6 +1975,58 @@ TEST_F(FailedCommitTest, ACommitWhoseRollbackAlsoFailsKeepsTheCommitsCode) {
     EXPECT_EQ(s.transaction(), nullptr);
 }
 
+// 04-3: the sync failed after the record was appended, so the call may have
+// committed; the refusal names the template and claims no rollback.
+TEST_F(FailedCommitTest, ACallWhoseCommitIsUnknownIsNotSaidToBeRolledBack) {
+    ASSERT_EQ(Local("INSERT INTO t VALUES (5, 0)").rfind("INSERTED", 0), 0u);
+    ASSERT_EQ(Local("CREATE TEMPLATE bump () AS UPDATE t SET v = 1 WHERE id = 5; END")
+                  .rfind("ERR", 0),
+              std::string::npos);
+    log_device_->FailNextSync(Status::IoError("injected"));
+    Session s;
+    const DispatchOutcome out = dispatcher_->Dispatch("CALL bump()", &s);
+    EXPECT_EQ(out.status.code(), StatusCode::kUnknownOutcome) << out.response;
+    EXPECT_NE(out.response.find("template 'bump' at its commit"), std::string::npos)
+        << out.response;
+    EXPECT_EQ(out.response.find("the call is rolled back"), std::string::npos) << out.response;
+}
+
+// 23-8: a list the native grammar takes is answered by the query layer too.
+TEST_F(LockFamilyTest, AnInListPast127ValuesIsAnsweredByTheQueryLayer) {
+    ASSERT_EQ(Local("INSERT INTO t VALUES (5, 0), (7, 1)").rfind("INSERTED", 0), 0u);
+    std::string list = " FROM t WHERE id IN (1000";
+    for (int i = 1001; i < 1300; ++i) list += "," + std::to_string(i);
+    list += ",7)";
+    EXPECT_EQ(Local("SELECT id" + list), "id\\n7");
+    EXPECT_EQ(Local("SELECT id AS x" + list), "x\\n7");
+}
+
+// 04-5: a clause written twice is refused at its second word; taken, one of
+// the two would be dropped.
+TEST_F(LockFamilyTest, ABeginClauseWrittenTwiceIsRefused) {
+    const auto refused = [&](const std::string& sql, std::size_t byte) {
+        Session s;
+        const DispatchOutcome out = dispatcher_->Dispatch(sql, &s);
+        EXPECT_EQ(out.status.code(), StatusCode::kInvalidArgument) << out.response;
+        EXPECT_NE(out.response.find("twice"), std::string::npos) << out.response;
+        EXPECT_NE(out.response.find("(byte " + std::to_string(byte) + ")"), std::string::npos)
+            << out.response;
+        EXPECT_FALSE(s.in_explicit_txn()) << sql;
+    };
+    refused("BEGIN READ ONLY READ WRITE", 16);
+    refused("BEGIN DURABILITY STRICT DURABILITY RELAXED", 24);
+    refused("START TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY "
+            "ISOLATION LEVEL READ COMMITTED",
+            60);
+    Session s;
+    EXPECT_EQ(dispatcher_
+                  ->Dispatch("BEGIN READ WRITE ISOLATION LEVEL READ COMMITTED DURABILITY STRICT",
+                             &s)
+                  .response.rfind("BEGIN", 0),
+              0u);
+    dispatcher_->Dispatch("ROLLBACK", &s);
+}
+
 TEST_F(FailedCommitTest, AnAutocommitWriteWhoseCommitFailsReleasesEverythingItHeld) {
     ASSERT_EQ(Local("INSERT INTO t VALUES (5, 0)").rfind("INSERTED", 0), 0u);
     const std::size_t held_before = locks_->EntryCount();

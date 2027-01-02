@@ -1127,6 +1127,35 @@ TEST_F(StaleFactRigTest, AConflictArmsSubqueryIsNotReadThroughAMemoOlderThanItsV
     Ok(d0(), "ROLLBACK", &s);
 }
 
+TEST_F(StaleFactRigTest, AChildIsNotCreatedOnAParentThatWentBeforeItsGrant) {
+    // 02-5: the parent goes after the create's head, and its first lookup
+    // answers from the memo it holds (`SetStaleMemoFastPathForTest`), as one
+    // made just ahead of the drop's commit would.
+    const auto create = [&](const std::string& child) {
+        return d0().Dispatch("CREATE TABLE " + child +
+                             " (id int64 PRIMARY KEY, pid int64 REFERENCES p) BTREE");
+    };
+    ParentRows();
+    d0().SetStaleMemoFastPathForTest(true);
+    Ok(d0(), "SELECT id FROM p");
+    AfterHead({"DROP TABLE p"});
+    const DispatchOutcome gone = create("c");
+    ASSERT_TRUE(landed_);
+    EXPECT_EQ(gone.status.code(), StatusCode::kNotFound) << gone.response;
+    EXPECT_EQ(d0().Dispatch("SELECT id FROM c").status.code(), StatusCode::kNotFound);
+    // The name on another relation by then: refused retryably.
+    landed_ = false;
+    ParentRows();
+    Ok(d0(), "SELECT id FROM p");
+    AfterHead({"DROP TABLE p", "CREATE TABLE p (id int64 PRIMARY KEY) BTREE"});
+    const DispatchOutcome moved = create("c");
+    d0().SetEpochSeamForTest(CommandDispatcher::EpochSeam::kAfterPublish, nullptr);
+    d0().SetStaleMemoFastPathForTest(false);
+    ASSERT_TRUE(landed_);
+    EXPECT_EQ(moved.status.code(), StatusCode::kTxnConflict) << moved.response;
+    EXPECT_EQ(create("c").response.rfind("CREATED", 0), 0u);
+}
+
 TEST_F(StaleFactRigTest, ADropTableOfANameThatMovedBeforeItsGrantIsRefused) {
     // 02-3: the rename lands between the drop's RESTRICT ask and its `X`.
     ParentRows();

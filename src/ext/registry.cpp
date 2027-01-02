@@ -3,6 +3,8 @@
 #include <cctype>
 #include <memory>
 
+#include "kds/catalog/well_known.hpp"
+
 namespace kds::ext {
 
 namespace {
@@ -17,6 +19,11 @@ bool IsIdentifier(std::string_view s) noexcept {
         if (!ok) return false;
     }
     return true;
+}
+
+// The catalog's column types, which are dense (`well_known.hpp`).
+bool IsColumnType(std::uint32_t type_val) noexcept {
+    return type_val >= catalog::kTypeValInt8 && type_val <= catalog::kTypeValVector;
 }
 
 // Why `module` is kept out, or empty. The first violation only.
@@ -41,6 +48,19 @@ std::string CheckContract(const Extension& module) {
         if (fn.arity > exec::kMaxFunctionArgs) {
             return "function '" + std::string(fn.name) + "' takes " + std::to_string(fn.arity) +
                    " arguments, more than " + std::to_string(exec::kMaxFunctionArgs);
+        }
+        if (fn.arity > 0 && !IsColumnType(fn.arg_type_val)) {
+            return "function '" + std::string(fn.name) + "' declares an unknown argument type " +
+                   std::to_string(fn.arg_type_val);
+        }
+        if (!IsColumnType(fn.result_type_val)) {
+            return "function '" + std::string(fn.name) + "' declares an unknown result type " +
+                   std::to_string(fn.result_type_val);
+        }
+        // A range is covered through one argument (`FunctionEntry::cover`).
+        if (fn.cover != nullptr && fn.arity != 1) {
+            return "function '" + std::string(fn.name) + "' declares a cover and takes " +
+                   std::to_string(fn.arity) + " arguments, not one";
         }
         for (std::size_t j = 0; j < i; ++j) {
             if (IEquals(module.functions[j].name, fn.name)) {
@@ -175,6 +195,7 @@ ScopedLinkedOverrideForTest::~ScopedLinkedOverrideForTest() {
 
 const exec::FunctionEntry* FindLinkedFunction(const LinkedExtension& ext, std::string_view fn) {
     for (const exec::FunctionEntry& entry : ext.functions) {
+        if (OverrideFor(entry.name, /*want_hide=*/true) != nullptr) continue;
         // The entry's name is `<ext>.<fn>`.
         std::string_view bare = entry.name;
         bare.remove_prefix(ext.name.size() + 1);

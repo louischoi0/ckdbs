@@ -67,7 +67,8 @@ bool SplitQualified(std::string_view name, std::string_view& ext, std::string_vi
 std::uint32_t DeclaredInterfaceVersion(const LinkedExtension& module);
 
 // **Tests only** (FP-S3): for its lifetime the registry reports the module
-// named `name` absent (`Hide`) or declaring interface version `version`
+// named `name`, or the one function `ext.fn`, absent (`Hide`), or the module
+// declaring interface version `version`
 // (`Declare`), as a build that did not link it or linked another would.
 // Mirrors `exec::ScopedTestFunction`: nests, restores in its destructor, and
 // nothing else may hold one across a statement another thread runs. The

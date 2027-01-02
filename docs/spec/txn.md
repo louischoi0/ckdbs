@@ -136,8 +136,9 @@ LEVEL ...`) — the same three-level precedence chain `durability` already uses.
 **An explicit transaction is one of two kinds, chosen at `BEGIN`**
 (`instructions/v3.4.0/workorder-cs-read-only-transaction.md`, built
 2026-11-15): `BEGIN [TRANSACTION|WORK] [ISOLATION LEVEL <l>] [DURABILITY
-<c>] [READ ONLY | READ WRITE]`, the clauses order-free, `START TRANSACTION`
-the same. Unwritten, the mode is `READ WRITE` - except on a `readonly`
+<c>] [READ ONLY | READ WRITE]`, the clauses order-free and each written once
+(a second is `InvalidArgument` at its byte), `START TRANSACTION` the same.
+Unwritten, the mode is `READ WRITE` - except on a `readonly`
 connection, whose `BEGIN` is `READ ONLY` and whose `READ WRITE` is refused
 `ERR permission: BEGIN READ WRITE needs readwrite; ...` (CS-Q3 (a)). There
 is no session default and no `SET TRANSACTION` spelling (CS-Q2 (a)); KWP's

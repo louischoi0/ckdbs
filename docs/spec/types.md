@@ -657,10 +657,10 @@ scales, needs a `CAST`. **A quotient is divided once**: `ROUND(a / b, n)`,
 quotient to `n` (or `s`) places in one division with their own rounding, never
 a quotient already rounded to its natural scale; `ROUND(ROUND(x, 4), 2)` is two
 roundings because it says two. `ROUND` and `TRUNC` over a NULL, and `ABS(NULL)`,
-are NULL of whatever type the context wants. Nothing in the engine reads a function's purity yet
-(`functions.hpp` declares it for the WHERE catalog, whose entries are not
-these), so none is declared for them: `NOW()` and `CURRENT_DATE` are the two
-stable ones, and the rest are pure.
+are NULL of whatever type the context wants. Each
+function's purity is its catalog entry's (§3.2a): `NOW()` is the stable one and
+the rest are immutable. `CURRENT_DATE`, a keyword and no entry, is stable as
+`NOW()` is.
 
 **A scalar subquery (BJ-S7, BJ-Q6).** A `(SELECT ...)` is a value of the SET,
 and it is **run once, before the walk**, through the SELECT path in the

@@ -1450,6 +1450,9 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
     out->statement = statement;
     // DE: this statement's refused runs are counted from here.
     (session != nullptr ? *session : autocommit_session_).set_miss_refusals(0);
+    // `statement` numbers this core's: the session may carry the same number
+    // from another core's dispatcher, for a statement this one is not.
+    (session != nullptr ? *session : autocommit_session_).set_claim_first_spent(0);
     // The shape ASH samples this statement under (CJ WE07): none until the
     // dispatch below names it, so a sample of the waits before it (the run
     // queue, BA-R1c's ceiling) does not carry the previous statement's.
@@ -2830,8 +2833,10 @@ struct BackupWord {
 StatusOr<std::vector<BackupWord>> SplitBackupWords(std::string_view line) {
     std::vector<BackupWord> words;
     std::size_t i = 0;
+    // `SplitFirstToken`'s whitespace, by which the verb was routed here.
+    const auto space = [](char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; };
     while (i < line.size()) {
-        if (line[i] == ' ' || line[i] == '\t') {
+        if (space(line[i])) {
             ++i;
             continue;
         }
@@ -2859,7 +2864,7 @@ StatusOr<std::vector<BackupWord>> SplitBackupWords(std::string_view line) {
                                                std::to_string(word.at) + ")");
             }
         } else {
-            while (i < line.size() && line[i] != ' ' && line[i] != '\t' && line[i] != ';') {
+            while (i < line.size() && !space(line[i]) && line[i] != ';') {
                 word.text.push_back(line[i++]);
             }
             if (word.text.empty()) {  // a bare ';' ends the statement
@@ -5595,6 +5600,9 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         }
         run->rows.push_back(select ? out.rows_returned : out.rows_affected);
         ++run->next;
+        // The next statement has a claim-first re-run of its own, as a
+        // client's next statement has (`template.md` §4).
+        session.set_claim_first_spent(0);
         run->from_kept_parse = false;
         if (select && statement.into.empty()) {
             rows_returned = out.rows_returned;
@@ -5608,8 +5616,11 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
     DispatchOutcome committed = HandleCommit(session);
     if (!succeeded(committed)) {
         if (session.in_explicit_txn()) (void)HandleRollback(session);
-        AppendToRefusal(committed, "; template '" + done->def().name +
-                                       "' at its commit; the call is rolled back");
+        // Of a commit that may be durable, nothing is said of a rollback.
+        AppendToRefusal(committed, "; template '" + done->def().name + "' at its commit" +
+                                       (committed.status.code() == StatusCode::kUnknownOutcome
+                                            ? ""
+                                            : "; the call is rolled back"));
         return committed;
     }
 
@@ -10914,11 +10925,14 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
             // transaction has not committed.
             // `REFERENCES orders.customer` names where the parent lives; an
             // unqualified parent is in the session's namespace (NS5).
-            auto parent_oid = ResolveNames(session, [&](const txn::ReadView* v) {
-                return catalog_.ResolveRelation(col.references_schema, col.references_table,
-                                                session.default_namespace(),
-                                                col.references_byte_offset, v);
-            });
+            const auto resolve_parent = [&] {
+                return ResolveNames(session, [&](const txn::ReadView* v) {
+                    return catalog_.ResolveRelation(col.references_schema, col.references_table,
+                                                    session.default_namespace(),
+                                                    col.references_byte_offset, v);
+                });
+            };
+            auto parent_oid = resolve_parent();
             if (!parent_oid.ok()) {
                 return Refused(parent_oid.status());
             }
@@ -10927,15 +10941,26 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
             // so a refusal leaves no rows and a wait can re-run: a drop of
             // the parent holding `X` refuses this create, and one arriving
             // after waits for it and then finds the foreign key on its
-            // second RESTRICT ask. A drop that committed between the lookup
-            // above and this grant is not closed here; the pages stay
-            // allocated while this statement runs (BF-R9's epoch), and a
-            // later bind of the dangling parent is refused (BF-R10).
+            // second RESTRICT ask.
             if (std::optional<Status> held =
                     BorrowRelationForDdl(scope.txn, parent_oid.value(), /*poisons=*/true,
                                          txn::LockMode::kIntentionShared);
                 held.has_value()) {
                 return Refused(*held);
+            }
+            // **The memo made current and the name asked again under the
+            // `IS`**, as the other DDL do under theirs: a drop or a rename
+            // that committed between the lookup above and an uncontended
+            // grant would leave a foreign key to a relation that is gone, or
+            // to one the statement did not name.
+            catalog_.Revalidate();
+            auto settled = resolve_parent();
+            if (!settled.ok()) return Refused(settled.status());
+            if (settled.value() != parent_oid.value()) {
+                return Refused(Status::TxnConflict(
+                    "relation '" + col.references_table +
+                    "' changed while the CREATE TABLE waited for it (byte " +
+                    std::to_string(col.references_byte_offset) + ") - retry"));
             }
             auto parent = catalog_.InitTableAccess(parent_oid.value());
             if (!parent.ok()) {
@@ -15273,6 +15298,12 @@ void CommandDispatcher::NoteDdlRows(DdlScope& scope) {
     scope.written.clear();
 }
 
+namespace {
+// Each try is a whole descent with its own restarts (`BtreeLookup`), so a few
+// outlast any burst of divides, and a rollback waits for no more than these.
+constexpr int kRollbackLocateTries = 16;
+}  // namespace
+
 txn::TransactionManager::RowLocator CommandDispatcher::RowLocatorForRollback() {
     // How a rollback finds a row whose address moved under it
     // (txn/manager.hpp's RowLocator). A btree leaf division relocates half a
@@ -15289,18 +15320,24 @@ txn::TransactionManager::RowLocator CommandDispatcher::RowLocatorForRollback() {
                   std::uint64_t tuple_key) -> StatusOr<txn::TransactionManager::RowLocation> {
         auto access = catalog_.InitTableAccess(static_cast<catalog::Oid>(rel_oid));
         if (!access.ok()) return access.status();
-        TupleKeyLookup found = LocateByTupleKey(*access.value(), tuple_key);
-        if (found.kind != TupleKeyLookup::Kind::kAt) {
-            // kAbsent means the row is gone, kScan means the relation has no
-            // descent to ask. Neither is a location, and rollback may not
-            // guess one - the caller reports rather than compensating a slot
-            // it cannot vouch for.
-            return Status::NotFound("row id " + std::to_string(tuple_key) + " of relation oid " +
-                                    std::to_string(rel_oid) +
-                                    " could not be relocated for rollback");
+        // **A refusal here stops the log** (`txn.md` §6), so it is the
+        // descent's own status - there is no scan to fall back to - and a
+        // descent other cores' divides outran is asked again, a bounded
+        // number of times, before it is one.
+        for (int left = kRollbackLocateTries;;) {
+            auto at = exec::LocateRow(page_store_, *access.value(), tuple_key,
+                                      storage::PageAccess::kWrite);
+            if (at.ok()) {
+                return txn::TransactionManager::RowLocation{at.value().page_id, at.value().slot,
+                                                            std::move(at.value().leaf)};
+            }
+            storage::ClearStructuralRefusal();
+            if (at.status().code() == StatusCode::kTxnConflict && --left > 0) continue;
+            return at.status().WithMessage("row id " + std::to_string(tuple_key) +
+                                           " of relation oid " + std::to_string(rel_oid) +
+                                           " could not be relocated for rollback: " +
+                                           at.status().message());
         }
-        return txn::TransactionManager::RowLocation{found.at.page_id, found.at.slot,
-                                                    std::move(found.at.leaf)};
     };
 }
 
@@ -21541,12 +21578,20 @@ DispatchOutcome CommandDispatcher::HandleBegin(std::string_view line, std::strin
     // records, so its default is `READ ONLY` and `READ WRITE` is refused
     // (CS-Q3).
     std::optional<bool> read_only;
+    bool level_written = false;
+    // A clause written twice is refused at its second word: taken, one of the
+    // two would be dropped without a word.
+    const auto twice = [&](std::string_view clause, std::string_view at) {
+        return Refused(Status::InvalidArgument("BEGIN names " + std::string(clause) + " twice" +
+                                               AtByte(line, at)));
+    };
     auto [word, rest] = SplitFirstToken(args);
     if (IEquals(word, "TRANSACTION") || IEquals(word, "WORK")) {
         std::tie(word, rest) = SplitFirstToken(rest);
     }
     while (!word.empty()) {
         if (IEquals(word, "ISOLATION")) {
+            if (std::exchange(level_written, true)) return twice("its ISOLATION LEVEL", word);
             auto [level_word, after] = SplitFirstToken(rest);
             if (!IEquals(level_word, "LEVEL")) {
                 return Refused(Status::InvalidArgument("expected LEVEL after ISOLATION" +
@@ -21578,6 +21623,7 @@ DispatchOutcome CommandDispatcher::HandleBegin(std::string_view line, std::strin
         if (IEquals(word, "DURABILITY")) {
             // One token by construction: every accepted spelling is a
             // single word (`strict`/`group`/`relaxed`, `d1`/`d2`/`d3`).
+            if (durability.has_value()) return twice("its DURABILITY", word);
             auto [name, tail] = SplitFirstToken(rest);
             auto parsed = wal::ParseDurabilityClass(Trim(name));
             if (!parsed.ok()) {
@@ -21589,6 +21635,7 @@ DispatchOutcome CommandDispatcher::HandleBegin(std::string_view line, std::strin
             continue;
         }
         if (IEquals(word, "READ")) {
+            if (read_only.has_value()) return twice("its access mode", word);
             auto [mode, tail] = SplitFirstToken(rest);
             if (IEquals(mode, "ONLY")) {
                 read_only = true;
@@ -24529,7 +24576,7 @@ DispatchOutcome CommandDispatcher::HandleCreatePlan(std::string_view line, Sessi
 
     exec::PlanRow row;
     row.name = create.name;
-    row.arguments = fingerprint->literal_count;
+    row.arguments = fingerprint->literal_count - fingerprint->list_literal_count;
     row.statement = parser::ShapeText(padded);
     row.bindings.push_back(stmt.from.display());
     for (const parser::JoinClause& join : stmt.joins) row.bindings.push_back(join.relation.display());
@@ -24864,8 +24911,10 @@ std::vector<NamedValue> NamedValues(const parser::SelectStmt& stmt, std::string_
         for (parser::Token tok = lexer.Next();
              !found && tok.type != parser::TokenType::kEof && tok.type != parser::TokenType::kError;
              tok = lexer.Next()) {
-            if (tok.type != parser::TokenType::kIntLit && tok.type != parser::TokenType::kNumLit &&
-                tok.type != parser::TokenType::kStrLit) {
+            if ((tok.type != parser::TokenType::kIntLit &&
+                 tok.type != parser::TokenType::kNumLit &&
+                 tok.type != parser::TokenType::kStrLit) ||
+                !lexer.counts_as_argument()) {
                 continue;
             }
             ++named.arg;

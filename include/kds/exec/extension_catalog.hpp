@@ -93,7 +93,7 @@ bool TextNamesExtension(std::string_view text, std::string_view ext_name);
 
 // What stored text names extension `ext_name`, or nullopt: a view's body, a
 // plan's statement, a Cabin's key text, an assertion's or a Transition's
-// declaration. `DROP EXTENSION` is RESTRICTed by it. The answer reads like
+// declaration, a template's body. `DROP EXTENSION` is RESTRICTed by it. The answer reads like
 // "view 'v'".
 StatusOr<std::optional<std::string>> ExtensionDependant(catalog::Catalog& catalog,
                                                         storage::PageStore& store,

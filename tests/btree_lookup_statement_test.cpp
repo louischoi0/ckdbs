@@ -8,6 +8,7 @@
 #include "kds/exec/row_codec.hpp"
 #include "kds/parser/ast.hpp"
 #include "kds/server/command_dispatcher.hpp"
+#include "kds/server/session.hpp"
 #include "kds/storage/btree/btree.hpp"
 #include "kds/storage/heap/heap_page.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
@@ -84,6 +85,24 @@ protected:
 
     std::string Run(const std::string& sql) { return reader_->Dispatch(sql).response; }
 
+    // A transaction's `ROLLBACK` over a row its own divide moved, the
+    // descent that finds the row again refused `with` at the root, once.
+    DispatchOutcome RollBackAMovedRow(Status with) {
+        Session s;
+        const auto in = [&](const std::string& sql) { return reader_->Dispatch(sql, &s); };
+        EXPECT_EQ(in("BEGIN").response.rfind("BEGIN", 0), 0u);
+        EXPECT_EQ(in("UPDATE p SET pad = 'y' WHERE id = " + std::to_string(upper_)).response,
+                  "UPDATED 1");
+        EXPECT_EQ(in("INSERT INTO p VALUES (15, 'x')").response.rfind("INS", 0), 0u);
+        auto oid = boot_->catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, "p");
+        auto access = boot_->catalog.InitTableAccess(oid.value());
+        EXPECT_TRUE(access.ok());
+        store_.FailFetch(access.value()->desc_page_id, 1, std::move(with));
+        DispatchOutcome out = in("ROLLBACK");
+        EXPECT_TRUE(store_.refused()) << "the rollback did not descend for its row";
+        return out;
+    }
+
     // Another core's divide of the first leaf, at its second fetch: 15 sorts
     // inside it, and the leaf is full. The row is encoded and the root read
     // here, before the seam is armed - the root from the catalog, which a
@@ -126,6 +145,23 @@ TEST_F(BtreeLookupStatementTest, APointSelectAnswersItsRowUnderADivide) {
     DivideOnRefetch();
     const std::string got = Run("SELECT id FROM p WHERE id = " + std::to_string(upper_));
     EXPECT_EQ(got, "id\\n" + std::to_string(upper_));
+}
+
+// 03-4: a descent other cores' divides outran is asked again, not read as a
+// row that is gone - which would stop the log.
+TEST_F(BtreeLookupStatementTest, ARollbackAsksAgainForARowADivideOutran) {
+    const DispatchOutcome out = RollBackAMovedRow(Status::TxnConflict("the descent was outrun"));
+    EXPECT_EQ(out.response.rfind("ROLLBACK", 0), 0u) << out.response;
+    EXPECT_EQ(Run("SELECT id FROM p WHERE pad = 'y'"), "id");
+    EXPECT_EQ(Run("SELECT id FROM p WHERE pad = 'x' AND id = " + std::to_string(upper_)),
+              "id\\n" + std::to_string(upper_));
+}
+
+// Any other failure is the rollback's reason, in its own words.
+TEST_F(BtreeLookupStatementTest, ARollbacksFailedDescentIsNamedNotCalledAbsence) {
+    const DispatchOutcome out = RollBackAMovedRow(Status::IoError("the device would not read"));
+    EXPECT_EQ(out.response.rfind("ERR", 0), 0u) << out.response;
+    EXPECT_NE(out.response.find("the device would not read"), std::string::npos) << out.response;
 }
 
 // `fk_check`'s forward check: re-fetched by id after the divide, the verdict

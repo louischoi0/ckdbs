@@ -41,7 +41,9 @@ in `include/kds/ext/extension.hpp` and `contrib/README.md`.
 (`cmake/ext_modules.cpp.in`), not by static initializers. Each module is
 checked (`ext::LinkExtension`): `interface_version` equal to this build's,
 identifier names with no dot, an `evaluate` and at most
-`exec::kMaxFunctionArgs` arguments per function, no duplicate function name,
+`exec::kMaxFunctionArgs` arguments per function, an argument and a result type
+that are column types, a `cover` on a function of one argument only, no
+duplicate function name,
 no second module of one name. **A module that fails is kept out and reported**
 (`LinkedExtension::problem`, `sys.extensions.state = 'invalid'`), never
 aborted on. Each function of an accepted module is an owned
@@ -97,7 +99,7 @@ test; its `reason` is `sys.extensions.problem`.
   no `DROP TABLE` or `DROP VIEW` (`EnabledPlanNaming`). It comes back `enabled`
   when the module does (the plan row is untouched).
 - `DROP EXTENSION` of an unavailable extension is allowed, RESTRICT still
-  applying (a plan, view, assertion or Transition naming it holds it);
+  applying (a plan, view, assertion, Transition or template naming it holds it);
   `CREATE EXTENSION` over its row is `AlreadyExists` - drop it first.
 - A Cabin keyed by an unavailable extension's function is unserved and
   its relation takes no write (§4b).
@@ -143,8 +145,9 @@ is held with no compiled key (`ExprCabinRef::blocked_by`), so
   beside an assertion's `CannotEnforce`. A write that skipped the key
   would leave an authoritative set missing the row it placed;
 - a read that does not name the function answers, and `DROP CABIN ON t
-  (ext.f(col))` finds the Cabin by its stored text and succeeds, after
-  which the relation takes writes;
+  (ext.f(col))`, or `(ext.f(col) = <literal> AND ...)` for a predicate
+  Cabin, finds the Cabin by its stored text and succeeds, after which the
+  relation takes writes;
 - the module back at the next load, the Cabin is served again - with no
   write in between, because each was refused. The memo is read at a mount,
   not on a module's return in one process (a process cannot change its
@@ -168,7 +171,8 @@ does.
 - `DROP EXTENSION`: not created is `InvalidArgument`; **RESTRICT**: refused
   `InvalidArgument` while a view body (`sys.views`), a plan's statement
   (`sys.plans`), a Cabin's key text (`sys.cabin_exprs`), an assertion's or a
-  Transition's declaration holds a token equal to the extension's name
+  Transition's declaration or a template's body (`sys.templates`) holds a
+  token equal to the extension's name
   (case-insensitively) followed by `.`, an identifier and `(`; else the row
   is removed.
 

@@ -633,6 +633,24 @@ TEST_F(PlanAdviceTest, AStringIsNamedAsAStatementWritesItAndItsArgumentIsCounted
                "/value1");
 }
 
+// The advice numbers the literal as the plan made from it is read.
+TEST_F(PlanAdviceTest, ADistanceInTheSelectListIsNoArgumentOfTheAdvice) {
+    Skewed();
+    Ok("ALTER TABLE t RENAME TO old_t");
+    Ok("CREATE TABLE t (id int64, st int64, vec vector(2)) BTREE");
+    for (int i = 0; i < 40; ++i) {
+        Ok("INSERT INTO t VALUES (" + std::to_string(i == 0 ? 3 : i < 3 ? 2 : 1) + ", '[1, 2]')");
+    }
+    Ok("CREATE INDEX t_st2 ON t (st)");
+    Skewed();
+    const std::string sql = "SELECT id, l2_distance(vec, '[1, 2]') FROM t WHERE st = 1";
+    const std::string advice = Advise(sql);
+    EXPECT_HAS(VariantsOf(advice), "VARIANT value1 WHEN ARG(1) = 1 ORDER (t) ACCESS t SCAN ");
+    Ok(PlanOf(advice));
+    EXPECT_HAS(Run("ANALYZE " + sql), "/value1");
+    EXPECT_HAS(Run("ANALYZE SELECT id FROM t WHERE st = 1"), "/value1");
+}
+
 // Q8: three values at most; past them the index stands for the rest, unless
 // they are the whole column, whose one arm is then the walk.
 TEST_F(PlanAdviceTest, ThreeValuesAreNamedAndAColumnOfHotValuesAloneIsWalked) {

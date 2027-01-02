@@ -20,7 +20,7 @@
 //   operand    := ARG(k) | <integer> | <string>
 //
 // `ARG(k)` is the statement's k-th value position, 1-based: its literals in
-// token order, however they arrived - written in the text or substituted at
+// token order, a `SELECT`'s from its `FROM` on, however they arrived - written in the text or substituted at
 // `C_BIND` (`parser::ArgumentsOf`, CX-R1a), or bound into a kept parse, whose
 // arguments are the substituted text's with no lex (EA-S2,
 // `parser/kept_parse.hpp`).

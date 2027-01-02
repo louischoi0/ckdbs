@@ -294,6 +294,51 @@ TEST_F(ClaimFirstRerunRigTest, ASecondCommittedRowAfterTheRerunIsItsAnswer) {
     EXPECT_EQ(Value(2), "v\\n1");
 }
 
+TEST_F(ClaimFirstRerunRigTest, EachStatementOfACallHasARerunOfItsOwn) {
+    // 01-2: statement 1 loses on row 1 and is run again, statement 2 loses on
+    // row 2. In a client's transaction each is a statement with its own
+    // re-run, and a call's body is run as one is (`template.md` §4).
+    ASSERT_EQ(d0().Dispatch("CREATE TEMPLATE both () AS UPDATE c SET v = v + 1 WHERE id = 1; "
+                            "UPDATE c SET v = v + 1 WHERE id = 2; END")
+                  .response.rfind("ERR", 0),
+              std::string::npos);
+    int scopes = 0;
+    std::string second;
+    d0().SetAfterWriteScopeForTest([&] {
+        ++scopes;  // statement 1, its re-run, then statement 2
+        if (scopes == 1) {
+            winner_reply_ =
+                d1().Dispatch("UPDATE c SET v = v + 10 WHERE id = 1", &winner_).response;
+        }
+        if (scopes == 3) {
+            second = d1().Dispatch("UPDATE c SET v = v + 10 WHERE id = 2", &winner_).response;
+        }
+    });
+    const std::uint64_t before = Reruns();
+    const DispatchOutcome out = RunOnCore0("CALL both()", loser_);
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    ASSERT_EQ(second, "UPDATED 1");
+    EXPECT_NE(out.response.find("CALLED both"), std::string::npos) << out.response;
+    EXPECT_EQ(Reruns(), before + 2);
+    EXPECT_EQ(Value(1), "v\\n11");
+    EXPECT_EQ(Value(2), "v\\n11");
+}
+
+TEST_F(ClaimFirstRerunRigTest, ARerunSpentOnAnotherCoreIsNotThisStatements) {
+    // 05-6: statement ids are one core's. A session that spent the re-run of
+    // core 1's statement N and then moved here may meet its own N.
+    const std::uint64_t last = RunOnCore0("UPDATE c SET v = 0 WHERE id = 2", loser_).statement;
+    loser_.set_claim_first_spent(last + 1);
+    loser_.set_committed_after_view_losses(CommandDispatcher::kClaimFirstAfterLosses);
+    LandOnce("UPDATE c SET v = v + 10 WHERE id = 1");
+    const std::uint64_t before = Reruns();
+    const DispatchOutcome out = RunOnCore0("UPDATE c SET v = v + 1 WHERE id = 1", loser_);
+    ASSERT_EQ(winner_reply_, "UPDATED 1");
+    EXPECT_EQ(out.statement, last + 1);
+    EXPECT_EQ(out.response, "UPDATED 1") << "another core's statement spent this one's re-run";
+    EXPECT_EQ(Reruns(), before + 1);
+}
+
 TEST_F(ClaimFirstRerunRigTest, AReadCommittedLockingReadIsRunAgainToo) {
     // `SELECT ... FOR UPDATE` claims through the write's walk, so it meets
     // the same arm; no row has left before every row is claimed (DC-R4), and

@@ -192,6 +192,8 @@ bool ShapeTagOf(TokenType type, ShapeTag& out) noexcept {
 void FingerprintAccumulator::Reset() noexcept {
     shape_ = kFnvOffsetBasis;
     args_ = kFnvOffsetBasis;
+    list_args_ = kFnvOffsetBasis;
+    list_literal_count_ = 0;
     fetch_ = kFnvOffsetBasis;
     literal_count_ = 0;
     param_count_ = 0;
@@ -218,6 +220,7 @@ void FingerprintAccumulator::Feed(const Token& tok) noexcept {
         started_ = true;
         shape_ = kFnvOffsetBasis;
         args_ = kFnvOffsetBasis;
+        list_args_ = kFnvOffsetBasis;
 
         // The leading word decides patternability, and it is the first
         // thing hashed, so two statement kinds can never share a shape
@@ -390,6 +393,8 @@ void FingerprintAccumulator::FoldBody(const Token& tok) noexcept {
         } else if (paren_depth_ == 0 && !select_item_due_ && tok.type == TokenType::kIdent &&
                    IsWord(tok.text, "from")) {
             select_list_open_ = false;
+            list_args_ = args_;
+            list_literal_count_ = literal_count_;
         }
         select_item_due_ = paren_depth_ == 0 &&
                            (tok.type == TokenType::kComma || tok.type == TokenType::kDot);
@@ -471,6 +476,8 @@ std::optional<Fingerprint> FingerprintAccumulator::Result() const noexcept {
     out.pattern_id = shape_;
     out.arg_hash = args_;
     out.literal_count = literal_count_;
+    out.list_arg_hash = list_args_;
+    out.list_literal_count = list_literal_count_;
     out.param_count = param_count_;
     out.fetch_id = select_head_ ? fetch_ : shape_;
     out.plan_id = plan_seen_ ? plan_ : 0;
@@ -492,10 +499,11 @@ std::optional<Fingerprint> FingerprintOf(std::string_view sql) {
     return accumulator.Result();
 }
 
-std::uint64_t ArgumentHashOf(std::span<const StatementArgument> args) noexcept {
+std::uint64_t ArgumentHashOf(std::span<const StatementArgument> args,
+                             std::uint64_t list_arg_hash) noexcept {
     // `Feed`'s argument arms, one argument at a time: the tag the token's
     // kind gives and the token's text as one field.
-    Fnv1a hash;
+    Fnv1a hash(list_arg_hash);
     for (const StatementArgument& arg : args) {
         if (arg.kind == StatementArgument::Kind::kUnbound) continue;
         hash.Byte(static_cast<std::uint8_t>(arg.kind == StatementArgument::Kind::kInt

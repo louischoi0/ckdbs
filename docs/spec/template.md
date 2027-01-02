@@ -233,7 +233,8 @@ a client's explicit transaction is** (`sched.md` §3, `txn.md` §5): a row an
 undecided writer holds parks the call, a walked write's slice boundary
 yields the core, and the call goes on from that statement. What the call has
 done is kept on the session across those dispatches
-(`Session::TemplateCallRun`) and never past the statement's end. **A call's
+(`Session::TemplateCallRun`) and never past the statement's end. Each body
+statement has a claim-first re-run of its own (`txn.md` §5). **A call's
 lock waits share one fault net** (`lock_wait_fault_net_ms`, 1 s): the
 deadline is the dispatched statement's, which is the call, so three body
 statements that each wait 0.4 s are refused where three statements of a
@@ -299,7 +300,8 @@ re-run the statement was owed, so the session is never left in a failed
 transaction. A refused commit names the template and `at its commit`. A
 `TxnConflict` is retryable and the call is the unit of retry; the server
 retries no call (CN-11 O8). A commit whose durability was refused is
-`UNKNOWN_OUTCOME` as any commit's is (`txn.md` §6).
+`UNKNOWN_OUTCOME` as any commit's is (`txn.md` §6), and its text names the
+template and claims no rollback, since the commit may be durable.
 
 `txn_lifetime_ceiling_ms` bounds a call as it bounds any explicit
 transaction.

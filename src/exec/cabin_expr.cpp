@@ -262,6 +262,24 @@ StatusOr<CabinTerm> CompileCall(const parser::FunctionCall& call, const catalog:
     return term;
 }
 
+// A predicate's literal as the Cabin keeps it, of type `as`.
+Status LowerLiteral(const catalog::SysColumnRow& as, parser::AstValue& literal) {
+    if (Status s = CoerceLiteralToColumn(as, literal); !s.ok()) {
+        return s.WithContext("a cabin predicate's literal" + At(literal.byte_offset));
+    }
+    // An integer's digit text is kept only where it is the value - a literal
+    // past int64, which coercion admits on a uint64 column alone, as unsigned
+    // digits - and dropped everywhere else, where `int_val` is (row_codec.hpp's
+    // `ValueAsUint64`). Kept as written, `-5`'s text was stored, then refused
+    // by the reader, and its relation failed every fill.
+    if (literal.type == parser::ValueType::kInt) {
+        literal.raw_int_text = parser::IntLiteralWrapped(literal)
+                                   ? CanonicalDigits(literal.raw_int_text)
+                                   : std::string();
+    }
+    return Status::OK();
+}
+
 StatusOr<CabinConjunct> CompileConjunct(const parser::Condition& cond,
                                         const catalog::Schema& schema,
                                         catalog::Catalog* catalog) {
@@ -335,19 +353,7 @@ StatusOr<CabinConjunct> CompileConjunct(const parser::Condition& cond,
     } else {
         as.type_val = out.type_val;
     }
-    if (Status s = CoerceLiteralToColumn(as, out.literal); !s.ok()) {
-        return s.WithContext("a cabin predicate's literal" + At(out.literal.byte_offset));
-    }
-    // An integer's digit text is kept only where it is the value - a literal
-    // past int64, which coercion admits on a uint64 column alone, as unsigned
-    // digits - and dropped everywhere else, where `int_val` is (row_codec.hpp's
-    // `ValueAsUint64`). Kept as written, `-5`'s text was stored, then refused
-    // by the reader, and its relation failed every fill.
-    if (out.literal.type == parser::ValueType::kInt) {
-        out.literal.raw_int_text = parser::IntLiteralWrapped(out.literal)
-                                       ? CanonicalDigits(out.literal.raw_int_text)
-                                       : std::string();
-    }
+    if (Status s = LowerLiteral(as, out.literal); !s.ok()) return s;
     return out;
 }
 
@@ -628,24 +634,114 @@ StatusOr<CompiledCabinExpr> CompileCabinExpr(const parser::CabinStmt& stmt,
     return f;
 }
 
-std::optional<std::string> UnresolvedExtensionKeyText(const parser::CabinStmt& stmt,
-                                                      const catalog::Schema& schema) {
-    if (stmt.shape != catalog::kCabinShapeExpression || !stmt.expr.has_value() ||
-        stmt.expr->name.find('.') == std::string::npos) {
-        return std::nullopt;
-    }
+namespace {
+
+bool IsQualified(const parser::FunctionCall& call) {
+    return call.name.find('.') != std::string::npos;
+}
+
+// `CabinTermText` of a qualified call that is not resolved: lower-cased, over
+// the columns' positions. Nullopt where a column does not resolve.
+std::optional<std::string> UnresolvedCallText(const parser::FunctionCall& call,
+                                              const catalog::Schema& schema) {
     std::string out;
-    for (const char c : stmt.expr->name) {
+    for (const char c : call.name) {
         out += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     }
     out += '(';
-    for (std::size_t i = 0; i < stmt.expr->args.size(); ++i) {
-        auto pos = ResolveColumn(schema, stmt.expr->args[i]);
+    for (std::size_t i = 0; i < call.args.size(); ++i) {
+        auto pos = ResolveColumn(schema, call.args[i]);
         if (!pos.ok()) return std::nullopt;
         if (i > 0) out += ',';
         out += "$" + std::to_string(pos.value());
     }
     return out + ')';
+}
+
+// Every text `cond` could have been stored as. One where its term resolves;
+// for a qualified call compared with a literal, one a type the function's
+// result may have been, since the literal was stored in that type's form.
+std::vector<std::string> ConjunctTextsUnresolved(const parser::Condition& cond,
+                                                 const catalog::Schema& schema) {
+    std::vector<std::string> out;
+    if (!cond.lhs_fn.has_value() || !IsQualified(*cond.lhs_fn)) {
+        auto c = CompileConjunct(cond, schema, /*catalog=*/nullptr);
+        if (c.ok()) out.push_back(CabinConjunctText(c.value()));
+        return out;
+    }
+    if (cond.has_subquery() || cond.rhs_fn.has_value() || cond.rhs_expr() != nullptr ||
+        cond.kind != parser::PredicateKind::kCompareFunction ||
+        cond.rhs_kind != parser::RhsKind::kLiteral) {
+        return out;
+    }
+    const std::optional<std::string> term = UnresolvedCallText(*cond.lhs_fn, schema);
+    if (!term.has_value()) return out;
+    const std::string head = *term + ' ' + std::string(OpText(cond.op));
+    if (!TakesLiteral(cond.op)) {
+        out.push_back(head);
+        return out;
+    }
+    for (std::uint32_t type = catalog::kTypeValInt8; type <= catalog::kTypeValVector; ++type) {
+        catalog::SysColumnRow as{};
+        as.type_val = type;
+        parser::AstValue literal = cond.val;
+        if (!LowerLiteral(as, literal).ok()) continue;
+        std::string text = head + ' ';
+        AppendLiteral(text, literal, /*masked=*/false);
+        if (std::find(out.begin(), out.end(), text) == out.end()) out.push_back(std::move(text));
+    }
+    return out;
+}
+
+// A stored predicate's conjuncts, each its own text, no function resolved;
+// empty for a text that is not one.
+std::vector<std::string_view> StoredConjuncts(std::string_view text) {
+    std::vector<std::string_view> out;
+    Reader r{text, 0, nullptr, {}, {}};
+    do {
+        const std::size_t begin = r.pos;
+        r.Until(' ');  // the term, which holds no space
+        if (!r.Eat(" ")) return {};
+        const std::string_view op = r.Until(' ');
+        if (op != OpText(parser::CompareOp::kIsNull) &&
+            op != OpText(parser::CompareOp::kIsNotNull)) {
+            parser::AstValue literal;
+            if (!r.Eat(" ") || !ReadLiteral(r, literal)) return {};
+        }
+        out.push_back(text.substr(begin, r.pos - begin));
+    } while (r.Eat(" AND "));
+    return r.AtEnd() ? out : std::vector<std::string_view>{};
+}
+
+}  // namespace
+
+bool NamesExtensionFunction(const parser::CabinStmt& stmt) {
+    if (stmt.expr.has_value()) return IsQualified(*stmt.expr);
+    return std::any_of(stmt.predicate.begin(), stmt.predicate.end(), [](const auto& cond) {
+        return cond.lhs_fn.has_value() && IsQualified(*cond.lhs_fn);
+    });
+}
+
+bool StoredKeyIs(const parser::CabinStmt& stmt, const catalog::Schema& schema,
+                 std::string_view stored) {
+    if (stmt.shape == catalog::kCabinShapeExpression) {
+        return stmt.expr.has_value() && UnresolvedCallText(*stmt.expr, schema) == stored;
+    }
+    // The stored conjuncts are sorted and each once; the statement's are as
+    // written. One set where each names one of the other.
+    const std::vector<std::string_view> conjuncts = StoredConjuncts(stored);
+    std::vector<bool> named(conjuncts.size(), false);
+    for (const parser::Condition& cond : stmt.predicate) {
+        bool any = false;
+        for (const std::string& text : ConjunctTextsUnresolved(cond, schema)) {
+            const auto at = std::find(conjuncts.begin(), conjuncts.end(), text);
+            if (at == conjuncts.end()) continue;
+            named[static_cast<std::size_t>(at - conjuncts.begin())] = true;
+            any = true;
+        }
+        if (!any) return false;
+    }
+    return !conjuncts.empty() && std::find(named.begin(), named.end(), false) == named.end();
 }
 
 StatusOr<CompiledCabinExpr> DecodeCabinExpr(std::uint8_t shape, std::string_view text,

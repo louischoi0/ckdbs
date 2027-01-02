@@ -121,6 +121,27 @@ TEST(ExtensionRegistryTest, AModuleBreakingTheContractIsKeptOutAndSaysWhy) {
     const Function wide_list[] = {wide};
     EXPECT_FALSE(LinkExtension(ModuleOf(wide_list)).valid());
 
+    Function no_type = kGood;
+    no_type.result_type_val = 0;
+    const Function no_type_list[] = {no_type};
+    EXPECT_NE(LinkExtension(ModuleOf(no_type_list)).problem.find("unknown result type 0"),
+              std::string::npos);
+    no_type = kGood;
+    no_type.arg_type_val = 99;
+    const Function bad_argument_list[] = {no_type};
+    EXPECT_NE(LinkExtension(ModuleOf(bad_argument_list)).problem.find("unknown argument type 99"),
+              std::string::npos);
+
+    Function two_covered = kGood;
+    two_covered.arity = 2;
+    two_covered.cover = [](std::int64_t low, std::int64_t high, std::int64_t& first,
+                           std::int64_t& last) {
+        first = low;
+        last = high;
+    };
+    const Function covered_list[] = {two_covered};
+    EXPECT_NE(LinkExtension(ModuleOf(covered_list)).problem.find("cover"), std::string::npos);
+
     Function same = kGood;
     same.name = "F";
     const Function twice[] = {kGood, same};
@@ -280,6 +301,19 @@ TEST_F(ExtensionDispatchTest, DropIsRestrictedByAStoredTextNamingTheExtension) {
     EXPECT_NE(refused.response.find("RESTRICT"), std::string::npos) << refused.response;
     EXPECT_EQ(Run("SELECT id FROM big"), Run("SELECT id FROM t WHERE id BETWEEN 2 AND 3"));
     Ok("DROP VIEW big");
+    Ok("DROP EXTENSION bucket");
+}
+
+// A template's statements compile at every call, so a drop under one would
+// leave a `CALL` that is refused half way through its body.
+TEST_F(ExtensionDispatchTest, DropIsRestrictedByATemplatesBody) {
+    Ok("CREATE EXTENSION bucket");
+    Ok("CREATE TEMPLATE zero (b int64) AS DELETE FROM t WHERE bucket.thousand(v) = $b; END");
+    const DispatchOutcome refused = Do("DROP EXTENSION bucket");
+    EXPECT_EQ(refused.status.code(), StatusCode::kInvalidArgument) << refused.response;
+    EXPECT_NE(refused.response.find("template 'zero'"), std::string::npos) << refused.response;
+    Ok("CALL zero(1)");
+    Ok("DROP TEMPLATE zero");
     Ok("DROP EXTENSION bucket");
 }
 
@@ -571,6 +605,48 @@ TEST_F(ExtensionCabinTest, ACabinKeyedByAnUnavailableModuleCanBeDropped) {
         Ok("INSERT INTO t VALUES (3000)");
         Ok("DROP EXTENSION bucket");
     }
+}
+
+// 14-2 (a): a predicate Cabin is found by its stored text too, its literal in
+// whatever form the absent function's result type gave it.
+TEST_F(ExtensionCabinTest, APredicateCabinOfAnUnavailableModuleCanBeDropped) {
+    Ok("CREATE CABIN ON t (v > 0 AND bucket.thousand(v) = 1)");
+    Ok("CREATE CABIN ON t (bucket.thousand(v) = 2)");
+    auto hidden = ext::ScopedLinkedOverrideForTest::Hide("bucket");
+    Reopen();
+    ASSERT_EQ(CodeOfQuery("INSERT INTO t VALUES (3000)"), StatusCode::kUnsupported);
+    // Another literal, operator or conjunct is another key, and drops nothing.
+    for (const char* other :
+         {"bucket.thousand(v) = 1", "bucket.thousand(v) != 2", "bucket.thousand(v) = 3",
+          "bucket.thousand(id) = 2", "bucket.thousand(v) = 2 AND v > 0",
+          "bucket.thousand(v) = 2 AND bucket.thousand(v) = 1", "bucket.thousand(v)"}) {
+        EXPECT_EQ(CodeOfQuery(std::string("DROP CABIN ON t (") + other + ")"),
+                  StatusCode::kUnsupported)
+            << other;
+    }
+    for (const char* key :
+         {"Bucket.Thousand(v) = 1 AND v > 0 AND v > 0", "bucket.thousand(v) = 2"}) {
+        const std::string dropped = Run(std::string("DROP CABIN ON t (") + key + ")");
+        EXPECT_EQ(dropped.rfind("DROPPED CABIN on=t cabin_id=", 0), 0u) << dropped;
+    }
+    Ok("INSERT INTO t VALUES (3000)");
+}
+
+// 14-2 (b): the module stands and is created, its function is gone. The
+// compile's refusal is `InvalidArgument`, and the Cabin is droppable still.
+TEST_F(ExtensionCabinTest, ACabinWhoseFunctionIsGoneCanBeDropped) {
+    Ok("CREATE CABIN ON t (bucket.thousand(v))");
+    Ok("CREATE CABIN ON t (bucket.thousand(v) = 1)");
+    auto hidden = ext::ScopedLinkedOverrideForTest::Hide("bucket.thousand");
+    Reopen();
+    ASSERT_EQ(CodeOfQuery(kEq), StatusCode::kInvalidArgument);
+    ASSERT_EQ(CodeOfQuery("INSERT INTO t VALUES (3000)"), StatusCode::kUnsupported);
+    EXPECT_EQ(CodeOfQuery("DROP CABIN ON t (bucket.thousand(id, v))"),
+              StatusCode::kInvalidArgument);
+    Ok("DROP CABIN ON t (bucket.thousand(v))");
+    ASSERT_EQ(CodeOfQuery("INSERT INTO t VALUES (3000)"), StatusCode::kUnsupported);
+    Ok("DROP CABIN ON t (bucket.thousand(v) = 1)");
+    Ok("INSERT INTO t VALUES (3000)");
 }
 
 TEST_F(ExtensionCabinTest, ACabinKeyedByAnotherInterfaceVersionBlocksWritesToo) {

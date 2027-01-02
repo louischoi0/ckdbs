@@ -405,6 +405,12 @@ TEST(TemplateParseTest, AlterTemplateReadsItsThreeFormsAndRefusesAtTheByte) {
     // The clause ends at its `)`: a comment after it is not stored with it.
     auto commented =
         ParseAlterTemplate("ALTER TEMPLATE pay REPLAN STATEMENT 1 PLAN (ACCESS t SCAN) -- why\n;");
+    // Nor of one inside it, which on one line would comment out the `)`.
+    auto inside = ParseAlterTemplate(
+        "ALTER TEMPLATE pay REPLAN STATEMENT 1 PLAN (ORDER (a, b) -- small (one) first\n"
+        "  ACCESS b SCAN)");
+    ASSERT_TRUE(inside.ok()) << inside.status().message();
+    EXPECT_EQ(inside.value().clause, "PLAN (ORDER (a, b) ACCESS b SCAN)");
     ASSERT_TRUE(commented.ok()) << commented.status().message();
     EXPECT_EQ(commented.value().clause, "PLAN (ACCESS t SCAN)");
 

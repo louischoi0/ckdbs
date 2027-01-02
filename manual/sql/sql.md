@@ -1050,7 +1050,7 @@ refuse one by name. Calling a function of a linked extension that is not
 created is refused `Unsupported`, naming `CREATE EXTENSION`; an unknown
 extension or function is `InvalidArgument`. Both statements are admin and
 autocommit only. `DROP EXTENSION` is refused while a view, plan, Cabin
-key, assertion or Transition names one of its functions. `SELECT * FROM
+key, assertion, Transition or template names one of its functions. `SELECT * FROM
 sys.extensions` and `sys.functions` list what is linked, created and
 callable (`docs/spec/extension.md`, `manual/extension/README.md`).
 An extension created in a server whose build no longer links its module, or
@@ -1935,7 +1935,11 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
   literals written `?`, its relations as written and in the order the plan
   runs them. `DROP PLAN <name>` (admin or the `plan` capability, outside a transaction) removes
   one; the shape's next run then chooses again and that choice is
-  captured. Dropping a table removes the plans that name it.
+  captured. Dropping a table removes the plans that name it. **A table that
+  is empty or nearly so has a published size too**: a join first run before
+  its tables are loaded - by a deployment's smoke test, say - is captured in
+  the order chosen for those sizes, and keeps it after the load. Drop such
+  plans once the data is in.
   `join_order = planned` chooses at every run instead: the statistics move
   in steps (each about +-30 %) published at most once a second, so a
   statement keeps its plan until its data has moved well past that.
@@ -2007,7 +2011,10 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
     (...)`.
   - **A `WHEN` rule** reads the statement's values: `ARG(k)` is its k-th
     literal, counted from 1 in the order written (a `LIMIT`'s number is one
-    too; `NULL` is not). A rule is comparisons (`=`, `!=`, `<`, `<=`, `>`,
+    too; `NULL` is not). A `SELECT`'s literals are counted from its `FROM`
+    on: one in the select list, as the vector of `l2_distance(v, '[1, 2]')`,
+    is not counted, since the select list is no part of what a plan is
+    attached to. A rule is comparisons (`=`, `!=`, `<`, `<=`, `>`,
     `>=`) joined by `AND`. Integers can be added and subtracted
     (`ARG(2) - ARG(1) <= 64`); a string can only be compared with `=` or
     `!=` (`ARG(1) = 'gold'`), and a number with a decimal point is compared
@@ -2149,7 +2156,7 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
     VARIANT rest ELSE ORDER (orders)
     ```
 
-    `ARG(k)` counts every literal of the statement in written order, the
+    `ARG(k)` counts every literal of the write in written order, the
     `SET` list's first: above, `ARG(1)` is `'closed'` and `ARG(2)` the
     batch. The pins are a `SELECT`'s: `TUPLE_KEY` (the key, a list of
     keys, and on a `BTREE` table a range of the key), `INDEX [<name>]` (on
@@ -3166,7 +3173,7 @@ Verified in `HandleBegin` / `HandleCommit` / `HandleRollback` /
   promise retroactively, because the window it spent is spent.
   `BEGIN [TRANSACTION] [ISOLATION LEVEL <level>] [DURABILITY <class>]`
   overrides for one transaction, and the two clauses may be written in
-  either order. Three rungs: the server's configured class, then the
+  either order, each once (a clause written twice is refused). Three rungs: the server's configured class, then the
   session's, then the transaction's.
 - **`RESET SESSION`** (verified in `HandleReset`; reply `RESET SESSION`)
   returns the connection to what a new one has: `SET ISOLATION LEVEL`,

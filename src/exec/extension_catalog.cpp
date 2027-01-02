@@ -2,6 +2,7 @@
 
 #include "kds/exec/declaration_relation.hpp"
 #include "kds/exec/plan_catalog.hpp"
+#include "kds/exec/template_catalog.hpp"
 #include "kds/parser/lexer.hpp"
 
 namespace kds::exec {
@@ -189,6 +190,14 @@ StatusOr<std::optional<std::string>> ExtensionDependant(catalog::Catalog& catalo
     if (!views.ok()) return views.status();
     for (const catalog::ViewDef& view : views.value()) {
         if (TextNamesExtension(view.text, ext_name)) return std::optional<std::string>("view '" + view.name + "'");
+    }
+    // Each name's standing row, not one an `ALTER TEMPLATE` superseded.
+    auto templates = ListTemplates(catalog, store);
+    if (!templates.ok()) return templates.status();
+    for (const TemplateRow& row : templates.value()) {
+        if (TextNamesExtension(row.source, ext_name)) {
+            return std::optional<std::string>("template '" + row.name + "'");
+        }
     }
     struct Source {
         catalog::Oid rel;
