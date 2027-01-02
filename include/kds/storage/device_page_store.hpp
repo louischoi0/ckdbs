@@ -985,12 +985,13 @@ public:
         after_map_copy_for_test_ = std::move(hook);
     }
 
-    // Pin accounting (MG04). Live pins across all frames, and the highest
-    // that count has ever been - the number the per-operation ceiling
-    // decision needs measured rather than assumed.
-    std::size_t live_pins() const noexcept override {
-        return live_pins_.load(std::memory_order_relaxed);
-    }
+    // Pin accounting (MG04). Live pins across all frames, summed by a walk
+    // of the frame table (no production caller), and the highest that count
+    // has ever been - the number the per-operation ceiling decision needs
+    // measured rather than assumed. **The high water is a debug build's**:
+    // keeping it costs every fetch a write to a word all cores share, and a
+    // release build answers 0.
+    std::size_t live_pins() const noexcept override;
     std::size_t pin_high_water() const noexcept {
         return pin_high_water_.load(std::memory_order_relaxed);
     }
@@ -2049,7 +2050,8 @@ private:
     // given back at a window's end under none (`EndNoRefuseWindow`).
     std::atomic<std::size_t> window_promised_{0};
     // Atomic, as `pin_high_water_` and `dirty_gens_` are: a stripe holder
-    // moves them beside the holders of other stripes.
+    // moves them beside the holders of other stripes. Moved by a debug build
+    // alone, for the ceiling (`CountPin`).
     std::atomic<std::size_t> live_pins_{0};
     // The source of every `Frame::dirty_gen` (AT-S8 step 1b): each mark
     // takes the next value, whichever stripe its holder has.
@@ -2134,7 +2136,24 @@ private:
         void Add(std::uint64_t n = 1) noexcept { value.fetch_add(n, std::memory_order_relaxed); }
         std::uint64_t Load() const noexcept { return value.load(std::memory_order_relaxed); }
     };
-    Counter hits_, misses_, reclaimed_inline_, reclaimed_background_, batches_inline_,
+    // Every fetch on every core counts a hit, so each core has its own line:
+    // 64 is `kMaxCores` (superblock.hpp, which this layer does not include).
+    struct HitCounter {
+        struct alignas(64) Cell {
+            std::atomic<std::uint64_t> value{0};
+        };
+        std::array<Cell, 64> cells;
+        void Add() noexcept {
+            cells[CurrentCore() % cells.size()].value.fetch_add(1, std::memory_order_relaxed);
+        }
+        std::uint64_t Load() const noexcept {
+            std::uint64_t sum = 0;
+            for (const Cell& c : cells) sum += c.value.load(std::memory_order_relaxed);
+            return sum;
+        }
+    };
+    HitCounter hits_;
+    Counter misses_, reclaimed_inline_, reclaimed_background_, batches_inline_,
         batches_background_, batches_partial_, batch_steps_, batch_steps_background_,
         dirty_queued_, dirty_drained_, refused_, would_wait_, ahead_asked_, fetch_images_logged_,
         fetch_image_bytes_logged_, hinted_, hinted_used_, hinted_untouched_;
