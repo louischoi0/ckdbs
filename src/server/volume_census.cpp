@@ -144,8 +144,9 @@ bool IsCatalogRelation(catalog::Oid oid) {
 }
 
 void WalkRelation(Marker& marker, PageReclaimer& reclaimer, catalog::Oid oid,
-                  catalog::PendingRoots roots, const std::string& root) {
-    auto reach = reclaimer.ReachFrom(oid, roots);
+                  catalog::PendingRoots roots, const std::string& root,
+                  bool oid_reissuable = false) {
+    auto reach = reclaimer.ReachFrom(oid, roots, oid_reissuable);
     if (!reach.ok()) {
         marker.Refuse(root + " does not walk: " + reach.status().message());
         return;
@@ -248,10 +249,10 @@ StatusOr<VolumeCensus> RunVolumeCensus(storage::DevicePageStore& store, catalog:
 
     // A create that did not stand, still owed by the reclaim: its pages are
     // reached through the job that will free them, as a tombstone's are.
-    for (const catalog::Catalog::PendingReclaim& owed : reclaimer.UndoneCreates()) {
+    for (const PageReclaimer::UndoneCreate& owed : reclaimer.UndoneCreates()) {
         marker.Root("undone_create");
         WalkRelation(marker, reclaimer, owed.oid, owed.roots,
-                     "uncommitted create oid=" + std::to_string(owed.oid));
+                     "uncommitted create oid=" + std::to_string(owed.oid), owed.oid_reissuable);
     }
 
     auto assertions = exec::ListAssertionTargets(catalog, store);

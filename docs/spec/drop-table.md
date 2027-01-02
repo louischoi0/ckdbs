@@ -74,7 +74,12 @@ idempotent (BF-R7). A freed id comes back through the store's free list
   oid is issued again after a restart (`page.md` §2a), so a relation
   created before the mount's job runs can carry the loser's oid on every
   page, and a reclaim by owner would free it
-  (`VolumeCensusTest.ACrashLosersReclaimSparesARelationThatTookItsOid`);
+  (`VolumeCensusTest.ACrashLosersReclaimSparesARelationThatTookItsOid`).
+  For the same reason the job takes nothing that is kept under the oid: not
+  the leaves the new relation unlinked and has pending, whose links lead into
+  its live tree, and not its index jobs, its var-heap reuse notes or its
+  statistics
+  (`VolumeCensusTest.ACrashLosersReclaimLeavesItsOidsTakersUnlinkedLeavesAlone`);
 - a refused catalog report's page;
 - a previous run's undo pages (UP4);
 - a dropped assertion's Bound Cabin chain;
