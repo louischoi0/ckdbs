@@ -1,10 +1,12 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
 #include <new>
 #include <optional>
+#include <utility>
 
 #include "kds/base/common.hpp"
 
@@ -55,27 +57,33 @@ static_assert(EncodeRowid(Rowid{0xFFFFFFFFu, 0xFFFFu}) < (std::uint64_t{1} << 48
 // its index entry and the key may be another slot's by then. One thread's.
 //
 // A word is the rowid under 16 more bits of the key's hash; 0 is empty, since
-// no heap page is page 0. The memory is zero pages the kernel maps at first
-// touch.
+// no heap page is page 0. The table starts at 4 KiB and grows eightfold, up to
+// 1 MiB, each time half its words are used, so a heap of few rows keeps a
+// small one; a growth starts empty.
 class RowidHints {
 public:
-    static constexpr unsigned kSlotBits = 17;  // 1 MiB when every word is used
+    static constexpr unsigned kMinSlotBits = 9;   // 4 KiB
+    static constexpr unsigned kMaxSlotBits = 17;  // 1 MiB
 
-    RowidHints()
-        : words_(static_cast<std::uint64_t*>(
-              std::calloc(std::size_t{1} << kSlotBits, sizeof(std::uint64_t)))) {
+    RowidHints() : words_(Table(kMinSlotBits)) {
         if (words_ == nullptr) throw std::bad_alloc();
     }
 
+    std::size_t bytes() const noexcept { return (std::size_t{1} << slot_bits_) * sizeof(std::uint64_t); }
+
     std::optional<std::uint64_t> Find(std::uint64_t tuple_key) const noexcept {
         const std::uint64_t hash = Hash(tuple_key);
-        const std::uint64_t word = words_.get()[hash >> (64 - kSlotBits)];
+        const std::uint64_t word = words_.get()[hash >> (64 - slot_bits_)];
         if (word == 0 || (word >> kRowidBits) != Tag(hash)) return std::nullopt;
         return word & ((std::uint64_t{1} << kRowidBits) - 1);
     }
     void Set(std::uint64_t tuple_key, std::uint64_t rowid) noexcept {
         const std::uint64_t hash = Hash(tuple_key);
-        words_.get()[hash >> (64 - kSlotBits)] = Tag(hash) << kRowidBits | rowid;
+        if (words_.get()[hash >> (64 - slot_bits_)] == 0 &&
+            ++used_ > (std::size_t{1} << slot_bits_) / 2 && slot_bits_ < kMaxSlotBits) {
+            Grow();
+        }
+        words_.get()[hash >> (64 - slot_bits_)] = Tag(hash) << kRowidBits | rowid;
     }
 
 private:
@@ -84,12 +92,27 @@ private:
         return key * 0x9E3779B97F4A7C15u;
     }
     static constexpr std::uint64_t Tag(std::uint64_t hash) noexcept {
-        return (hash >> (64 - kSlotBits - 16)) & 0xFFFF;
+        return (hash >> (64 - kMaxSlotBits - 16)) & 0xFFFF;  // below every size's slot bits
     }
     struct Free {
         void operator()(std::uint64_t* p) const noexcept { std::free(p); }
     };
-    std::unique_ptr<std::uint64_t, Free> words_;
+    using Words = std::unique_ptr<std::uint64_t, Free>;
+    static Words Table(unsigned slot_bits) noexcept {
+        return Words(static_cast<std::uint64_t*>(
+            std::calloc(std::size_t{1} << slot_bits, sizeof(std::uint64_t))));
+    }
+    void Grow() noexcept {
+        const unsigned bits = std::min(slot_bits_ + 3, kMaxSlotBits);
+        Words grown = Table(bits);
+        if (grown == nullptr) return;  // the table it has serves on
+        words_ = std::move(grown);
+        slot_bits_ = bits;
+        used_ = 1;  // the word the caller sets
+    }
+    Words words_;
+    unsigned slot_bits_ = kMinSlotBits;
+    std::size_t used_ = 0;  // words not empty
 };
 
 }  // namespace kds::heap

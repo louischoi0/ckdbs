@@ -140,8 +140,11 @@ public:
 private:
     struct Relation {
         std::unordered_map<std::uint32_t, Filling> filling;
-        // Encoded rowids, so a slot the release finds free again is one hint.
-        std::set<std::uint64_t> free;
+        // The free slots, 64 consecutive rowids a word: key `rowid / 64`, bit
+        // `rowid % 64`, no word zero. A slot the release finds free again is
+        // one hint, and a page's slots take a few entries however many are
+        // free, so the whole is a small part of the heap it describes.
+        std::map<std::uint64_t, std::uint64_t> free;
         // The dead heads, first key to one past the last, disjoint. Inserts
         // are noted from the first `EnterWindow` on: `recent` holds the last
         // ones' keys, the n-th at n modulo its size.

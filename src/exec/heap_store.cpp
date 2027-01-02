@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstring>
 #include <string>
 
@@ -38,14 +39,17 @@ std::optional<heap::Rowid> HeapSpace::TakeFree(std::uint64_t oid) {
     auto rel = relations_.find(oid);
     if (rel == relations_.end() || rel->second.free.empty()) return std::nullopt;
     const auto first = rel->second.free.begin();
-    const heap::Rowid out = heap::DecodeRowid(*first);
-    rel->second.free.erase(first);
+    const auto bit = static_cast<std::uint64_t>(std::countr_zero(first->second));
+    const heap::Rowid out = heap::DecodeRowid(first->first * 64 + bit);
+    first->second &= first->second - 1;
+    if (first->second == 0) rel->second.free.erase(first);
     return out;
 }
 
 void HeapSpace::AddFree(std::uint64_t oid, heap::Rowid rowid) {
     std::lock_guard<std::mutex> lock(mu_);
-    relations_[oid].free.insert(heap::EncodeRowid(rowid));
+    const std::uint64_t word = heap::EncodeRowid(rowid);
+    relations_[oid].free[word / 64] |= std::uint64_t{1} << (word % 64);
 }
 
 void HeapSpace::NoteDead(std::uint64_t oid) {
