@@ -249,11 +249,19 @@ TemplateRow ToRow(DeclarationRow&& row) {
     return out;
 }
 
-// A clause as one line: a stored plan is a line of the row's head.
+// A clause as one line: a stored plan is a line of the row's head. What
+// stands between two tokens becomes spaces, a `--` comment one: on one line
+// it would run to the clause's end and take the closing `)` with it.
 std::string OneLine(std::string_view clause) {
-    std::string out(clause);
-    for (char& c : out) {
-        if (c == '\n' || c == '\r' || c == '\t') c = ' ';
+    std::string out;
+    parser::Lexer lexer(clause);
+    std::size_t end = 0;
+    for (Token tok = lexer.Next(); tok.type != TokenType::kEof && tok.type != TokenType::kError;
+         tok = lexer.Next()) {
+        const std::string_view gap = clause.substr(end, tok.byte_offset - end);
+        out.append(gap.find("--") == std::string_view::npos ? gap.size() : 1, ' ');
+        out.append(clause.substr(tok.byte_offset, tok.length));
+        end = EndOf(tok);
     }
     return out;
 }
