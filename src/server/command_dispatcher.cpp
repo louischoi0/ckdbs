@@ -8342,7 +8342,7 @@ DispatchOutcome CommandDispatcher::HandleAlter(std::string_view line,
                       return old.status();
                   }
                   const Status r =
-                      catalog_.RenameColumn(oid.value(), stmt.old_column, stmt.new_name);
+                      catalog_.RenameColumn(oid.value(), stmt.old_column, stmt.new_name, own);
                   const auto at = [&](std::uint32_t byte) {
                       return r.WithMessage(r.message() + " (byte " + std::to_string(byte) + ")");
                   };
@@ -8351,6 +8351,8 @@ DispatchOutcome CommandDispatcher::HandleAlter(std::string_view line,
                       case StatusCode::kInvalidArgument:
                           return at(stmt.new_name_byte_offset);
                       case StatusCode::kNotFound:
+                      case StatusCode::kUnsupported:  // an open transaction's column
+                      case StatusCode::kTxnConflict:
                           return at(stmt.old_column_byte_offset);
                       default:
                           return r;

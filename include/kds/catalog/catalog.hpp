@@ -29,6 +29,7 @@ namespace kds::txn {
 // manager and the
 // checkpointer in behind it, into every translation unit that names a
 // relation.
+class Transaction;
 class TransactionManager;
 }  // namespace kds::txn
 
@@ -660,7 +661,12 @@ public:
     // `txn::kNoTrxId`: it only classifies a refusal (`CheckNameFree`).
     Status RenameTable(Oid table_oid, std::string_view new_name,
                        std::uint64_t own_trx_id = txn::kNoTrxId);
-    Status RenameColumn(Oid table_oid, std::string_view old_name, std::string_view new_name);
+    // `own` is the renaming session's open transaction, or null. **A live
+    // column whose row an open transaction rewrote is not renamed**: its
+    // rollback puts the row's whole prior image back, the name with it
+    // (AUDIT_001 15-4) - `Unsupported` for `own`, `TxnConflict` for another.
+    Status RenameColumn(Oid table_oid, std::string_view old_name, std::string_view new_name,
+                        const txn::Transaction* own = nullptr);
 
     // `ALTER TABLE ... DROP COLUMN` (BW-R6, BW-R7 of
     // `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`): the

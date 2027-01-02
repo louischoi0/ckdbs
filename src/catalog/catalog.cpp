@@ -1999,7 +1999,7 @@ Status Catalog::RenameTable(Oid table_oid, std::string_view new_name,
 }
 
 Status Catalog::RenameColumn(Oid table_oid, std::string_view old_name,
-                             std::string_view new_name) {
+                             std::string_view new_name, const txn::Transaction* own) {
     if (Status s = CheckNameFits("column", new_name); !s.ok()) return s;
 
     // Sibling collision and old-name existence in one read, and the rewrite,
@@ -2026,10 +2026,13 @@ Status Catalog::RenameColumn(Oid table_oid, std::string_view old_name,
     std::size_t old_matches = 0;
     std::uint32_t old_pos = 0;
     std::string old_stored;  // the renamed column's name as declared
+    std::uint64_t old_writer = txn::kNoTrxId;
+    PageId old_page = kInvalidPageId;
+    std::uint16_t old_slot = 0;
     std::string holder;      // the colliding column's name as declared
     auto scanned = ForFirstRow<SysColumnRow>(
         store_, kCatalogPageColumns,
-        [&](SysColumnRow& row, heap::PageView&, PageId, std::uint16_t,
+        [&](SysColumnRow& row, heap::PageView&, PageId page_id, std::uint16_t slot,
             const heap::PageView::Tuple& tuple) -> StatusOr<bool> {
             if (row.rel_id != table_oid) return false;
             if (tuple.deleted && settled(tuple.trx_id)) return false;  // ScanAll's rule
@@ -2047,6 +2050,9 @@ Status Catalog::RenameColumn(Oid table_oid, std::string_view old_name,
                 if (old_matches++ == 0) {
                     old_pos = row.pos;
                     old_stored = NameView(row.name);
+                    old_writer = tuple.trx_id;
+                    old_page = page_id;
+                    old_slot = slot;
                 }
                 return false;
             }
@@ -2065,6 +2071,26 @@ Status Catalog::RenameColumn(Oid table_oid, std::string_view old_name,
         return Status::InvalidArgument("column name '" + std::string(old_name) +
                                        "' is ambiguous: " + std::to_string(old_matches) +
                                        " live columns have it ignoring case");
+    }
+    if (!settled(old_writer)) {
+        if (own == nullptr || own->id() != old_writer) {
+            return Status::TxnConflict("column '" + old_stored +
+                                       "' is being altered by another open transaction - retry "
+                                       "once it ends");
+        }
+        // The transaction's first write of the row decides what its rollback
+        // leaves: an insert, or an overwrite of a dropped column's row, takes
+        // the column away whole, and its rename with it.
+        for (const txn::TrailEntry& wrote : own->trail()) {
+            if (wrote.page_id != old_page || wrote.slot != old_slot) continue;
+            if (wrote.action != txn::TrailAction::kOverwrite) break;
+            auto prior = SysColumnRow::Decode(wrote.image);
+            if (!prior.ok()) return prior.status();
+            if (prior.value().dropped()) break;
+            return Status::Unsupported("column '" + old_stored +
+                                       "' was altered by this transaction, whose rollback would "
+                                       "undo the rename - end the transaction first");
+        }
     }
     if (!holder.empty()) {
         return Status::AlreadyExists("the relation already has a column named '" + holder +
