@@ -1517,7 +1517,7 @@ StatusOr<PageId> DevicePageStore::ClaimNextFreeIdLocked(std::uint32_t* missing_r
             // **A listed id is the free list's, never the cursor's** (BF-R6):
             // only the pop tests it against a fault in flight, and a
             // headerless create must never take one.
-            if (free_list_.count(id) != 0) {
+            if (free_list_.count(id) != 0 || withheld_frees_.count(id) != 0) {
                 candidate = id + 1;
                 continue;
             }
@@ -1581,6 +1581,7 @@ StatusOr<DevicePageStore::ClaimOutcome> DevicePageStore::ClaimNamedIdLocked(Page
         // list with this claim, so no pop hands it out a second time
         // (BF-R6).
         if (free_list_.erase(page_id) != 0) NoteFreeListSize();
+        withheld_frees_.erase(page_id);
     }
     MapRegion* mutable_pages = MutableRegion(FreeMapRegionOf(page_id));
     FreeMapAllocate(std::span<std::byte, kPageSize>(mutable_pages->free_map), bit);
@@ -1865,7 +1866,15 @@ void DevicePageStore::ReleaseClaim(PageId page_id, bool popped) noexcept {
     NoteFreeListSize();
 }
 
-StatusOr<PageStore::FreeOutcome> DevicePageStore::FreePage(PageId page_id) {
+void DevicePageStore::ListWithheldFrees() {
+    AssertNotUnderMapHold("ListWithheldFrees");
+    LatchGuard map(map_latch());
+    free_list_.merge(withheld_frees_);
+    NoteFreeListSize();
+}
+
+StatusOr<PageStore::FreeOutcome> DevicePageStore::FreePageInto(PageId page_id,
+                                                               std::set<PageId>& list) {
     if (page_id < system_floor_ || page_id >= kMaxPageCount || IsMapPageId(page_id)) {
         return Status::Corruption("DevicePageStore: page " + std::to_string(page_id) +
                                   " is a system or map page and is never freed");
@@ -1919,7 +1928,7 @@ StatusOr<PageStore::FreeOutcome> DevicePageStore::FreePage(PageId page_id) {
     pages->dirty = true;
     --allocated_pages_;
     ++pages_freed_;
-    free_list_.insert(page_id);
+    list.insert(page_id);
     NoteFreeListSize();
     if (log_ != nullptr && log_->enabled(LogLevel::kTrace)) {
         log_->Trace("pagestore", "freed page=" + std::to_string(page_id));

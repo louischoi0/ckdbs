@@ -804,7 +804,17 @@ public:
     // hold, and every accessor tests the bit under the frame table's hold
     // before it serves a frame - and no id is handed out while a fault on
     // it is in flight (the pop's `loading_` skip).
-    StatusOr<FreeOutcome> FreePage(PageId page_id) override;
+    StatusOr<FreeOutcome> FreePage(PageId page_id) override {
+        return FreePageInto(page_id, free_list_);
+    }
+    // `FreePage`, but the id is handed out by nothing until the caller has
+    // made the free durable and calls `ListWithheldFrees`: a chain's page,
+    // whose reuse ahead of its successors' durable frees would leave them
+    // allocated and unreachable after a crash (`server/page_reclaim.cpp`).
+    StatusOr<FreeOutcome> FreePageWithheld(PageId page_id) {
+        return FreePageInto(page_id, withheld_frees_);
+    }
+    void ListWithheldFrees();
 
     // BF-R11's store half: pages `FreePage` has freed, and creations served
     // from the free list rather than the cursor. Both rise only.
@@ -1360,6 +1370,10 @@ private:
     // `loading_` test, and to a headerless create. `ClaimNextFreeIdLocked`
     // passes over a listed id, and the pop takes the lowest first.
     std::set<PageId> free_list_;
+    // Freed by `FreePageWithheld` and not listed yet: neither the pop nor the
+    // cursor takes one. Under `map_latch_`.
+    std::set<PageId> withheld_frees_;
+    StatusOr<FreeOutcome> FreePageInto(PageId page_id, std::set<PageId>& list);
     // `free_list_.size()`, stored under `map_latch_` and read without it, so
     // a creation with nothing listed - the common case - takes no extra
     // hold. A stale zero skips one pop; a stale nonzero costs one hold.

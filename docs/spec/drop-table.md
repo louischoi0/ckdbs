@@ -45,8 +45,13 @@ freed nor walked through, and is counted `reclaim_skipped`.
     publishes its epoch before it reads the schema word.
 
 **The order** frees children before parents: leaves, then each internal
-level, with a map sync after each; each chain tail-first, a sync per page;
-the anchor last. Only once those frees are durable is the tombstone's word
+level, with a map sync after each; each chain - a heap's data pages, the
+var-heap's - tail-first, with a map sync before a free leaves the map region
+of the one before it; the anchor last. So the frees of a chain that are not
+durable yet share one map page, whose every image holds them as a suffix of
+the chain, and a crash leaves a prefix still linked from its head; an id of
+the chain is handed out again only after that sync, or its reuse would cut
+the chain ahead of pages the device still holds allocated. Only once those frees are durable is the tombstone's word
 cleared. A crash before the clear leaves the tombstone pending, and the
 next mount drives it again; the walk's owner check makes that re-drive
 idempotent (BF-R7). A freed id comes back through the store's free list

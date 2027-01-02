@@ -216,6 +216,29 @@ TEST_F(PageFreeTest, TheListIsAskedAheadOfTheCursor) {
     EXPECT_EQ(store_->pages_reused(), 1u);
 }
 
+TEST_F(PageFreeTest, AWithheldFreeIsHandedOutOnlyOnceListed) {
+    // A chain's page reused before its successors' frees are durable would
+    // leave those allocated and unreachable after a crash (AUDIT_001 06-2).
+    const PageId a = MakePage(std::byte{1});
+    const PageId b = MakePage(std::byte{2});
+    Reopen();  // the cursor is below both, so it is asked too
+    ASSERT_EQ(store_->FreePageWithheld(a).value(), FreeOutcome::kFreed);
+    ASSERT_EQ(store_->FreePageWithheld(b).value(), FreeOutcome::kFreed);
+    EXPECT_FALSE(store_->IsAllocated(a));
+    EXPECT_EQ(store_->FreePageWithheld(a).status().code(), StatusCode::kNotFound);
+
+    auto fresh = store_->CreateNew();
+    ASSERT_TRUE(fresh.ok());
+    EXPECT_GT(fresh.value().first, b) << "a withheld id was handed out";
+    fresh.value().second.Release();
+
+    ASSERT_TRUE(store_->PersistMaps().ok());
+    store_->ListWithheldFrees();
+    auto reused = store_->CreateNew();
+    ASSERT_TRUE(reused.ok());
+    EXPECT_EQ(reused.value().first, a);
+}
+
 TEST_F(PageFreeTest, AHeaderlessCreateNeverTakesAFreedIdAndZeroesADeadImageAfterARestart) {
     const PageId a = MakePage(std::byte{0x7E});
     ASSERT_EQ(store_->FreePage(a).value(), FreeOutcome::kFreed);

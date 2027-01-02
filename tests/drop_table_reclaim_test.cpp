@@ -419,7 +419,7 @@ struct Ledger {
     Dropped dropped;
     std::uint64_t keep_rows = 0;
 };
-Ledger TwoRelationsOneDropped(const fs::path& dir) {
+Ledger TwoRelationsOneDropped(const fs::path& dir, bool heap = false) {
     Ledger out;
     auto opened = Mount(dir, /*cores=*/1);
     EXPECT_TRUE(opened.ok()) << opened.status().message();
@@ -429,7 +429,8 @@ Ledger TwoRelationsOneDropped(const fs::path& dir) {
     Ok(db, "CREATE TABLE keep (id int64, v varchar)");
     Fill(db.dispatcher(), "keep", 500);
     out.keep_rows = 500;
-    Ok(db, "CREATE TABLE t (id int64, n int64, v varchar)");
+    Ok(db, heap ? "CREATE TABLE t (id int64 PRIMARY KEY, n int64, v varchar) HEAP"
+                : "CREATE TABLE t (id int64, n int64, v varchar)");
     for (int done = 0; done < 1500;) {
         std::string sql = "INSERT INTO t VALUES ";
         for (int k = 0; k < 100 && done < 1500; ++k, ++done) {
@@ -491,15 +492,15 @@ TEST(DropTableReclaimGateTest, AMountAtTwoCoresFreesNothingBeforeEveryCoreHasPub
                             << again.status().message();
 }
 
-TEST(DropTableReclaimCrashTest, AReclaimCutAnywhereIsFinishedByTheNextMount) {
+void CutAReclaimEverywhere(bool heap) {
     // Every cut a crash can make in a reclaim - after each free, after each
     // map sync, after the tombstone's clear - taken as a crash image and
     // mounted: the next mount drives the reclaim again and it ends with every
-    // page free, the live relation whole and nothing refused (BF-R7). The
-    // var-heap chain is freed tail-first, a sync a page, so a cut inside it
-    // leaves a prefix still linked from the root the tombstone names.
+    // page free, the live relation whole and nothing refused (BF-R7). A
+    // chain - the var-heap's, a heap's data pages - is freed tail-first, so a
+    // cut inside it leaves a prefix still linked from its head.
     TempDir dir;
-    const Ledger ledger = TwoRelationsOneDropped(dir.path);
+    const Ledger ledger = TwoRelationsOneDropped(dir.path, heap);
     ASSERT_GE(ledger.dropped.pages.size(), 20u);
 
     // Two passes over the same volume. The first takes each image as the
@@ -507,11 +508,14 @@ TEST(DropTableReclaimCrashTest, AReclaimCutAnywhereIsFinishedByTheNextMount) {
     // first - another core's checkpoint landing the map mid-plan - which is
     // what shows a chain freed head-first with one sync at its end: its head
     // reaches the device before its tail (the review's mutation).
+    // Each pass's images are mounted and removed before the next takes its
+    // own: a log is copied with each, and /tmp is small.
     TempDir images;
-    std::vector<std::pair<fs::path, std::string>> cuts;
+    std::size_t taken = 0;
     TempDir again;
     fs::copy(dir.path, again.path, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
     for (const bool flush_maps : {false, true}) {
+        std::vector<std::pair<fs::path, std::string>> cuts;
         const fs::path volume = flush_maps ? again.path : dir.path;
         auto opened = Mount(volume, /*cores=*/1);
         ASSERT_TRUE(opened.ok()) << opened.status().message();
@@ -531,14 +535,27 @@ TEST(DropTableReclaimCrashTest, AReclaimCutAnywhereIsFinishedByTheNextMount) {
         db.SetReclaimCutForTest(nullptr);
         EXPECT_GT(db.store().pages_freed(), ledger.dropped.pages.size())
             << "the index's pages, which carry the index's oid, were not freed";
+        opened.value().reset();
+        taken += cuts.size();
+        for (const auto& [image, where] : cuts) {
+            {
+                auto mounted = Mount(image, /*cores=*/1);
+                ASSERT_TRUE(mounted.ok())
+                    << where << ": the mount refused: " << mounted.status().message();
+                ExpectReclaimedAndWhole(*mounted.value(), ledger, where);
+            }
+            fs::remove_all(image);
+        }
     }  // both passes
-    ASSERT_GE(cuts.size(), ledger.dropped.pages.size());
-    for (const auto& [image, where] : cuts) {
-        auto mounted = Mount(image, /*cores=*/1);
-        ASSERT_TRUE(mounted.ok()) << where << ": the mount refused: " << mounted.status().message();
-        CurrentCoreGuard as(0);
-        ExpectReclaimedAndWhole(*mounted.value(), ledger, where);
-    }
+    ASSERT_GE(taken, 2 * ledger.dropped.pages.size());
+}
+
+TEST(DropTableReclaimCrashTest, AReclaimCutAnywhereIsFinishedByTheNextMount) {
+    CutAReclaimEverywhere(/*heap=*/false);
+}
+
+TEST(DropTableReclaimCrashTest, AHeapsReclaimCutAnywhereIsFinishedByTheNextMount) {
+    CutAReclaimEverywhere(/*heap=*/true);
 }
 
 TEST(DropTableReclaimCrashTest, APageReusedBeforeTheClearIsNotFreedByTheRedrive) {

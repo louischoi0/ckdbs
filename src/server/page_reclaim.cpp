@@ -1,12 +1,14 @@
 #include "kds/server/page_reclaim.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <span>
 #include <string>
 #include <utility>
 
 #include "kds/storage/anchor_page.hpp"
 #include "kds/storage/btree/btree_page.hpp"
+#include "kds/storage/free_map.hpp"
 #include "kds/storage/heap/heap_page.hpp"
 #include "kds/storage/index/index_page.hpp"
 #include "kds/storage/page_header.hpp"
@@ -361,15 +363,18 @@ bool PageReclaimer::VisitOne(Job& job, const Visit& visit) {
                 Skip(job, visit.page, "is owned by oid " + std::to_string(owner));
                 return true;
             }
-            // A heap's data pages (DN) are its relation's one level: the
-            // head is the anchor's clustered root and the rest are reached
-            // by its `next_page_id` chain, as a tree's leaves are.
+            // A heap's data pages (DN) are a chain: the head is the anchor's
+            // clustered root and `next_page_id` alone reaches the rest.
             const bool data_page = !index && type == TypeByte(PageType::kHeapData);
             if ((type == TypeByte(leaf) || data_page) &&
                 (visit.level == 0 || visit.level == kAnyLevel)) {
                 if (!Take(job, visit, visit.page)) return false;
-                if (job.levels.empty()) job.levels.emplace_back();
-                job.levels[0].push_back(visit.page);
+                if (data_page) {
+                    job.data_pages.push_back(visit.page);
+                } else {
+                    if (job.levels.empty()) job.levels.emplace_back();
+                    job.levels[0].push_back(visit.page);
+                }
                 const PageId next = index ? index::IndexLeafView(bytes).right_sibling()
                                           : heap::PageView(bytes).next_page_id();
                 if (next != kInvalidPageId) {
@@ -452,13 +457,23 @@ void PageReclaimer::BuildPlan(Job& job) {
         for (const PageId page : level) job.plan.push_back(Free{page, false});
         if (!level.empty()) job.plan.back().sync_after = true;
     }
-    // Each chain tail-first, a sync per page (BF-Q18 (c)): a crash leaves a
-    // prefix still linked from the head the tombstone names.
-    for (const std::vector<PageId>& chain : job.chains) {
+    // Each chain tail-first, so a crash leaves a prefix still linked from the
+    // head. **The map is synced before the next free leaves the region**: the
+    // frees not yet durable then share one map page, and every image of that
+    // page is copied under the map latch, so whichever one a crash leaves
+    // holds them as a suffix of the chain. Their ids are withheld until that
+    // sync (`Free::in_chain`).
+    const auto plan_chain = [&job](const std::vector<PageId>& chain) {
         for (auto page = chain.rbegin(); page != chain.rend(); ++page) {
-            job.plan.push_back(Free{*page, true});
+            const auto next = std::next(page);
+            const bool region_ends =
+                next == chain.rend() ||
+                storage::FreeMapRegionOf(*next) != storage::FreeMapRegionOf(*page);
+            job.plan.push_back(Free{*page, region_ends, /*in_chain=*/true});
         }
-    }
+    };
+    plan_chain(job.data_pages);
+    for (const std::vector<PageId>& chain : job.chains) plan_chain(chain);
     // The anchor last: an anchor that is gone means every other free is
     // durable, which is what lets a re-drive read it that way.
     if (job.anchor_live) job.plan.push_back(Free{job.roots.anchor, true});
@@ -473,7 +488,8 @@ void PageReclaimer::BuildPlan(Job& job) {
 bool PageReclaimer::FreeSome(Job& job, std::size_t& budget) {
     while (job.next < job.plan.size() && budget > 0) {
         const Free& free = job.plan[job.next];
-        auto freed = store_.FreePage(free.page);
+        auto freed =
+            free.in_chain ? store_.FreePageWithheld(free.page) : store_.FreePage(free.page);
         if (freed.ok() && freed.value() == storage::PageStore::FreeOutcome::kDeferred) {
             // A frame someone holds: asked again at the next step, and the
             // plan does not move past it, so no parent goes ahead of it.
@@ -493,6 +509,7 @@ bool PageReclaimer::FreeSome(Job& job, std::size_t& budget) {
                 Refuse(job, "the map sync failed: " + s.message());
                 return false;
             }
+            store_.ListWithheldFrees();
             Cut("after a sync");
         }
         ++job.next;

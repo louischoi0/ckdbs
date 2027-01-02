@@ -23,8 +23,8 @@
 //    reached twice by descent refuses the job.
 // 3. **The frees (BF-R5, BF-R7).** Children before parents: every tree's
 //    leaves, a map sync, then each internal level in turn with a sync after
-//    it; each chain tail-first with a sync per page (BF-Q18 (c)); the
-//    anchor last and a sync. At most `kReclaimBatchPages` frees a step; a
+//    it; each chain - a heap's data pages, the var-heap's - tail-first with
+//    a sync each time it leaves a map region; the anchor last and a sync. At most `kReclaimBatchPages` frees a step; a
 //    deferred free ends the step and is asked again at the next.
 // 4. **The clear.** Only once every free is durable is the tombstone's word
 //    overwritten to 0 (`Catalog::ClearPendingRoots`), so a crash before it
@@ -79,8 +79,8 @@ namespace kds::server {
 
 // Frees one step may make (BF-R8, BF-Q13): a constant, not a key, because
 // it only paces a background task. A step's cost is up to 64 frame-table
-// holds plus its map syncs: one per tree level it finishes, but one per
-// page of a chain (BF-Q18 (c)), so a chain step can be 64 fsyncs.
+// holds plus its map syncs: one per tree level it finishes and one per run
+// of a chain's pages in one map region.
 inline constexpr std::size_t kReclaimBatchPages = 64;
 
 // BF-R11's reclaim half, read by `SHOW META` on every core.
@@ -251,10 +251,13 @@ private:
     };
     static constexpr std::uint16_t kAnyLevel = 0xFFFF;
 
-    // One free of the plan, and whether a map sync follows it.
+    // One free of the plan, and whether a map sync follows it. A chain
+    // page's id is withheld from reuse until that sync: reused before it, the
+    // page would cut the chain ahead of a free the device does not hold yet.
     struct Free {
         PageId page = kInvalidPageId;
         bool sync_after = false;
+        bool in_chain = false;
     };
 
     enum class Phase : std::uint8_t { kWalk, kFree, kClear, kRefused };
@@ -279,13 +282,14 @@ private:
         bool regate = false;
         Phase phase = Phase::kWalk;
         // The walk's frontier, every page it took, and what it found: tree
-        // pages by level (every tree's level-L pages together), and each
-        // chain in link order. A leaf's sibling link, kept until the
+        // pages by level (every tree's level-L pages together), a heap's data
+        // pages and each chain in link order. A leaf's sibling link, kept until the
         // descents are done, finds a leaf no descent reaches.
         std::vector<Visit> frontier;
         std::vector<Visit> leaf_links;
         std::unordered_set<PageId> seen;
         std::vector<std::vector<PageId>> levels;
+        std::vector<PageId> data_pages;
         std::vector<std::vector<PageId>> chains;
         bool anchor_live = false;
         // Pages BF-R3's check refused, this job's own count.
