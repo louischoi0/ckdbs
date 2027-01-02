@@ -300,7 +300,8 @@ re-run the statement was owed, so the session is never left in a failed
 transaction. A refused commit names the template and `at its commit`. A
 `TxnConflict` is retryable and the call is the unit of retry; the server
 retries no call (CN-11 O8). A commit whose durability was refused is
-`UNKNOWN_OUTCOME` as any commit's is (`txn.md` §6).
+`UNKNOWN_OUTCOME` as any commit's is (`txn.md` §6), and its text names the
+template and claims no rollback, since the commit may be durable.
 
 `txn_lifetime_ceiling_ms` bounds a call as it bounds any explicit
 transaction.

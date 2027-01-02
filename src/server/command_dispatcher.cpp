@@ -5562,8 +5562,11 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
     DispatchOutcome committed = HandleCommit(session);
     if (!succeeded(committed)) {
         if (session.in_explicit_txn()) (void)HandleRollback(session);
-        AppendToRefusal(committed, "; template '" + done->def().name +
-                                       "' at its commit; the call is rolled back");
+        // Of a commit that may be durable, nothing is said of a rollback.
+        AppendToRefusal(committed, "; template '" + done->def().name + "' at its commit" +
+                                       (committed.status.code() == StatusCode::kUnknownOutcome
+                                            ? ""
+                                            : "; the call is rolled back"));
         return committed;
     }
 
