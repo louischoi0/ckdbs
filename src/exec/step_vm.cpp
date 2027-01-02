@@ -23,6 +23,7 @@
 #include "kds/exec/inner_build.hpp"
 #include "kds/exec/row_codec.hpp"
 #include "kds/exec/sort.hpp"
+#include "kds/exec/tuple_key_map.hpp"
 #include "kds/exec/tuple_verify.hpp"
 #include "kds/storage/btree/btree.hpp"
 #include "kds/storage/heap/heap_page.hpp"
@@ -260,6 +261,9 @@ struct StatementStore {
     // rebuilt per outer row, and a flag rebuilt per outer row is a check
     // (and an allocation) per outer row.
     std::vector<std::optional<ScanKernel>> kernels;
+    // The relations whose first pages were found theirs (`StillOwned`): the
+    // statement's borrow keeps them so, and a sub-chain binds per outer row.
+    std::vector<catalog::Oid> owned;
 };
 
 // One chain's execution state. Recreated per sub-chain, which is what
@@ -366,7 +370,7 @@ private:
         return Status::OK();
     }
 
-    // **BF-R10's walk check, once per bind**: the relation's anchor and its
+    // **BF-R10's walk check, once per statement and relation**: the relation's anchor and its
     // first page still carry its oid. A memo that outlived a drop's reclaim -
     // a defect in BF-R8/R9's gate, which is the authority - meets a freed or
     // reused page here, and the statement answers that the relation is gone
@@ -375,6 +379,8 @@ private:
     // never dropped.
     Status StillOwned(const catalog::TableAccess& access) {
         if (access.anchor_page_id == kInvalidPageId) return Status::OK();
+        std::vector<catalog::Oid>& owned = statement_->owned;
+        if (std::find(owned.begin(), owned.end(), access.oid) != owned.end()) return Status::OK();
         for (const PageId page : {access.anchor_page_id, access.desc_page_id}) {
             auto bytes = store_.GetForRead(page);
             const bool owned =
@@ -385,6 +391,7 @@ private:
                                         " was reclaimed");
             }
         }
+        owned.push_back(access.oid);
         return Status::OK();
     }
 
@@ -1697,8 +1704,7 @@ private:
         }
 
         index_scratch_.clear();
-        index_rowids_.clear();
-        seen_tuple_keys_.clear();
+        seen_tuple_keys_.Clear();
 
         // One allowance across a key set's values: what is bounded is the
         // descents the step makes (PLAN-AG-001-Q5).
@@ -1743,7 +1749,6 @@ private:
         if (descents == 0) {
             stats_.cap_declined = true;
             index_scratch_.clear();
-            index_rowids_.clear();
             co_return co_await RunWalkStep(steps, index, step, access);
         }
         // **Sorted, and this is a correctness property rather than a
@@ -1770,8 +1775,8 @@ private:
         // after the loop so a single index step reuses one allocation.
         std::vector<std::uint64_t> tuple_keys;
         tuple_keys.swap(index_scratch_);
-        std::unordered_map<std::uint64_t, std::uint64_t> rowids;
-        rowids.swap(index_rowids_);
+        TupleKeyMap rowids;
+        std::swap(rowids, seen_tuple_keys_);
 
         // Phase 2. Every tuple key resolves through the clustered tree (spec
         // IX3), or on a heap at the rowid its entry carries (IX1).
@@ -1820,8 +1825,7 @@ private:
         }
         tuple_keys.clear();
         tuple_keys.swap(index_scratch_);
-        rowids.clear();
-        rowids.swap(index_rowids_);
+        std::swap(rowids, seen_tuple_keys_);
         co_return Status::OK();
     }
 
@@ -1949,15 +1953,14 @@ private:
         // entries naming one tuple key (§2) - and resolving it twice would
         // emit its row twice.
         const std::uint64_t tuple_key = index::GetIndexTupleKey(entry.subspan(ix.key_width));
-        if (!seen_tuple_keys_.insert(tuple_key).second) {
+        if (!seen_tuple_keys_.Insert(tuple_key, layout.rowid_width != 0
+                                                    ? index::GetIndexRowid(layout, entry)
+                                                    : 0)) {
             return storage::VisitControl::kContinue;
         }
 
         if (descents != nullptr && !TakeOne(*descents)) return storage::VisitControl::kStop;
         index_scratch_.push_back(tuple_key);
-        if (layout.rowid_width != 0) {
-            index_rowids_.emplace(tuple_key, index::GetIndexRowid(layout, entry));
-        }
         return storage::VisitControl::kContinue;
     }
 
@@ -2066,10 +2069,9 @@ private:
     }
 
     // The rowid the entry that claimed `tuple_key` carries, or 0 (a btree).
-    static std::uint64_t RowidOf(const std::unordered_map<std::uint64_t, std::uint64_t>& rowids,
+    static std::uint64_t RowidOf(const TupleKeyMap& rowids,
                                  std::uint64_t tuple_key) {
-        const auto named = rowids.find(tuple_key);
-        return named != rowids.end() ? named->second : 0;
+        return rowids.Find(tuple_key).value_or(0);
     }
 
     // The window told whether row `at` of `n` waited: null where none is kept or no
@@ -2136,7 +2138,7 @@ private:
         collected = false;
         for (const std::uint64_t key : branch.keys) {
             if (!TakeOne(reads)) co_return Status::OK();
-            if (seen_tuple_keys_.insert(key).second) index_scratch_.push_back(key);
+            if (seen_tuple_keys_.Insert(key)) index_scratch_.push_back(key);
         }
         if (branch.range.has_value()) {
             co_return co_await CollectLeaves(step, access, *branch.range, reads, collected);
@@ -2205,7 +2207,7 @@ private:
                     co_return Status::OK();
                 }
                 if (!TakeOne(reads)) co_return Status::OK();
-                if (seen_tuple_keys_.insert(key.value()).second) {
+                if (seen_tuple_keys_.Insert(key.value())) {
                     index_scratch_.push_back(key.value());
                 }
             }
@@ -2242,8 +2244,7 @@ private:
         std::vector<UnionBranchStats>& counts = stats_.union_branches;
         counts.assign(branches.size(), UnionBranchStats{});
         index_scratch_.clear();
-        index_rowids_.clear();
-        seen_tuple_keys_.clear();
+        seen_tuple_keys_.Clear();
 
         std::size_t reads = kMaxUnionReads + 1;  // `TakeOne`
         for (std::size_t b = 0; collected && b < branches.size(); ++b) {
@@ -2271,7 +2272,6 @@ private:
         if (!collected) {
             stats_.union_declined = true;
             index_scratch_.clear();
-            index_rowids_.clear();
             if (backward) co_return co_await RunReverseWalkStep(steps, index, step, access);
             co_return co_await RunWalkStep(steps, index, step, access);
         }
@@ -2282,8 +2282,8 @@ private:
         // deeper index step clears them.
         std::vector<std::uint64_t> tuple_keys;
         tuple_keys.swap(index_scratch_);
-        std::unordered_map<std::uint64_t, std::uint64_t> rowids;
-        rowids.swap(index_rowids_);
+        TupleKeyMap rowids;
+        std::swap(rowids, seen_tuple_keys_);
         AheadWindow ahead;
         for (std::size_t at = 0; at < tuple_keys.size(); ++at) {
             const std::uint64_t packed = tuple_keys[at];
@@ -2903,15 +2903,14 @@ private:
 
     // Serves an observed value's entry set.
     //
-    // **Two phases, and the split is not an optimization.** Phase 1 resolves
-    // every entry to a verified location without emitting anything; phase 2
-    // emits, so the set is served in one order (below) and no row goes out
-    // before every entry is resolved - a failed hint by the tuple key's
-    // descent.
+    // The entries are copied out, a set at a time, put in tuple key order and
+    // deduplicated, which needs no page; each is then located and its row
+    // accepted under one hold of its page - at its hint, or by the tuple
+    // key's descent where the hint fails, which heals it.
     //
-    // **One set, or a cover's several** (AQ-R8): phase 1 resolves them all
-    // into one list, deduped across sets, and phase 2 sorts and emits it, so
-    // a cover's union is served in the walk's order like any one set.
+    // **One set, or a cover's several** (AQ-R8): all into one list,
+    // deduplicated across sets, so a cover's union is served in the walk's
+    // order like any one set.
     //
     // Not a coroutine (GD-S1): it suspends nowhere, so it makes no frame.
     Status ServeFromCabin(const std::vector<Step>& steps, std::size_t index, const Step& step,
@@ -2919,81 +2918,22 @@ private:
         StepStats& step_stats = stats_.For(step.step_id);
 
         serve_scratch_.clear();
-        seen_tuple_keys_.clear();
-
-        for (const ServedSet& served : sets) {
-            const stats::CabinKey& key = *served.key;
-            const stats::CabinSet& entries = *served.set;
-            for (std::size_t i = 0; i < entries.size(); ++i) {
-                // By value, under the partition's latch (AT-S7): the set is
-                // the instance's since one store serves every core, and another
-                // core may be healing this entry while this loop reads it.
-                const stats::CabinEntry entry = entries.At(i);
-
-                // **Duplicates are expected, not damage.** A value round trip
-                // (v→v′→v) appends the same tuple key twice under append-only
-                // maintenance (§5), so the set is deduped as it is served and
-                // the duplicate is left for pruning to collapse.
-                if (!seen_tuple_keys_.insert(entry.tuple_key).second) continue;
-
-                if (entry.hint_valid()) {
-                    NoteFetch();
-                    ++step_stats.pages_fetched;
-                    VerifiedTuple verified = VerifyTupleAt(store_, entry.page_id, entry.slot, entry.tuple_key,
-                                                           entry.page_epoch, access.oid);
-                    if (verified.ok()) {
-                        ++step_stats.cabin_hint_hits;
-                        cabins_->NoteHint(key.cabin_id, /*ok=*/true);
-                        serve_scratch_.push_back(Located{entry.tuple_key, entry.page_id, entry.slot,
-                                                         entry.page_epoch, served.leaf});
-                        continue;
-                    }
-                    ++step_stats.cabin_hint_misses;
-                    cabins_->NoteHint(key.cabin_id, /*ok=*/false);
-                }
-
-                NoteFetch();
-                ++step_stats.pages_fetched;
-                auto found = exec::LocateRow(store_, access, entry.tuple_key);
-                if (!found.ok()) {
-                    if (found.status().code() == StatusCode::kNotFound) {
-                        // Dangling: the tuple key names no row now - a **skip**, never
-                        // an error (§5). A committed key names another row only
-                        // after its row was deleted (K1); a rolled-back or deleted
-                        // one may be named again (W12, BD-R4), and a row
-                        // later found under it is re-checked against the key
-                        // column like any other.
-                        continue;
-                    }
-                    return found.status();
-                }
-
-                // Healed in place. The hint was wrong and the tuple key was right,
-                // which is C6's whole shape: authority in the tuple key, speed in the
-                // location, and the location repaired from the authority. The
-                // epoch stamped with it is read off the leaf the lookup holds,
-                // so it is the epoch the slot is valid under - a re-fetch after
-                // the hold could read a divide's epoch beside a pre-divide slot.
-                // **The heal, by index** (AT-S7): the store writes it under
-                // the partition's latch, so the descent above never ran under
-                // one.
-                const PageId healed_page = found.value().page_id;
-                const std::uint16_t healed_slot = found.value().slot;
-                const std::uint32_t healed_epoch =
-                    CurrentPageEpoch(heap::PageView(found.value().leaf.bytes()));
-                entries.Heal(i, healed_page, healed_slot, healed_epoch);
-                serve_scratch_.push_back(
-                    Located{entry.tuple_key, healed_page, healed_slot, healed_epoch, served.leaf});
+        for (std::size_t from = 0; from < sets.size(); ++from) {
+            cabin_entries_.clear();
+            sets[from].set->CopyTo(cabin_entries_);
+            for (std::size_t i = 0; i < cabin_entries_.size(); ++i) {
+                serve_scratch_.push_back(Served{cabin_entries_[i], static_cast<std::uint32_t>(from),
+                                                static_cast<std::uint32_t>(i)});
             }
         }
 
-        // Moved out of the member for phase 2, for the reason spelled out in
-        // RunIndexStep: the descent below may reach another cabin step on
-        // this same runner, whose phase 1 clears this vector - and it would
-        // be clearing the one this loop is walking. Handed back after the
+        // Moved out of the member, for the reason spelled out in
+        // RunIndexStep: a row accepted below may reach another cabin step on
+        // this same runner, which clears this vector - and it would be
+        // clearing the one this loop is walking. Handed back after the
         // loop so a single cabin step still reuses one allocation.
-        std::vector<Located> located;
-        located.swap(serve_scratch_);
+        std::vector<Served> served;
+        served.swap(serve_scratch_);
 
         // **Sorted into the walk's order before emission** (IX8a; fixed
         // 2026-08-19). A committed set starts in that order (WalkAndRecord
@@ -3005,53 +2945,74 @@ private:
         // order by placement (BD-R1), so the walk emits ids ascending, across
         // leaves by `min_key`, and sorting by tuple key is exact even after a
         // leaf division has given a later page a lower id.
-        std::sort(located.begin(), located.end(),
-                  [](const Located& a, const Located& b) { return a.tuple_key < b.tuple_key; });
-
-        // Phase 2. The page is fetched per entry rather than carried out of
-        // phase 1: `AcceptTupleAt` descends into the next step, and anything
-        // below it may fetch, so holding every entry's page across the loop
-        // is a pin per entry for the whole serve.
         //
-        // **So the location is verified again here**: phase 1's hold ended
-        // with phase 1 (btree.hpp `Location`), and read unchecked a
-        // renumbered slot is another row this step's residual may accept -
-        // one row served twice and the moved one never. A miss re-descends,
-        // which on a btree relation is authoritative and hands back the leaf
-        // held.
-        for (const Located& at : located) {
+        // **Duplicates are expected, not damage.** A value round trip
+        // (v→v′→v) appends the same tuple key twice under append-only
+        // maintenance (§5); the first entry of the first set stands, and the
+        // duplicate is left for pruning to collapse.
+        std::stable_sort(served.begin(), served.end(), [](const Served& a, const Served& b) {
+            return a.entry.tuple_key < b.entry.tuple_key;
+        });
+        served.erase(std::unique(served.begin(), served.end(),
+                                 [](const Served& a, const Served& b) {
+                                     return a.entry.tuple_key == b.entry.tuple_key;
+                                 }),
+                     served.end());
+
+        for (const Served& at : served) {
             if (stopped_) break;
-            key_set_leaf_ = at.leaf;  // read only where the step carries a key set
-            NoteFetch();
-            ++step_stats.pages_fetched;
-            VerifiedTuple verified =
-                VerifyTupleAt(store_, at.page_id, at.slot, at.tuple_key, at.epoch, access.oid);
-            if (verified.ok()) {
-                if (Status s = AcceptTupleAt(steps, index, step, access, at.page_id,
-                                             *verified.page, at.slot, verified.ref);
-                    !s.ok()) {
-                    return s;
+            const ServedSet& from = sets[at.set];
+            key_set_leaf_ = from.leaf;  // read only where the step carries a key set
+            if (at.entry.hint_valid()) {
+                NoteFetch();
+                ++step_stats.pages_fetched;
+                VerifiedTuple verified =
+                    VerifyTupleAt(store_, at.entry.page_id, at.entry.slot, at.entry.tuple_key,
+                                  at.entry.page_epoch, access.oid);
+                cabins_->NoteHint(from.key->cabin_id, verified.ok());
+                if (verified.ok()) {
+                    ++step_stats.cabin_hint_hits;
+                    ++step_stats.cabin_entries_served;
+                    if (Status s = AcceptTupleAt(steps, index, step, access, at.entry.page_id,
+                                                 *verified.page, at.entry.slot, verified.ref);
+                        !s.ok()) {
+                        return s;
+                    }
+                    continue;
                 }
-                continue;
+                ++step_stats.cabin_hint_misses;
             }
-            ++step_stats.cabin_hint_misses;
+
             NoteFetch();
             ++step_stats.pages_fetched;
-            auto found = exec::LocateRow(store_, access, at.tuple_key);
+            auto found = exec::LocateRow(store_, access, at.entry.tuple_key);
             if (!found.ok()) {
+                // Dangling: the tuple key names no row now - a **skip**, never
+                // an error (§5). A committed key names another row only
+                // after its row was deleted (K1); a rolled-back or deleted
+                // one may be named again (W12, BD-R4), and a row
+                // later found under it is re-checked against the key
+                // column like any other.
                 if (found.status().code() == StatusCode::kNotFound) continue;
                 return found.status();
             }
+            // Healed in place. The hint was wrong and the tuple key was right,
+            // which is C6's whole shape: authority in the tuple key, speed in the
+            // location, and the location repaired from the authority. The
+            // epoch stamped with it is read off the leaf the lookup holds,
+            // so it is the epoch the slot is valid under.
             heap::PageView page(found.value().leaf.bytes());
-            if (Status s = AcceptTupleAt(steps, index, step, access, found.value().page_id,
-                                         page, found.value().slot, found.value().leaf);
+            from.set->Heal(at.index, found.value().page_id, found.value().slot,
+                           CurrentPageEpoch(page));
+            ++step_stats.cabin_entries_served;
+            if (Status s = AcceptTupleAt(steps, index, step, access, found.value().page_id, page,
+                                         found.value().slot, found.value().leaf);
                 !s.ok()) {
                 return s;
             }
         }
-        step_stats.cabin_entries_served += located.size();
-        located.clear();
-        located.swap(serve_scratch_);
+        served.clear();
+        served.swap(serve_scratch_);
         return Status::OK();
     }
 
@@ -4574,26 +4535,24 @@ private:
     };
     BuildRecording* building_ = nullptr;
 
-    // Phase 1's output (see ServeFromCabin): the verified locations, held
-    // until every entry has been resolved so that the heap fallback can
-    // still abandon without having emitted a row.
-    struct Located {
-        std::uint64_t tuple_key = 0;
-        PageId page_id = kInvalidPageId;
-        std::uint16_t slot = 0;
-        std::uint32_t epoch = 0;  // the page's page epoch the slot was valid under
-        std::uint32_t leaf = 0;   // its `ServedSet::leaf`
+    // ServeFromCabin's working list: each entry with the set it is from and
+    // its index there, which a heal writes by; and one set's copy.
+    struct Served {
+        stats::CabinEntry entry;
+        std::uint32_t set = 0;
+        std::uint32_t index = 0;
     };
-    std::vector<Located> serve_scratch_;
-    std::unordered_set<std::uint64_t> seen_tuple_keys_;
+    std::vector<Served> serve_scratch_;
+    std::vector<stats::CabinEntry> cabin_entries_;
 
     // RunIndexStep's phase-1 output and its covered-column decode slot. Held
     // on the runner rather than built per step, for TrailCollector's reason:
     // a per-statement allocation on the read path is measurable.
     std::vector<std::uint64_t> index_scratch_;
-    // A heap's index step (DN, IX1): the rowid of the entry that claimed
-    // each tuple key, which phase 2 fetches instead of descending.
-    std::unordered_map<std::uint64_t, std::uint64_t> index_rowids_;
+    // Each tuple key collected, once, with the rowid of the entry that
+    // claimed it on a heap (DN, IX1), which phase 2 fetches instead of
+    // descending; 0 where none was named.
+    TupleKeyMap seen_tuple_keys_;
     parser::AstValue covered_scratch_;
 
     // A correlated index probe's per-row bounds (Step::boxed): the

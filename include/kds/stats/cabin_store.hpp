@@ -262,6 +262,9 @@ public:
     // visible at the hint check rather than by undefined behaviour.
     CabinEntry At(std::size_t i) const;
 
+    // Every entry, appended to `out` under one hold of the latch.
+    void CopyTo(std::vector<CabinEntry>& out) const;
+
     // **The heal, by index** (C6). The reader proved the hint wrong and has
     // a better one; the store writes it under the partition's latch, where
     // the matching read above takes it. A no-op past the count, for `At`'s

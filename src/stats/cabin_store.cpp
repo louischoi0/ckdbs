@@ -111,6 +111,14 @@ CabinEntry CabinSet::At(std::size_t i) const {
     return (*entries_)[i];
 }
 
+void CabinSet::CopyTo(std::vector<CabinEntry>& out) const {
+    if (store_ == nullptr || entries_ == nullptr) return;
+    out.reserve(out.size() + count_);  // outside the hold
+    LatchGuard hold(store_->Armed(store_->partitions_[partition_].latch));
+    out.insert(out.end(), entries_->begin(),
+               entries_->begin() + static_cast<std::ptrdiff_t>(count_));
+}
+
 void CabinSet::Heal(std::size_t i, PageId page_id, std::uint16_t slot,
                     std::uint32_t page_epoch) const {
     if (store_ == nullptr || entries_ == nullptr || i >= count_) return;

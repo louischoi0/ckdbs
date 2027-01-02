@@ -6,6 +6,7 @@
 #include <vector>
 #include <span>
 
+#include "kds/base/function_ref.hpp"
 #include "kds/base/status.hpp"
 #include "kds/storage/index/index_page.hpp"
 #include "kds/storage/insert_placement.hpp"
@@ -255,8 +256,7 @@ void PrecedingSortKey(std::span<std::byte> key);
 Status IndexVisitFrom(
     storage::PageStore& store, PageId first_leaf, const IndexLayout& layout,
     storage::PageAccess access,
-    const std::function<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)>&
-        fn);
+    FunctionRef<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)> fn);
 
 // `IndexVisitFrom` over the entries at or above `low`, a whole sort key,
 // read shared: the descent's own leaf is entered at its position in it, so a
@@ -265,15 +265,13 @@ Status IndexVisitFrom(
 Status IndexVisitAtOrAbove(
     storage::PageStore& store, PageId root, const IndexLayout& layout,
     std::span<const std::byte> low,
-    const std::function<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)>&
-        fn);
+    FunctionRef<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)> fn);
 
 // IndexVisitFrom starting at the leftmost leaf.
 Status IndexVisit(
     storage::PageStore& store, PageId root, const IndexLayout& layout,
     storage::PageAccess access,
-    const std::function<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)>&
-        fn);
+    FunctionRef<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)> fn);
 
 // Levels from root to leaf inclusive: 1 while the root is still a leaf. For
 // SHOW/DESCRIBE and tests, not a hot path.

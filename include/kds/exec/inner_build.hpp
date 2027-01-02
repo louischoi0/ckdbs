@@ -160,7 +160,7 @@ public:
     Bucket Find(const stats::CabinKey& key) const {
         if (table_.empty()) return Bucket();
         const std::uint64_t hash = stats::CabinKeyHash{}(key);
-        for (std::size_t i = hash & mask_;; i = (i + 1) & mask_) {
+        for (std::size_t i = SlotOf(hash);; i = (i + 1) & mask_) {
             const Slot& slot = table_[i];
             if (slot.key == kNoEntry) return Bucket();
             if (slot.tag == TagOf(hash) && keys_[slot.key].key == key) {
@@ -203,6 +203,11 @@ private:
         std::uint32_t key = kNoEntry;
     };
 
+    // Where a probe starts. The high half is folded in: keys that differ
+    // there alone (`tenant << 32 | n`) would all start at one slot and make
+    // the build quadratic. Consecutive integers still take consecutive slots.
+    std::size_t SlotOf(std::uint64_t hash) const noexcept { return (hash ^ (hash >> 32)) & mask_; }
+
     static std::uint32_t TagOf(std::uint64_t hash) noexcept {
         // The high half, because the low bits already chose the slot - a
         // tag taken from them would agree with the index and filter
@@ -221,7 +226,7 @@ private:
     // exactly the dangling the caller would never see fail.
     std::uint32_t KeyFor(const stats::CabinKey& key, std::uint64_t hash) {
         if (table_.empty()) Rehash(kInitialSlots);
-        for (std::size_t i = hash & mask_;; i = (i + 1) & mask_) {
+        for (std::size_t i = SlotOf(hash);; i = (i + 1) & mask_) {
             Slot& slot = table_[i];
             if (slot.key == kNoEntry) {
                 keys_.push_back(Key{key, hash, kNoEntry, kNoEntry});
@@ -245,7 +250,7 @@ private:
         table_.assign(slots, Slot{});
         mask_ = slots - 1;
         for (std::uint32_t k = 0; k < keys_.size(); ++k) {
-            for (std::size_t i = keys_[k].hash & mask_;; i = (i + 1) & mask_) {
+            for (std::size_t i = SlotOf(keys_[k].hash);; i = (i + 1) & mask_) {
                 if (table_[i].key == kNoEntry) {
                     table_[i] = Slot{TagOf(keys_[k].hash), k};
                     break;

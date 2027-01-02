@@ -3169,17 +3169,13 @@ std::vector<std::uint16_t> AccessColumnsOf(const Step& step, std::uint16_t slot)
 // is the whole of correlation analysis: structural, not heuristic, so the
 // same statement classifies the same way on every execution - which is
 // what lets a trail be recorded against the decision.
-bool ReferencesAnOuterChain(const std::vector<Step>& steps);
-
-bool OperandEscapes(const Operand& operand) {
-    return operand.kind == OperandKind::kColumn && operand.column.up > 0;
-}
+bool ReferencesPast(const std::vector<Step>& steps, std::uint16_t depth);
 
 bool SubChainEscapes(const SubChain& sub) {
     // `lhs` belongs to the enclosing chain by construction (it is the
     // outer column being tested), so it is not what makes the sub-chain
     // correlated - only a reference from *inside* pointing out is.
-    return ReferencesAnOuterChain(sub.steps);
+    return ReferencesPast(sub.steps, 0);
 }
 
 // The latest relation of an enclosing chain that a nested chain reaches
@@ -3217,32 +3213,30 @@ std::uint16_t DeepestReferenceIntoThisChain(const SubChain& sub, std::uint16_t f
     return deepest;
 }
 
-bool ReferencesAnOuterChain(const std::vector<Step>& steps) {
+// Whether anything in `steps`, a chain `depth` blocks inside the one asked
+// about, reads a column outside that one: a reference whose `up` is above
+// `depth`.
+bool ReferencesPast(const std::vector<Step>& steps, std::uint16_t depth) {
+    bool past = false;
+    const auto note = [&](const ColumnRef& ref) { past = past || ref.up > depth; };
     for (const Step& step : steps) {
         for (const StepPredicate& pred : step.residual) {
-            if (pred.lhs.up > 0) return true;
-            if (OperandEscapes(pred.rhs)) return true;
+            note(pred.lhs);
+            if (pred.rhs.kind == OperandKind::kColumn) note(pred.rhs.column);
         }
         // A function argument reaching outward correlates the sub-chain as
         // surely as a predicate's column does; missing it would hoist the
         // sub-chain and run it once for every outer row.
-        bool escapes = false;
-        const auto escape = [&](const ColumnRef& ref) { escapes = escapes || ref.up > 0; };
-        for (const FunctionPredicate& pred : step.fn_residual) ForEachColumn(pred, escape);
-        for (const BoolPredicate& pred : step.bool_residual) ForEachColumn(pred, escape);
-        if (escapes) return true;
-        if (step.key.has_value() && OperandEscapes(*step.key)) return true;
+        for (const FunctionPredicate& pred : step.fn_residual) ForEachColumn(pred, note);
+        for (const BoolPredicate& pred : step.bool_residual) ForEachColumn(pred, note);
+        if (step.key.has_value() && step.key->kind == OperandKind::kColumn) note(step.key->column);
         for (const SubChain& sub : step.sub_chains) {
-            // A grandchild's reference to *this* level shows up as up==1
-            // inside it; anything deeper escapes past us too.
-            if (SubChainEscapes(sub)) return true;
-            // Its tested column is written in this block's scope, so an
-            // `up` above 0 is a reference past this block. `SubChainEscapes`
-            // leaves it out for the sub-chain's *own* parent, which is the
-            // wrong scope for this question. Its projected column is written
-            // one block further in, so there an `up` of 1 is this block's.
-            if (sub.has_value && (sub.lhs.up > 0 || sub.value.up > 1)) return true;
+            // Its tested column is written in this chain's scope, its
+            // projected one a block further in, as its steps are.
+            if (sub.has_value && (sub.lhs.up > depth || sub.value.up > depth + 1)) return true;
+            if (ReferencesPast(sub.steps, static_cast<std::uint16_t>(depth + 1))) return true;
         }
+        if (past) return true;
     }
     return false;
 }
@@ -3250,15 +3244,15 @@ bool ReferencesAnOuterChain(const std::vector<Step>& steps) {
 // Compiles one query block. `parent` is the enclosing scope, or nullptr at
 // the top level; `next_step_id` is the statement-wide counter every block
 // shares, so a step_id is unambiguous without parent linkage.
-// Whether any sub-chain exists anywhere in `chain`.
+// Whether a step of `chain` carries a sub-chain. A hoisted one runs against
+// an empty frame, so it reads no step's columns and is not asked about.
 //
 // A correlated sub-chain reads outward through the frame stack, and from
 // out here those references are invisible - they live inside the sub-chain's
 // own steps with `up > 0`. Rather than map them back, a chain containing one
 // gives every step `kAllColumns` and keeps every answer. Conservative, and
 // the shape AP01 is aimed at (a fold over a walk) carries no sub-chain.
-bool HasAnySubChain(const StepChain& chain) {
-    if (!chain.hoisted.empty()) return true;
+bool StepsCarryASubChain(const StepChain& chain) {
     for (const Step& step : chain.steps) {
         if (!step.sub_chains.empty()) return true;
     }
@@ -5831,7 +5825,7 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
     // this line is unchanged by it - the steps, kinds, residuals and class an aggregated statement
     // compiles to are still its unaggregated twin's, which is AG1 and which
     // the contract suite pins.
-    const bool sub_chains_anywhere = HasAnySubChain(chain);
+    const bool sub_chains_anywhere = StepsCarryASubChain(chain);
     for (std::size_t i = 0; i < chain.steps.size(); ++i) {
         Step& step = chain.steps[i];
         const bool maskable = scope.relations[i].access->schema.columns.size() <= 64;

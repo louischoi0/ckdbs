@@ -777,8 +777,7 @@ namespace {
 Status VisitRightwards(
     storage::PageStore& store, storage::PageRef leaf, const IndexLayout& layout,
     storage::PageAccess access, std::span<const std::byte> low,
-    const std::function<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)>&
-        fn) {
+    FunctionRef<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)> fn) {
     // A cyclic sibling link would otherwise be an infinite loop inside a
     // request; the guard is a cycle check, not a length (G19).
     storage::PageChainGuard guard("index leaf chain");
@@ -808,8 +807,7 @@ Status VisitRightwards(
 Status IndexVisitFrom(
     storage::PageStore& store, PageId first_leaf, const IndexLayout& layout,
     storage::PageAccess access,
-    const std::function<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)>&
-        fn) {
+    FunctionRef<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)> fn) {
     auto leaf = IndexFetchLeaf(store, first_leaf, layout, access);
     if (!leaf.ok()) return leaf.status();
     return VisitRightwards(store, std::move(leaf.value()), layout, access, /*low=*/{}, fn);
@@ -818,8 +816,7 @@ Status IndexVisitFrom(
 Status IndexVisitAtOrAbove(
     storage::PageStore& store, PageId root, const IndexLayout& layout,
     std::span<const std::byte> low,
-    const std::function<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)>&
-        fn) {
+    FunctionRef<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)> fn) {
     if (low.size() != layout.sort_key_width()) {
         return Status::InvalidArgument("an index visit starts at a whole sort key");
     }
@@ -832,8 +829,7 @@ Status IndexVisitAtOrAbove(
 Status IndexVisit(
     storage::PageStore& store, PageId root, const IndexLayout& layout,
     storage::PageAccess access,
-    const std::function<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)>&
-        fn) {
+    FunctionRef<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)> fn) {
     auto first = LeftmostLeaf(store, root, layout);
     if (!first.ok()) return first.status();
     return IndexVisitFrom(store, first.value(), layout, access, fn);
