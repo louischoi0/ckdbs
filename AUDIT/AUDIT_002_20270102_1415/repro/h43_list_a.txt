@@ -1,0 +1,6 @@
+12 buffer_pool_frames=1024 _round=3 cores=3
+22 buffer_pool_frames=1024 _tables=tb,te _keys=800 _round=5 _ddl=0
+23 buffer_pool_frames=1024 _tables=th,tk _keys=400 _round=5
+14 buffer_pool_frames=1024 _lens=300,300,300,9000,9000,25000 _ddl=0 _round=4
+13 buffer_pool_frames=4096 _end=term _round=12 _readers=3
+15 buffer_pool_frames=1024 wal_update_delta=off varheap_reuse=off _round=4

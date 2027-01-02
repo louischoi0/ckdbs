@@ -989,7 +989,8 @@ keeps no per-core block (`heap-and-tuple.md` §4.1a).
 
 **No id a durable byte carries is issued again after a crash.** The mount
 raises the ceiling above every id the log names, and makes the raise durable,
-before it builds a sequence (`wal::ComputeHighWaterRepair`,
+before it builds a sequence and before its completion checkpoint publishes an
+anchor (`wal::ComputeHighWaterRepair`,
 `Expeditor::Open`; a standby's replay does the same at its restart point).
 That covers every id together with the ceiling page 0 holds:
 

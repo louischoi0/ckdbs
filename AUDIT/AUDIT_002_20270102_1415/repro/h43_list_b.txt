@@ -1,0 +1,4 @@
+201 _power=1 _round=1.5 _workers=3 _readers=1 cores=3 buffer_pool_frames=1024
+202 _power=1 _round=1.5 _workers=3 _readers=0 cores=2 buffer_pool_frames=1024 _tables=tb,th _keys=60
+203 _power=1 _round=1 _workers=3 _readers=1 cores=2 buffer_pool_frames=1024 _lens=300,300,2000,9000
+204 _power=1 _round=1.5 _workers=3 _readers=0 cores=2 buffer_pool_frames=4096 checkpoint_interval_ms=100 _tables=te,tk,tb

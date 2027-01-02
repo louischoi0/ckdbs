@@ -1,0 +1,5 @@
+301 _vidx=1 _round=5 _workers=3 _readers=1 _ddl=0 buffer_pool_frames=2048
+303 _tables=tb _keys=3000 _lens=10,10,10,10,300 _round=8 _ddl=0 _readers=2 buffer_pool_frames=1024
+13 buffer_pool_frames=4096 _end=term _round=12 _readers=3
+302 _vidx=1 _power=1 _round=2 _workers=3 _readers=0 buffer_pool_frames=2048
+15 buffer_pool_frames=1024 wal_update_delta=off varheap_reuse=off _round=4

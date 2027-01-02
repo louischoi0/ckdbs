@@ -1,0 +1,5 @@
+#!/bin/bash
+# the fast-sync shim carries the log here: the host's disk is loaded by another session
+O=~/bench-runs/audit-002/42-concurrency; export SHIM=1; R="X='durability = relaxed'"; G="X='durability = group'"; T="X='durability = strict'"
+cd "$(dirname "$0")"
+./batch.sh $O/b5.txt "$R python3 s42_ast.py 2 40 1 btree 6" "$T python3 s42_ast.py 4 40 2 heap 6" "$T python3 s42_bank.py 4 40 3 btree 0 move" "$T python3 s42_cas.py 4 30 13 btree 2" "$T python3 s42_uni.py 4 40 19 btree 3" "$G python3 s42_ddl.py 2 30 18 heap 5 alter"  "N=5000 FR=160 $R python3 s42_bank.py 2 50 11 btree 0 move" "N=5000 FR=160 $G python3 s42_bank.py 4 50 12 heap 0 move" "$G python3 s42_cas.py 4 30 5 heap 2" "SYNC=1 $G python3 s42_ast.py 4 40 14 btree 6" "$R python3 s42_ast.py 1 30 15 btree 6" "KB=build $R python3 s42_uni.py 2 50 17 btree 3" "KB=build $G python3 s42_bank.py 4 50 4 btree 0 move" "KB=build $G python3 s42_ast.py 4 50 16 heap 6" "$G python3 s42_ddl.py 4 30 7 btree 5 alter" "$T python3 s42_uni.py 2 40 20 heap 3" "$R python3 s42_bank.py 1 30 21 btree 0 move" "$R python3 s42_uni.py 1 30 22 btree 3"
