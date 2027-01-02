@@ -138,6 +138,7 @@ and the two-core rig.
 ## 6. Timers
 
 - Per-core **hierarchical timing wheel** keyed on the injected monotonic clock. No `std::chrono` reads in engine logic (`docs/rules/rules.md` §4); the clock is a scheduler-provided interface.
+- **Core 0's periodic maintenance runs out of phase**: each timer `Expeditor` arms for it takes its own offset (`SubmitEvery`'s `phase_ns`), kept by every re-arm, so their callbacks fall due in different turns and a statement waits for one of them, not their sum - unless a stall made several due at once.
 - Timer expiry enqueues the waiting task into its scheduling group; expiry order among same-tick timers is FIFO by registration for determinism.
 
 ## 7. Idle Policy
