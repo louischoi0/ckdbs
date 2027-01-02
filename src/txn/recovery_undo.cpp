@@ -69,6 +69,23 @@ Status RecoveryUndo::Compensate(storage::PageStore& store, std::uint64_t txn_id,
     // write leaves a value nothing points at, and the append is now a link
     // in the loser's own chain, so undo reaches it like any other write.
     if (rec.type == UndoRecordType::kVarHeapAppend) {
+        // **A page still its former owner's** (AUDIT_001 32-1) is the append
+        // that was never redone, met on a reused id: the chain grew onto a
+        // page freed since, and the log ends before its PAGE_INIT, so the
+        // device holds what the last owner wrote. An append that was redone
+        // is on a var-heap page, and that page is freed only by its
+        // relation's drop, which waits for this transaction's end. A catalog
+        // chain's page (`kHeap`) is never freed, so it is no such page and the
+        // release refuses it below; so does a live rollback, whose append is
+        // moments old, for every class.
+        if (auto page = store.GetForRead(rec.target_page_id); page.ok()) {
+            const std::uint8_t type = storage::RawPageType(page.value().bytes());
+            if (type != static_cast<std::uint8_t>(PageType::kVarHeap) &&
+                type != static_cast<std::uint8_t>(PageType::kHeap)) {
+                ++already_done_;
+                return Status::OK();
+            }
+        }
         auto released =
             ReleaseVarHeapSlot(store, wal_, txn_id, rec.target_page_id, rec.target_slot);
         if (!released.ok()) {

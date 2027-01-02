@@ -15,6 +15,7 @@
 #include "kds/storage/keystone.hpp"
 #include "kds/storage/varheap.hpp"
 #include "kds/txn/undo_page.hpp"
+#include "kds/txn/varheap_release.hpp"
 #include "kds/wal/analysis.hpp"
 
 // RC05 - recovery's undo phase (docs/workplan-wal-recovery.md).
@@ -521,11 +522,43 @@ TEST_F(RecoveryUndoTest, AnOverwriteWhosePageIsMissingStillFailsTheMount) {
         << "a missing page was excused for a record type that cannot explain it";
 }
 
-TEST_F(RecoveryUndoTest, ASpillNamingANonVarHeapPageStillFailsTheMount) {
-    // The distinction the arm above must not swallow: "the append was never
-    // applied" is a legitimate recovery state, "this record names a page of
-    // the wrong class" is damage. The heap page is the dangerous case -
-    // it holds `nr_slots` at the same body offset - so it is the one tested.
+TEST_F(RecoveryUndoTest, ASpillOnAPageStillItsFormerOwnersIsWorkAlreadyDone) {
+    // AUDIT_001 32-1: the chain grew onto a freed btree leaf and the log ends
+    // between the undo record and the PAGE_INIT, so the device still holds the
+    // leaf. Its directory has slot 0, where a var-heap page keeps its count.
+    constexpr PageId kFreedLeaf = server::kFirstUserPageId + 2;
+    auto page = store_.CreateAt(kFreedLeaf);
+    ASSERT_TRUE(page.ok());
+    auto leaf = heap::PageView::CreateEmptyAs(page.value().bytes(), /*min_key=*/1,
+                                              PageType::kBtreeLeaf);
+    ASSERT_TRUE(leaf.ok());
+    ASSERT_TRUE(leaf.value().InsertTuple(Payload(42, 0xA1), /*trx_id=*/5, kNoUndoPtr).ok());
+    ASSERT_TRUE(leaf.value().RetireSlot(0).ok());
+    const std::vector<std::byte> before(page.value().bytes().begin(), page.value().bytes().end());
+    page.value().Release();
+    const std::uint64_t head = VarHeapRecord(kFreedLeaf, /*slot=*/0, /*tuple_key=*/1, kNoUndoPtr);
+
+    RecoveryUndo undo(undo_);
+    const Status s = undo.RollBack(store_, Losing(head));
+    ASSERT_TRUE(s.ok()) << s.message();
+    EXPECT_EQ(undo.already_done(), 1u);
+    EXPECT_EQ(undo.compensations(), 0u);
+    auto after = store_.GetForRead(kFreedLeaf);
+    ASSERT_TRUE(after.ok());
+    EXPECT_TRUE(std::equal(before.begin(), before.end(), after.value().bytes().begin()))
+        << "undo wrote another relation's page";
+    after.value().Release();
+
+    // Recovery's reading alone: a live rollback placed the value moments ago
+    // (`TransactionManager::Compensate` calls this), and reports it.
+    EXPECT_EQ(ReleaseVarHeapSlot(store_, nullptr, kLoser, kFreedLeaf, 0).status().code(),
+              StatusCode::kCorruption);
+}
+
+TEST_F(RecoveryUndoTest, ASpillNamingACatalogPageStillFailsTheMount) {
+    // The distinction the arm above must not swallow: a catalog page is never
+    // freed, so no spill's page can have been one and the record is damage.
+    // It holds `nr_slots` at the same body offset a var-heap page does.
     heap::PageView view(Heap());
     ASSERT_TRUE(view.InsertTuple(Payload(42, 0xA1), kLoser, kNoUndoPtr).ok());
     const std::uint64_t head = VarHeapRecord(kHeapPage, /*slot=*/0, /*tuple_key=*/42, kNoUndoPtr);
