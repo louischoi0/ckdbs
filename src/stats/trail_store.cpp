@@ -1,6 +1,7 @@
 #include "kds/stats/trail_store.hpp"
 
 #include "kds/stats/waystone_dir.hpp"
+#include "kds/storage/page_header.hpp"
 
 namespace kds::stats {
 
@@ -66,6 +67,21 @@ bool TrailIsUnchanged(std::span<const std::byte, kPageSize> page, const Instance
     return true;
 }
 
+// Whether the page a directory slot names is one a trail may be written over:
+// a trail's, or one left zeroed for its first. A directory page carries no
+// checksum (waystone_dir.hpp), so a damaged slot can name any page of the
+// volume, and formatting that one would destroy it with no record of it.
+bool MayHoldTrail(std::span<const std::byte, kPageSize> bytes) {
+    const std::uint8_t type = storage::RawPageType(bytes);
+    return type == static_cast<std::uint8_t>(PageType::kWaystone) ||
+           type == static_cast<std::uint8_t>(PageType::kInvalid);
+}
+
+Status NotATrailPage(PageId page_id) {
+    return Status::Corruption("waystone: a directory slot names page " + std::to_string(page_id) +
+                              ", which is no trail page; not recorded");
+}
+
 }  // namespace
 
 Status WriteTrail(storage::PageStore& store, PageId root, int depth, const InstanceKey& key,
@@ -103,13 +119,15 @@ Status WriteTrail(storage::PageStore& store, PageId root, int depth, const Insta
     //
     // Read through GetForRead(), which is the whole point - a Get() here
     // would dirty the page just to look at it and defeat the exercise.
-    if (auto existing = store.GetForRead(page_id.value());
-        existing.ok() && TrailIsUnchanged(existing.value().bytes(), key, touched)) {
-        return Status::OK();
+    if (auto existing = store.GetForRead(page_id.value()); existing.ok()) {
+        if (TrailIsUnchanged(existing.value().bytes(), key, touched)) return Status::OK();
+        // Here too, so that a page which is not a trail's is not dirtied.
+        if (!MayHoldTrail(existing.value().bytes())) return NotATrailPage(page_id.value());
     }
 
     auto bytes = store.Get(page_id.value());
     if (!bytes.ok()) return bytes.status();
+    if (!MayHoldTrail(bytes.value().bytes())) return NotATrailPage(page_id.value());
 
     // A freshly allocated target reads back as PageType::kInvalid - the
     // directory leaves it zeroed rather than formatted, deliberately

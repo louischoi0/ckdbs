@@ -69,7 +69,9 @@
 //
 // The cost is that interior pages carry no checksum. A damaged one leads a
 // walk to a page that is not the instance's waystone, which the header
-// check turns into a miss - the same outcome as a cold directory.
+// check turns into a miss - the same outcome as a cold directory. A recording
+// walks there to write, so it refuses a page that is neither a trail's nor
+// zeroed (`WriteTrail`), and the recorder counts a write failure.
 //
 // Concurrency: none of its own; the caller holds whatever pin/latch
 // discipline applies, exactly as with PageView. Every core records into a

@@ -2,10 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstring>
 #include <vector>
 
 #include "kds/stats/waystone_dir.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
+#include "kds/storage/page_header.hpp"
 
 // Writing and reading one instance's trail (docs/inflight/in-progress/waystone-workplan.md P08).
 //
@@ -181,6 +184,39 @@ TEST_F(TrailStoreTest, ACollidingWriteDisplacesTheOccupant) {
     auto winner = ReadTrail(store_, root_, kDepth, second);
     ASSERT_TRUE(winner.ok());
     EXPECT_EQ(winner.value().size(), 2u);
+}
+
+TEST_F(TrailStoreTest, ARecordingRefusesAPageThatIsNoTrails) {
+    // AUDIT_001 24-5: a damaged directory slot names a heap page. The page
+    // must come through byte for byte.
+    const InstanceKey key{0x6161, 0x0001};
+    ASSERT_TRUE(WriteTrail(store_, root_, kDepth, key, Trail(3), 1).ok());
+    PageId victim = kInvalidPageId;
+    std::vector<std::byte> before;
+    {
+        auto created = store_.CreateNew();
+        ASSERT_TRUE(created.ok());
+        auto& [id, ref] = created.value();
+        victim = id;
+        storage::FormatPage(ref.bytes(), PageType::kHeapData);
+        before.assign(ref.bytes().begin(), ref.bytes().end());
+    }
+    {
+        auto root = store_.Get(root_);
+        ASSERT_TRUE(root.ok());
+        std::size_t damaged = 0;
+        for (std::size_t i = 0; i < kDirFanout; ++i) {
+            if (LoadDirChild(root.value().bytes(), i) == kEmptyDirSlot) continue;
+            std::memcpy(root.value().bytes().data() + i * sizeof(PageId), &victim, sizeof victim);
+            ++damaged;
+        }
+        ASSERT_EQ(damaged, 1u);
+    }
+    EXPECT_EQ(WriteTrail(store_, root_, kDepth, key, Trail(2), 2).code(),
+              StatusCode::kCorruption);
+    auto after = store_.GetForRead(victim);
+    ASSERT_TRUE(after.ok());
+    EXPECT_TRUE(std::equal(before.begin(), before.end(), after.value().bytes().begin()));
 }
 
 }  // namespace
