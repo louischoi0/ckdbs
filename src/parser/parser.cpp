@@ -2006,11 +2006,18 @@ StatusOr<BoolExpr> Parser::ParseBoolChain(std::uint32_t depth, bool is_or) {
     BoolExpr node;
     node.op = is_or ? BoolExpr::Op::kOr : BoolExpr::Op::kAnd;
     node.byte_offset = at;
+    // An OR past the size cap is refused wherever it stands, so at the operand
+    // that passes it (`kMaxBoolConditions`); an AND may be flattened.
+    std::uint32_t conditions = is_or ? ConditionsIn(first.value()) : 0;
     node.children.push_back(std::move(first.value()));
     while (IsWord(lexer_.Peek(), word)) {
         lexer_.Next();
         auto next = operand();
         if (!next.ok()) return next;
+        if (is_or) {
+            conditions += ConditionsIn(next.value());
+            if (conditions > kMaxBoolConditions) return BoolTooBig(at);
+        }
         node.children.push_back(std::move(next.value()));
     }
     return node;
@@ -2066,6 +2073,8 @@ StatusOr<BoolExpr> Parser::ParseValueList(ColumnName col, bool negated, std::uin
     node.op = negated ? BoolExpr::Op::kAnd : BoolExpr::Op::kOr;
     node.byte_offset = at;
     for (;;) {
+        // `IN` is an OR (`ParseBoolChain`); `NOT IN` an AND, and uncapped.
+        if (!negated && node.children.size() >= kMaxBoolConditions) return BoolTooBig(at);
         auto val = ParseValue();
         if (!val.ok()) return val.status();
         Condition item;

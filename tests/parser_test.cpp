@@ -760,5 +760,31 @@ TEST(ParserTest, ALongSetOperationChainIsReadAndFreed) {
     }
     EXPECT_FALSE(Parser(sql + " UNION").ParseQuery().ok());
 }
+
+// The cap on a group's conditions is asked as the group is read: what stands
+// past it - here, no value at all - is never reached.
+TEST(ParserTest, AConditionPastTheGroupCapIsRefusedBeforeTheRestIsRead) {
+    const auto list = [](const char* op, int n) {
+        std::string sql = std::string("SELECT a FROM t WHERE a ") + op + " (1";
+        for (int i = 1; i < n; ++i) sql += ",1";
+        return sql;
+    };
+    std::string chain = "SELECT a FROM t WHERE a = 1";
+    for (int i = 1; i < 4096; ++i) chain += " OR a = 1";
+    EXPECT_TRUE(Parse(list("IN", 4096) + ")").ok());
+    EXPECT_TRUE(Parse(chain).ok());
+    for (const std::string& sql : {list("IN", 4097) + ", !", chain + " OR a = 1 OR !",
+                                   // A nested group's conditions count in the one around it.
+                                   chain + " OR (a = 1 AND a = 1) OR !"}) {
+        const Status refused = Parse(sql).status();
+        EXPECT_EQ(refused.code(), StatusCode::kUnsupported) << refused.message();
+        EXPECT_NE(refused.message().find("4096 conditions"), std::string::npos)
+            << refused.message();
+        EXPECT_NE(refused.message().find("(byte 22)"), std::string::npos) << refused.message();
+    }
+    // `NOT IN` is an AND of inequalities, flattened into ordinary conjuncts:
+    // the cap is not its.
+    EXPECT_TRUE(Parse(list("NOT IN", 5000) + ")").ok());
+}
 }  // namespace
 }  // namespace kds::parser
