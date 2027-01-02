@@ -147,6 +147,21 @@ TEST_F(BtreeLookupStatementTest, APointSelectAnswersItsRowUnderADivide) {
     EXPECT_EQ(got, "id\\n" + std::to_string(upper_));
 }
 
+// The bind's ownership check reads the relation's anchor: a page it could not
+// read for want of a frame is that refusal, not a relation that is gone.
+TEST_F(BtreeLookupStatementTest, APageTheBindCannotReadIsNotAnAbsentRelation) {
+    auto oid = boot_->catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, "p");
+    ASSERT_TRUE(oid.ok()) << oid.status().message();
+    auto access = boot_->catalog.InitTableAccess(oid.value());
+    ASSERT_TRUE(access.ok()) << access.status().message();
+    store_.FailFetch(access.value()->anchor_page_id, 1,
+                     Status::ResourceExhausted("buffer pool full"));
+    const std::string got = Run("SELECT id FROM p WHERE id = 10");
+    ASSERT_TRUE(store_.refused());
+    EXPECT_NE(got.find("buffer pool full"), std::string::npos) << got;
+    EXPECT_EQ(Run("SELECT id FROM p WHERE id = 10"), "id\\n10");
+}
+
 // 03-4: a descent other cores' divides outran is asked again, not read as a
 // row that is gone - which would stop the log.
 TEST_F(BtreeLookupStatementTest, ARollbackAsksAgainForARowADivideOutran) {

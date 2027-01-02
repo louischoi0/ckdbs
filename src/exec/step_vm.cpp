@@ -385,6 +385,11 @@ private:
         if (std::find(owned.begin(), owned.end(), access.oid) != owned.end()) return Status::OK();
         for (const PageId page : {access.anchor_page_id, access.desc_page_id}) {
             auto bytes = store_.GetForRead(page);
+            // A freed page is `NotFound`. Any other failure - a pool with no
+            // frame, a read that failed - says nothing of the relation.
+            if (!bytes.ok() && bytes.status().code() != StatusCode::kNotFound) {
+                return bytes.status();
+            }
             const bool owned =
                 bytes.ok() && storage::GetOwnerOid(bytes.value().bytes()) == access.oid;
             if (!owned) {
