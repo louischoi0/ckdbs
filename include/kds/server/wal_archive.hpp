@@ -46,7 +46,8 @@
 // **Fail-closed** (BR-Q2 (a)): while archiving is failing and the WAL
 // directory's filesystem has less than `kReserveSegments` segments free,
 // `blocking()` is true and every statement that writes the log is refused
-// by name (the dispatcher's gate), until archiving recovers. A body the log
+// by name (the dispatcher's gate), until archiving recovers. The space is
+// looked at once a second from the first failure to the next success. A body the log
 // device's pool holds is a segment's space that the next roll takes instead
 // of the filesystem's, and counts as free.
 namespace kds::server {
@@ -57,9 +58,10 @@ namespace kds::server {
 // process group, so what the shell started and left in that group ends
 // with it. The attempt is a failure naming the bound, retried under the
 // backoff like any other, **whatever the signalled command exited with**:
-// an exit 0 from a handler is not a durable segment. A stop ends a bounded
-// command the same way, waiting the grace at most. `0`, the default, waits
-// without end, as before the key existed.
+// an exit 0 from a handler is not a durable segment. A stop ends a command
+// the same way, bounded or not, waiting the grace at most; an unbounded one
+// leads no group, so the signals are its shell's alone. `0`, the default,
+// waits without end for anything but a stop.
 // The bound is the command's only: `archive_dir`'s copy is the server's
 // own I/O and the key is refused beside it.
 struct ArchiveSettings {
@@ -133,8 +135,12 @@ public:
 
 private:
     void Run();
+    // Looks at the reserve on a tick of its own while archiving fails: the
+    // archiver's thread is in its backoff, or in an attempt that may hang,
+    // for as long as the log needs to fill the filesystem.
+    void RunGate();
     Status ArchiveOne(std::uint64_t segment);
-    void UpdateBlocking(bool failing);
+    void UpdateBlocking();
 
     const Wiring wiring_;
     std::function<std::uint64_t()> pooled_bodies_;  // set before `Start`
@@ -143,20 +149,20 @@ private:
     std::atomic<std::uint64_t> archived_{0};
     std::atomic<std::uint64_t> failures_{0};
     std::atomic<std::uint64_t> age_seals_{0};
-    // A running archive_command's pid; **negative when the command leads
-    // its own process group** (a bounded one), so `kill(child_, ...)` reaches
-    // the group and `Stop` need not know which it was.
-    std::atomic<int> child_{0};
+    std::atomic<bool> failing_{false};  // the last attempt failed
 
     mutable std::mutex mu_;
     std::condition_variable wake_;
+    std::condition_variable gate_wake_;
+    std::mutex gate_mu_;  // `UpdateBlocking`'s look and its store
     bool stopping_ = false;
-    // `stopping_` for the one reader that holds no `mu_`: a bounded
-    // command's wait loop (`ArchiveOne`).
+    // `stopping_` for the one reader that holds no `mu_`: a command's wait
+    // loop (`ArchiveOne`).
     std::atomic<bool> stop_requested_{false};
     bool kicked_ = false;
     std::string last_error_;
     std::thread thread_;
+    std::thread gate_;  // `RunGate`
 };
 
 }  // namespace kds::server

@@ -28,7 +28,9 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr auto kIdleWait = std::chrono::seconds(1);
-// How often a bounded command's exit is asked for. The archiver's own
+// How often the reserve is looked at while archiving fails (B13).
+constexpr auto kGateTick = std::chrono::seconds(1);
+// How often a running command's exit is asked for. The archiver's own
 // thread sleeps between asks; a command's exit is read at most this late.
 constexpr auto kChildPoll = std::chrono::milliseconds(20);
 constexpr auto kMaxBackoff = std::chrono::seconds(30);
@@ -109,6 +111,7 @@ void WalArchiver::Start() {
     stopping_ = false;
     stop_requested_.store(false, std::memory_order_release);
     thread_ = std::thread([this] { Run(); });
+    gate_ = std::thread([this] { RunGate(); });
 }
 
 void WalArchiver::Stop() {
@@ -116,14 +119,13 @@ void WalArchiver::Stop() {
         std::lock_guard<std::mutex> lock(mu_);
         stopping_ = true;
     }
-    // Read by a bounded command's wait, which then gives the command the
-    // grace and no more: a stop is not held for the rest of the bound.
+    // Read by a command's wait, which ends the command: a stop is held for
+    // the grace at most, never for the command.
     stop_requested_.store(true, std::memory_order_release);
-    // A command still running is ended, so a stop never waits on it. A
-    // bounded command's entry is its group, negated (`child_`).
-    if (const pid_t pid = child_.load(std::memory_order_acquire); pid != 0) ::kill(pid, SIGTERM);
     wake_.notify_all();
+    gate_wake_.notify_all();
     if (thread_.joinable()) thread_.join();
+    if (gate_.joinable()) gate_.join();
 }
 
 void WalArchiver::Kick() {
@@ -158,8 +160,10 @@ void WalArchiver::Run() {
                                                       " failed: " + s.message());
                 }
                 failing = true;
+                failing_.store(true, std::memory_order_release);
                 break;
             }
+            failing_.store(false, std::memory_order_release);
             next_.store(segment + 1, std::memory_order_release);
             if (wiring_.hold_from) wiring_.hold_from(segment + 1);
             archived_.fetch_add(1, std::memory_order_relaxed);
@@ -169,7 +173,9 @@ void WalArchiver::Run() {
                 last_error_.clear();
             }
         }
-        UpdateBlocking(failing);
+        // A pass that ended with nothing owed leaves no failure standing.
+        if (!failing) failing_.store(false, std::memory_order_release);
+        UpdateBlocking();
         std::unique_lock<std::mutex> lock(mu_);
         if (stopping_) return;
         wake_.wait_for(lock, failing ? backoff : std::chrono::duration_cast<std::chrono::seconds>(kIdleWait),
@@ -234,66 +240,58 @@ Status WalArchiver::ArchiveOne(std::uint64_t segment) {
                                std::string(std::strerror(spawned)));
     }
     const pid_t target = bounded ? -pid : pid;
-    child_.store(target, std::memory_order_release);
     int rc = 0;
     pid_t reaped = 0;
     int wait_errno = 0;
     bool timed_out = false;  // the bound fell
     bool ended = false;      // the command was signalled: by the bound, or by a stop
-    if (!bounded) {
+    // Asked without waiting, bounded or not, so a stop - and the bound -
+    // can be read between asks. `SIGTERM` when either falls, `SIGKILL` a grace
+    // later, and the loop ends only at the command's exit: a killed
+    // process always exits.
+    //
+    // **The exit is looked at before it is reaped** (`WNOWAIT`): while
+    // the shell is an unreaped zombie it still holds its group's id, so
+    // the signal that clears what it left behind cannot reach a group
+    // that took the id over. Reaped first, the id would be free.
+    const auto started = std::chrono::steady_clock::now();
+    std::chrono::steady_clock::time_point signalled{};
+    bool killed = false, exited = false;
+    for (;;) {
+        siginfo_t info {};
+        const int asked = ::waitid(P_PID, static_cast<id_t>(pid), &info,
+                                   WEXITED | WNOHANG | WNOWAIT);
+        if (asked == 0 && info.si_pid == pid) {
+            exited = true;
+            break;
+        }
+        if (asked < 0 && errno != EINTR) {
+            wait_errno = errno;  // ECHILD: the kernel reaped it (G42)
+            reaped = -1;
+            break;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (!ended) {
+            timed_out = bounded && now - started >= bound;
+            if (timed_out || stop_requested_.load(std::memory_order_acquire)) {
+                ended = true;
+                signalled = now;
+                ::kill(target, SIGTERM);
+            }
+        } else if (!killed && now - signalled >= kCommandKillGrace) {
+            killed = true;
+            ::kill(target, SIGKILL);
+        }
+        std::this_thread::sleep_for(kChildPoll);
+    }
+    if (exited) {
+        // Whatever the shell left in its group goes with it, so a retry
+        // never runs beside a survivor of the attempt before.
+        if (ended) ::kill(target, SIGKILL);
         while ((reaped = ::waitpid(pid, &rc, 0)) < 0 && errno == EINTR) {
         }
         wait_errno = errno;
-    } else {
-        // Asked without waiting, so the bound - and a stop - can be read
-        // between asks. `SIGTERM` when either falls, `SIGKILL` a grace
-        // later, and the loop ends only at the command's exit: a killed
-        // process always exits.
-        //
-        // **The exit is looked at before it is reaped** (`WNOWAIT`): while
-        // the shell is an unreaped zombie it still holds its group's id, so
-        // the signal that clears what it left behind cannot reach a group
-        // that took the id over. Reaped first, the id would be free.
-        const auto started = std::chrono::steady_clock::now();
-        std::chrono::steady_clock::time_point signalled{};
-        bool killed = false, exited = false;
-        for (;;) {
-            siginfo_t info {};
-            const int asked = ::waitid(P_PID, static_cast<id_t>(pid), &info,
-                                       WEXITED | WNOHANG | WNOWAIT);
-            if (asked == 0 && info.si_pid == pid) {
-                exited = true;
-                break;
-            }
-            if (asked < 0 && errno != EINTR) {
-                wait_errno = errno;  // ECHILD: the kernel reaped it (G42)
-                reaped = -1;
-                break;
-            }
-            const auto now = std::chrono::steady_clock::now();
-            if (!ended) {
-                timed_out = now - started >= bound;
-                if (timed_out || stop_requested_.load(std::memory_order_acquire)) {
-                    ended = true;
-                    signalled = now;
-                    ::kill(target, SIGTERM);
-                }
-            } else if (!killed && now - signalled >= kCommandKillGrace) {
-                killed = true;
-                ::kill(target, SIGKILL);
-            }
-            std::this_thread::sleep_for(kChildPoll);
-        }
-        if (exited) {
-            // Whatever the shell left in its group goes with it, so a retry
-            // never runs beside a survivor of the attempt before.
-            if (ended) ::kill(target, SIGKILL);
-            while ((reaped = ::waitpid(pid, &rc, 0)) < 0 && errno == EINTR) {
-            }
-            wait_errno = errno;
-        }
     }
-    child_.store(0, std::memory_order_release);
     // **A command that was signalled archived nothing, whatever it exited
     // with**: an exit 0 from a handler that cleaned up and left is not the
     // command's word that the segment is durable. The one honest exit 0
@@ -325,8 +323,24 @@ Status WalArchiver::ArchiveOne(std::uint64_t segment) {
     return Status::OK();
 }
 
-void WalArchiver::UpdateBlocking(bool failing) {
-    if (!failing) {
+void WalArchiver::RunGate() {
+    wal::DeclareOffReactorThread();
+    std::unique_lock<std::mutex> lock(mu_);
+    while (!stopping_) {
+        gate_wake_.wait_for(lock, kGateTick, [&] { return stopping_; });
+        if (stopping_) return;
+        if (!failing_.load(std::memory_order_acquire)) continue;
+        lock.unlock();
+        UpdateBlocking();
+        lock.lock();
+    }
+}
+
+void WalArchiver::UpdateBlocking() {
+    // One look at a time, so a look begun under a failure cannot store its
+    // answer over the one that saw the recovery.
+    std::lock_guard<std::mutex> lock(gate_mu_);
+    if (!failing_.load(std::memory_order_acquire)) {
         blocking_.store(false, std::memory_order_release);
         return;
     }

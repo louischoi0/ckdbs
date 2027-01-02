@@ -254,9 +254,10 @@ group it is spawned to lead, so what its shell started and left in that
 group ends with it; the group is signalled once more at the shell's exit,
 before the exit is reaped. The attempt is a failure naming the bound,
 counted and retried under the backoff, and its segment stays owed
-**whatever the signalled command exited with**. A stop ends a bounded
-command the same way and waits the grace at most. An unbounded command is
-spawned and waited for as before the key. `archive_dir`'s copy is not
+**whatever the signalled command exited with**. A stop ends a
+command the same way, bounded or not, and waits the grace at most. An
+unbounded command leads no process group, so its signals reach its shell
+alone. `archive_dir`'s copy is not
 bounded.
 **Constraint** (where the body pool is on): nothing outside the engine may
 link, copy by reference or keep open a file of `wal_dir` after the engine
@@ -314,7 +315,10 @@ filesystem has fewer than 4 segments free, `INSERT`, `UPDATE`, `DELETE`,
 `CREATE`, `DROP`, `ALTER`, `PURGE`, `REINDEX` and `WAYSTONE` are refused
 by name, `ResourceExhausted` at byte 0. `WAYSTONE` is on the list because
 `ON` and `OFF` write a `sys.patterns` row (CF-S1b); no `SELECT` writes the
-log, so reads go on. A file the log's body pool holds counts as a free
+log, so reads go on. The space is looked at once a second from the first
+failed attempt to the next success, so neither the backoff nor a retry that
+hangs leaves it unread; an archive that succeeds and falls behind, and a
+first attempt that never ends, close nothing. A file the log's body pool holds counts as a free
 segment in that test: it is a segment's space already in hand.
 
 ## 4. Point-in-time recovery

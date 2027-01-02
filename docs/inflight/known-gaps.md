@@ -3916,7 +3916,7 @@ the procedures are `manual/server/backup-restore.md`.
 - **KG-149. A hung `archive_command` is bounded only where an operator set the
   bound** (DS-S2, verified on `ds-known-gaps-contained` over `5ae44e5f`):
   `archive_command_timeout_s` is `0` by default, and unset a command that
-  never exits still holds the archive until a restart. A bounded command's
+  never exits still holds the archive until a restart. A command's
   exit is read by a 20 ms poll on the archiver's thread. A process the
   command moved to another process group or session outlives the bound.
   The value is cast to 32 bits unchecked, as every numeric key's is.

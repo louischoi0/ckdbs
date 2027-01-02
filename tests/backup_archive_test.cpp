@@ -412,6 +412,51 @@ TEST(WalArchiverTest, ACommandPastItsBoundIsEndedWithItsChildrenAndTheSegmentSta
     EXPECT_TRUE(archiver.last_error().empty()) << archiver.last_error();
 }
 
+// AUDIT_001 08-7: with no bound, the exit 0 of a command the stop signalled
+// counted the segment as archived.
+TEST(WalArchiverTest, AnUnboundedCommandEndedByAStopArchivedNothing) {
+    TempDir dir;
+    const fs::path wal = dir.path / "wal", up = dir.path / "up";
+    constexpr std::uint64_t kSize = 4096;
+    FakeSegments(wal, 2, kSize);
+    const std::string command = "trap 'exit 0' TERM; echo $$ > " + up.string() +
+                                "; while :; do sleep 0.05; done";
+    WalArchiver archiver(WalArchiver::Wiring{{{}, command}, wal.string(), 7, kSize, 0,
+                                             [] { return wal::Lsn{kSize + 1}; }, {}, nullptr});
+    archiver.Start();
+    ASSERT_GT(PidIn(up), 0);
+    archiver.Stop();
+    EXPECT_EQ(archiver.next_segment(), 0u);
+    EXPECT_NE(archiver.last_error().find("ended by the archiver's stop"), std::string::npos)
+        << archiver.last_error();
+}
+
+// AUDIT_001 08-6: the reserve was looked at once an attempt, so the log could
+// fill the filesystem inside a backoff. Here the pool's bodies are the whole
+// reserve, and they go while the archiver waits.
+TEST(WalArchiverTest, TheReserveIsLookedAtInsideABackoff) {
+    TempDir dir;
+    constexpr std::uint64_t kSize = std::uint64_t{1} << 58;  // past any filesystem's free space
+    std::atomic<std::uint64_t> pooled{8};
+    WalArchiver archiver(WalArchiver::Wiring{{{}, "false"}, dir.path.string(), 7, kSize, 0,
+                                             [] { return wal::Lsn{kSize + 1}; }, {}, nullptr});
+    archiver.CountPooledBodies([&] { return pooled.load(); });
+    archiver.Start();
+    const auto failures = [&] {
+        std::ostringstream os;
+        archiver.AppendMeta(os);
+        const std::string text = os.str(), key = "wal_archive_failures=";
+        return std::stoull(text.substr(text.find(key) + key.size()));
+    };
+    // The third failure starts a 4 s wait.
+    ASSERT_TRUE(WaitFor([&] { return failures() == 3; }));
+    EXPECT_FALSE(archiver.blocking());
+    pooled.store(0);
+    const auto from = std::chrono::steady_clock::now();
+    EXPECT_TRUE(WaitFor([&] { return archiver.blocking(); }));
+    EXPECT_LT(std::chrono::steady_clock::now() - from, std::chrono::milliseconds(2500));
+}
+
 // DS-Q5: a command that ignores `SIGTERM` is killed `kCommandKillGrace`
 // later, so the bound holds for a command that will not take the hint.
 TEST(WalArchiverTest, ACommandThatIgnoresTheTermSignalIsKilledAfterTheGrace) {
