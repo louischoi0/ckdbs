@@ -19,13 +19,16 @@ std::uint32_t ToEpollEvents(IoInterest interest) {
     if (static_cast<std::uint8_t>(interest) & static_cast<std::uint8_t>(IoInterest::kWritable)) {
         events |= EPOLLOUT;
     }
+    if (static_cast<std::uint8_t>(interest) & static_cast<std::uint8_t>(IoInterest::kPeerClosed)) {
+        events |= EPOLLRDHUP;
+    }
     return events;
 }
 
 }  // namespace
 
 StatusOr<EpollIoBackend> EpollIoBackend::Create() {
-    int fd = ::epoll_create1(0);
+    int fd = ::epoll_create1(EPOLL_CLOEXEC);
     if (fd < 0) {
         return Status::IoError(std::string("epoll_create1() failed: ") + std::strerror(errno));
     }
@@ -94,7 +97,7 @@ Status EpollIoBackend::PollReady(int timeout_ms, std::vector<IoEvent>& out) {
     for (int i = 0; i < n; ++i) {
         IoEvent ev;
         ev.handle = events[i].data.fd;
-        ev.readable = (events[i].events & (EPOLLIN | EPOLLHUP | EPOLLERR)) != 0;
+        ev.readable = (events[i].events & (EPOLLIN | EPOLLRDHUP | EPOLLHUP | EPOLLERR)) != 0;
         ev.writable = (events[i].events & EPOLLOUT) != 0;
         out.push_back(ev);
     }

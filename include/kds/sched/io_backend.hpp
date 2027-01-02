@@ -25,7 +25,14 @@ using IoHandle = int;  // a POSIX fd on the real backend
 enum class IoInterest : std::uint8_t {
     kReadable = 1,
     kWritable = 2,
+    // The peer's close, without its bytes: what a handle whose reader has
+    // stopped taking input still asks for. Reported as readable.
+    kPeerClosed = 4,
 };
+
+constexpr IoInterest operator|(IoInterest a, IoInterest b) noexcept {
+    return static_cast<IoInterest>(static_cast<std::uint8_t>(a) | static_cast<std::uint8_t>(b));
+}
 
 struct IoEvent {
     IoHandle handle;

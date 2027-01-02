@@ -2355,8 +2355,10 @@ Requirement RequiredRole(std::string_view cmd, std::string_view rest) {
         // only for the acknowledgement this session is owed. A class is
         // not a way to weaken anyone else's guarantee.
         // `PRIORITY` too: a level places this session's own transactions,
-        // and the one level that could take from others, `transactional`,
-        // is checked against the admin role by its handler (BL-R8).
+        // and `transactional` is checked against the admin role by its
+        // handler (BL-R8). `analytic` and `background` are open to anyone,
+        // though one held sets the batch cores aside from every other
+        // session: the partition's accepted cost (BL-S4).
         const std::string_view target = SplitFirstToken(rest).first;
         return {(IEquals(target, "ISOLATION") || IEquals(target, "DURABILITY") ||
                  IEquals(target, "PRIORITY"))
@@ -3022,6 +3024,14 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
        // this one is live dispatcher state and prints unconditionally.
        << " catalog_marks_purged=" << catalog_marks_purged_
        << " catalog_purge_sweeps=" << catalog_purge_sweeps_;
+
+    // The server log's own health: a line its sink did not take (a full disk)
+    // is dropped, and this is where that is read.
+    if (log_ != nullptr) {
+        section("log");
+        os << " log_lines_written=" << log_->lines_written()
+           << " log_write_failures=" << log_->write_failures();
+    }
 
     // **The Cabin controller's own numbers** (PHY06), which `SHOW
     // CABIN_OPTIMIZER`'s header printed; its managed entries are

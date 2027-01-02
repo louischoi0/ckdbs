@@ -123,7 +123,14 @@ std::vector<FieldDescription> DescribeSchema(const catalog::Schema& schema);
 
 // ---- Encoding ------------------------------------------------------------
 
-// Appends the row description to `out`.
+// Refuses a description the format cannot carry: a field count or a name's
+// length past its u16. An unaliased expression is headed by its source text,
+// so a name has no bound of its own. Asked where a statement declares its
+// result, before any row (`WireResultSink::Describe`).
+Status CheckRowDescription(const std::vector<FieldDescription>& fields);
+
+// Appends the row description to `out`. `fields` passed `CheckRowDescription`,
+// or is named by the catalog, whose names and column count are far below it.
 void EncodeRowDescription(const std::vector<FieldDescription>& fields,
                           std::vector<std::byte>& out);
 

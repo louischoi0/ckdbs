@@ -131,6 +131,17 @@ TEST(WireRowDescriptionTest, ACharColumnIsVariableWidthOnTheWire) {
     EXPECT_EQ(WireTypeLen(catalog::kTypeValVarchar), -1);
 }
 
+TEST(WireRowDescriptionTest, ANameOrACountPastSixteenBitsIsRefused) {
+    std::vector<FieldDescription> fields(65'535);
+    fields[0].name.assign(65'535, 'n');
+    EXPECT_TRUE(CheckRowDescription(fields).ok());
+    fields[0].name.push_back('n');
+    EXPECT_EQ(CheckRowDescription(fields).code(), StatusCode::kInvalidArgument);
+    fields[0].name.clear();
+    fields.emplace_back();
+    EXPECT_EQ(CheckRowDescription(fields).code(), StatusCode::kInvalidArgument);
+}
+
 TEST(WireRowDescriptionTest, ATruncatedDescriptionIsCorruption) {
     const auto schema = SchemaOf({Column(0, "id", catalog::kTypeValInt64)});
     std::vector<std::byte> out;

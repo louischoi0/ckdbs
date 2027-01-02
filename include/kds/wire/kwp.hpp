@@ -325,13 +325,9 @@ void AppendFrame(std::vector<std::byte>& out, std::uint8_t type, std::uint8_t fl
 // and yields complete frames as they close. Not thread-safe; one decoder
 // per connection.
 //
-// Internal buffering here is a plain growing std::vector with front
-// erasure on each popped frame - correctness-first for this standalone
-// codec. The zero-allocation steady-state discipline docs/spec/sched.md and
-// docs/inflight/in-progress/protocol-wp.md's standing instructions require is a property of
-// the *reactor integration* (docs/inflight/in-progress/protocol-wp.md P13), not this class in
-// isolation; revisit buffer reuse when this is wired into the real
-// per-connection I/O path.
+// The buffer is one vector and a read cursor: a popped frame moves the
+// cursor, and the taken prefix goes once it is half the buffer, so a backlog
+// of small frames costs its length and not its square.
 class FrameDecoder {
 public:
     // Feeds newly-arrived bytes. Returns Corruption once a frame's
@@ -355,10 +351,11 @@ public:
     // Bytes held and not yet popped: a partial frame, and any whole frames
     // behind it. What a caller's memory budget (the server's pre-auth cap)
     // must count, since `Feed` takes the bytes out of the caller's inbox.
-    std::size_t buffered() const noexcept { return buffer_.size(); }
+    std::size_t buffered() const noexcept { return buffer_.size() - head_; }
 
 private:
     std::vector<std::byte> buffer_;
+    std::size_t head_ = 0;  // bytes of `buffer_` already popped
     bool failed_ = false;
 };
 

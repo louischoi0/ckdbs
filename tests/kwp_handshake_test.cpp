@@ -76,9 +76,10 @@ TEST(KwpHandshakeTest, AnInvertedClientRangeIsRefusedRatherThanIntersected) {
 
 TEST(KwpHandshakeTest, CapabilitiesIntersectAndUnknownBitsAreIgnoredNotRejected) {
     ClientHello h = ClientAt(1, 1);
-    // Streaming (offered by both), bulk load (offered by both), an unknown
-    // bit 63 from some later version, and cancel - which the *server* does
-    // not offer, because `C_CANCEL` is not answered (handshake.hpp).
+    // Streaming (offered by both), an unknown bit 63 from some later version,
+    // cancel - which the *server* does not offer, because `C_CANCEL` is not
+    // answered (handshake.hpp) - and bulk load, whose frames the default port
+    // refuses as unknown (AUDIT_001 07-7).
     h.capabilities = static_cast<std::uint64_t>(Capability::kStreaming) | kCapBulkLoad |
                      static_cast<std::uint64_t>(Capability::kCancel) |
                      (std::uint64_t{1} << 63);
@@ -86,7 +87,7 @@ TEST(KwpHandshakeTest, CapabilitiesIntersectAndUnknownBitsAreIgnoredNotRejected)
     const auto out = Negotiate(h, ServerAt(1, 1), /*auth_required=*/false, 42, 43);
     ASSERT_TRUE(out.accepted) << "an unknown capability bit must not refuse a connection";
     EXPECT_EQ(out.hello.capabilities,
-              static_cast<std::uint64_t>(Capability::kStreaming) | kCapBulkLoad)
+              static_cast<std::uint64_t>(Capability::kStreaming))
         << "the answer is the intersection: the unknown bit is dropped, and so is a bit the "
            "client asked for that this server does not implement";
 }

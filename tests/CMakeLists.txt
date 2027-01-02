@@ -375,12 +375,15 @@ add_executable(kds_tests
     wal_shared_stream_test.cpp
     wal_recycle_premise_test.cpp
     inspect_test.cpp
+    server_flags_test.cpp
 )
 target_link_libraries(kds_tests PRIVATE kds kds_sim kds_inspect GTest::gtest GTest::gtest_main Threads::Threads)
 
 # TOOL-AA-001-S1: inspect_test.cpp runs the tool for its exit statuses.
-add_dependencies(kds_tests kds-inspect)
-target_compile_definitions(kds_tests PRIVATE KDS_INSPECT_BIN="$<TARGET_FILE:kds-inspect>")
+# AUDIT_001 05-4, 05-5: server_flags_test.cpp runs the server's command line.
+add_dependencies(kds_tests kds-inspect kds_server)
+target_compile_definitions(kds_tests PRIVATE KDS_INSPECT_BIN="$<TARGET_FILE:kds-inspect>"
+                                             KDS_SERVER_BIN="$<TARGET_FILE:kds_server>")
 
 # A linked extension module's own cells (FP-S6, FP-R8): every
 # `contrib/<id>/tests/*.cpp` of a module in KDS_EXTENSIONS joins kds_tests.

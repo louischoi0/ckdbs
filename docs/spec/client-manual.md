@@ -356,6 +356,9 @@ hold on the debug port too (Appendix A gives the text spellings).
   their next pause, an autocommit one with its rows undone. **A write that
   does not pause - an `INSERT`, a write by one key - and a `COMMIT`
   already dispatched run to completion**, and the client never hears how.
+  Shutting down the sending side alone is a drop: read every reply first.
+  `C_TERMINATE` closes at once too, so a reply the socket has not yet taken
+  when it is handled is lost; send it after the last reply is read.
 - **`UNSUPPORTED` and `NOT_IMPLEMENTED` are two different answers to "will
   this ever work?"** Both mean the statement was understood and declined,
   both carry the byte position of what was declined, and neither is

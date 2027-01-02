@@ -636,16 +636,19 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
         if (!member.ok()) return member.status();
         members.push_back({dir, std::move(member.value())});
     }
+    // A backup another build wrote is refused, not read (BR-R7): every link
+    // of the chain, before a file of any is (B9).
+    Status build = CheckBackupBuild(base.manifest);
+    for (std::size_t i = 0; build.ok() && i < members.size(); ++i) {
+        build = CheckBackupBuild(members[i].manifest);
+    }
+    if (!build.ok()) return build.WithMessage("restore: " + build.message());
     if (Status s = CheckChain(base, members); !s.ok()) return s;
     for (const ChainMember& m : members) {
         if (Status s = VerifyBackupFiles(m.dir, m.manifest); !s.ok()) return s;
     }
     const std::string& log_dir = members.empty() ? request.backup_dir : members.back().dir;
     const BackupManifest& manifest = members.empty() ? base.manifest : members.back().manifest;
-    // A backup another build wrote is refused, not read (BR-R7).
-    if (Status s = CheckBackupBuild(manifest); !s.ok()) {
-        return s.WithMessage("restore: " + s.message());
-    }
     if (Status s = VerifyBackupFiles(request.backup_dir, base.manifest); !s.ok()) return s;
     std::vector<PageId> whole_in_log;  // ED-S2: what the log rebuilds whole
     if (Status s = VerifyBackupLog(log_dir, manifest, &whole_in_log); !s.ok()) {

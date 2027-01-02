@@ -302,6 +302,104 @@ TEST_F(StreamingReplyTest, AClientThatReadsAgainGetsEveryRow) {
     EXPECT_EQ(reply.rows, static_cast<std::uint64_t>(kMany));
 }
 
+// ---- AUDIT_001 07-3, 07-4: input behind a running statement ---------------
+
+TEST_F(StreamingReplyTest, AHangupUnderAStatementThatTakesNoCancelDoesNotSpinTheReactor) {
+    constexpr std::uint16_t kPort = 25626;
+    Open(kPort, 10);
+    wire::FrameDecoder holder_decoder, waiter_decoder, reader_decoder;
+    const int holder = Client(kPort, holder_decoder);
+    const int waiter = Client(kPort, waiter_decoder);
+    const int reader = Client(kPort, reader_decoder);
+    Run(holder, "BEGIN");
+    (void)ReadToReady(holder, holder_decoder);
+    Run(holder, "UPDATE t SET name = 'h' WHERE id = 1");
+    ASSERT_FALSE(ReadToReady(holder, holder_decoder).error.has_value());
+
+    const auto turns = [&]() -> std::uint64_t {
+        Run(reader, "SELECT value FROM sys.meta WHERE field = 'sched_iterations'");
+        std::uint64_t n = 0;
+        while (auto frame = ReadFrame(reader, reader_decoder)) {
+            if (frame->type == T(ServerFrameType::kRowBatch)) {
+                auto rows = wire::DecodeRowBatch(frame->payload, 1);
+                if (rows.ok() && !rows.value().empty()) {
+                    const auto& b = rows.value()[0][0].bytes;
+                    n = std::stoull(std::string(reinterpret_cast<const char*>(b.data()), b.size()));
+                }
+            }
+            if (frame->type == T(ServerFrameType::kReady)) break;
+        }
+        return n;
+    };
+    // The write waits on the holder's row and takes no cancel (KG-097).
+    Run(waiter, "UPDATE t SET name = 'w' WHERE id = 1");
+    std::this_thread::sleep_for(50ms);
+    ::shutdown(waiter, SHUT_RDWR);
+    const std::uint64_t before = turns();
+    ASSERT_GT(before, 0u);
+    std::this_thread::sleep_for(300ms);
+    EXPECT_LT(turns() - before, 2'000u) << "the reactor polls a hung-up socket without blocking";
+    Run(holder, "ROLLBACK");
+    (void)ReadToReady(holder, holder_decoder);
+}
+
+TEST_F(StreamingReplyTest, InputBehindARunningStatementIsHeldInTheSocketPastOneFrame) {
+    constexpr std::uint16_t kPort = 25627;
+    Open(kPort, 6400);  // ~12 MB: parks on a client that does not read
+    wire::FrameDecoder decoder;
+    const int fd = Client(kPort, decoder, /*rcvbuf=*/16 * 1024);
+    Run(fd, "SELECT id, name FROM t");
+    std::this_thread::sleep_for(200ms);
+
+    // 64 KiB pings until the socket takes no more for 300 ms.
+    const auto ping = wire::EncodeFrame(static_cast<std::uint8_t>(ClientFrameType::kPing), 0,
+                                        std::vector<std::byte>(64 * 1024));
+    constexpr std::size_t kMost = 56u << 20;
+    std::size_t sent = 0;
+    const auto send_some = [&](int flags) {
+        const std::size_t at = sent % ping.size();
+        const ssize_t n = ::send(fd, ping.data() + at, ping.size() - at, flags | MSG_NOSIGNAL);
+        if (n > 0) sent += static_cast<std::size_t>(n);
+        return n > 0;
+    };
+    while (sent < kMost && Within(300ms, [&] { return send_some(MSG_DONTWAIT); })) {
+    }
+    EXPECT_LT(sent, kMost) << "the server took every byte behind a statement that stands still";
+    EXPECT_GT(sent, std::size_t{wire::kMaxFrame});
+
+    // Every byte held is answered, in order, once the client reads.
+    const Reply reply = ReadToReady(fd, decoder);
+    EXPECT_FALSE(reply.error.has_value());
+    EXPECT_EQ(reply.rows, 6400u);
+    while (sent % ping.size() != 0) ASSERT_TRUE(send_some(0));
+    for (std::size_t i = 0; i < sent / ping.size(); ++i) {
+        auto pong = ReadFrame(fd, decoder);
+        ASSERT_TRUE(pong.has_value()) << "pong " << i << " of " << sent / ping.size();
+        ASSERT_EQ(pong->type, T(ServerFrameType::kPong));
+    }
+}
+
+TEST_F(StreamingReplyTest, ABacklogOfManyFramesIsAnsweredWholeAcrossTurns) {
+    constexpr std::uint16_t kPort = 25628;
+    Open(kPort, 6400);
+    wire::FrameDecoder decoder;
+    const int fd = Client(kPort, decoder, /*rcvbuf=*/16 * 1024);
+    Run(fd, "SELECT id, name FROM t");
+    constexpr int kPings = 20'000;  // about twenty turns' worth
+    const auto one = wire::EncodeFrame(static_cast<std::uint8_t>(ClientFrameType::kPing), 0, {});
+    std::vector<std::byte> all;
+    for (int i = 0; i < kPings; ++i) all.insert(all.end(), one.begin(), one.end());
+    ASSERT_EQ(::send(fd, all.data(), all.size(), 0), static_cast<ssize_t>(all.size()));
+    EXPECT_EQ(ReadToReady(fd, decoder).rows, 6400u);
+    for (int i = 0; i < kPings; ++i) {
+        auto pong = ReadFrame(fd, decoder);
+        ASSERT_TRUE(pong.has_value()) << i;
+        ASSERT_EQ(pong->type, T(ServerFrameType::kPong));
+    }
+    Run(fd, "SELECT id FROM t WHERE id = 1");
+    EXPECT_EQ(ReadToReady(fd, decoder).rows, 1u);
+}
+
 // ---- DJ-S4: the reply's bound ---------------------------------------------
 
 TEST_F(StreamingReplyTest, AWalkParkedOnAClientThatDoesNotReadIsCancelledAtTheCeiling) {

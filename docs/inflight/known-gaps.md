@@ -3917,7 +3917,7 @@ the procedures are `manual/server/backup-restore.md`.
 - **KG-149. A hung `archive_command` is bounded only where an operator set the
   bound** (DS-S2, verified on `ds-known-gaps-contained` over `5ae44e5f`):
   `archive_command_timeout_s` is `0` by default, and unset a command that
-  never exits still holds the archive until a restart. A bounded command's
+  never exits still holds the archive until a restart. A command's
   exit is read by a 20 ms poll on the archiver's thread. A process the
   command moved to another process group or session outlives the bound.
   The value is cast to 32 bits unchecked, as every numeric key's is.
@@ -4759,7 +4759,7 @@ Verified on `cj-wait-events-ash` at the milestone's close
   low-entropy value can be reversed). *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-257. Records not filled**: `trx_id`, `step_id`, `origin_session` and the
   cross-core flag are always 0 and `sys.ash` does not show them. `xcore.*`,
-  `res.eviction_retry` and `sysio.writeback` have no booking site; several
+  `sysio.writeback` has no booking site; several
   events have unfilled parameters (`docs/spec/wait-events.md` marks each). *(FE-S2 on `wf-fe`: stated as built in `wait-events.md`, "What the events do not cover"; the gap stands.)*
 - **KG-258. An unscoped park** on a core that is not strict is counted
   (`unscoped_parks`), booked to no event, and leaves the task WAITING on

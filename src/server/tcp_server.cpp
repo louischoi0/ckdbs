@@ -49,6 +49,25 @@ std::string PeerText(int fd) {
     return std::string(text) + ":" + std::to_string(ntohs(peer.sin_port));
 }
 
+// Input held behind a running statement or a deferred drain before the socket
+// is left unread: one largest frame, so a whole one is always held and taking
+// it is always progress.
+constexpr std::size_t kInputHeldBytes = wire::kFrameHeaderSize + wire::kMaxFrame;
+
+// Reply bytes the client has not taken before its next frame is left for
+// later; and the frames one turn takes off a backlog.
+constexpr std::size_t kOutboxHeldBytes = wire::kMaxFrame;
+constexpr std::size_t kFramesPerTurn = 1024;
+
+// A reply buffer's allocation kept between replies; a larger one goes back
+// once it is empty, so one large result is not the connection's for life.
+constexpr std::size_t kReplyBufferKeptBytes = std::size_t{1} << 20;
+
+template <typename Buffer>
+void ReleaseIfLarge(Buffer& buffer) {
+    if (buffer.empty() && buffer.capacity() > kReplyBufferKeptBytes) Buffer().swap(buffer);
+}
+
 }  // namespace
 
 Status ConfigureAcceptedSocket(int fd, std::uint32_t keepalive_s) {
@@ -111,7 +130,7 @@ StatusOr<int> OpenListenSocket(std::uint16_t port, bool reuse_port, const std::s
         return Status::InvalidArgument("listen address '" + address +
                                        "' is not an IPv4 address");
     }
-    int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0) {
         return Status::IoError(std::string("socket() failed: ") + std::strerror(errno));
     }
@@ -499,6 +518,7 @@ void TcpServer::AdoptConnection(int client_fd) {
         client_fd, sched::IoInterest::kReadable,
         [this, client_fd](const sched::IoEvent& event) { OnClientEvent(client_fd, event); });
     if (!s.ok()) {
+        UnregisterCancel(entry->second);
         clients_.erase(client_fd);
         ::close(client_fd);
         return;
@@ -570,7 +590,11 @@ void TcpServer::OnClientEvent(int client_fd, const sched::IoEvent& event) {
         auto it = clients_.find(client_fd);
         if (it == clients_.end()) return;
         if (!FlushOutbox(client_fd, it->second)) return;  // closed
-        SyncWriteInterest(client_fd, it->second);
+        if (it->second.drain_deferred && !it->second.in_flight) {
+            if (!DrainFrames(client_fd, it->second)) return;
+            if (!it->second.in_flight && !FlushOutbox(client_fd, it->second)) return;
+        }
+        SyncInterest(client_fd, it->second);
     }
     if (event.readable) OnClientReadable(client_fd);
 }
@@ -625,15 +649,9 @@ void TcpServer::OnClientReadable(int client_fd) {
         // replies, alerts) lands in the outbox ahead of any statement
         // reply. A failed transform is fatal to the connection - flush
         // what the channel managed to append (typically its alert),
-        // best effort, and close.
-        //
-        // Fatal *once*. When that close could not happen there and then
-        // because a statement was still running, CloseClient only marked
-        // the connection (conn.closing) and the fd stays readable until
-        // the statement finishes - so a peer that keeps sending would
-        // re-enter a channel that has already reported a fatal error,
-        // which its contract does not survive. Drop those bytes instead.
-        if (conn.closing) return;
+        // best effort, and close. Fatal once: a close deferred behind a
+        // running statement takes the fd out of the poll, so a channel that
+        // reported a fatal error is not entered again.
         Status s = conn.channel->OnWireData(std::string_view(chunk, static_cast<std::size_t>(n)),
                                             conn.inbox, conn.outbox);
         if (!s.ok()) {
@@ -665,9 +683,12 @@ void TcpServer::OnClientReadable(int client_fd) {
     // other connection holds a lock this statement waits for is broken by
     // the lock family's 1 s fault net, as any such cycle is.
     // `OnStatementComplete` flushes the whole outbox.
-    if (conn.in_flight) return;
+    if (conn.in_flight) {
+        SetInterest(client_fd, conn, conn.want_writable);  // the input's half alone
+        return;
+    }
     if (!FlushOutbox(client_fd, conn)) return;
-    SyncWriteInterest(client_fd, conn);
+    SyncInterest(client_fd, conn);
 }
 
 std::uint64_t TcpServer::NextIdentity() {
@@ -691,7 +712,23 @@ bool TcpServer::FlushFrames(int client_fd, Connection& conn) {
     // `ShipRunning`, which returns at a false all the same.
     if (!AppendReplyBytes(client_fd, conn, bytes)) return false;
     conn.frames_out.clear();
+    ReleaseIfLarge(conn.frames_out);
     return true;
+}
+
+void TcpServer::CloseOnFramingError(int client_fd, Connection& conn, std::string_view why) {
+    const wire::WireError e = wire::ProtocolError(wire::ProtocolDetail::kMalformedFrame,
+                                                  std::string(why), wire::Severity::kFatal);
+    const auto frame = wire::EncodeFrame(static_cast<std::uint8_t>(wire::ServerFrameType::kError),
+                                         0, wire::EncodeError(e));
+    // Same rule as `FlushFrames`: a failed append has already closed and
+    // erased the connection.
+    if (!AppendReplyBytes(client_fd, conn,
+                          std::string_view(reinterpret_cast<const char*>(frame.data()),
+                                           frame.size()))) {
+        return;
+    }
+    if (FlushOutbox(client_fd, conn)) CloseClient(client_fd);
 }
 
 bool TcpServer::DrainFrames(int client_fd, Connection& conn) {
@@ -702,6 +739,7 @@ bool TcpServer::DrainFrames(int client_fd, Connection& conn) {
     // and it is only *concurrency within one connection* that is excluded,
     // which §5's `C_SYNC` barrier already assumes.
     if (conn.closing) return true;
+    conn.drain_deferred = false;
 
     // The inbox holds frame bytes on this path. Handed to the decoder
     // whole and cleared, because the decoder does its own accumulation
@@ -711,32 +749,27 @@ bool TcpServer::DrainFrames(int client_fd, Connection& conn) {
         Status fed = conn.decoder.Feed(std::span<const std::byte>(p, conn.inbox.size()));
         conn.inbox.clear();
         if (!fed.ok()) {
-            // §2: framing-level corruption where resync is impossible ends
-            // the connection. The error frame is best effort - the peer
-            // that sent a bad length may not be reading.
-            const wire::WireError e = wire::ProtocolError(
-                wire::ProtocolDetail::kMalformedFrame, fed.message(), wire::Severity::kFatal);
-            const auto frame = wire::EncodeFrame(
-                static_cast<std::uint8_t>(wire::ServerFrameType::kError), 0,
-                wire::EncodeError(e));
-            // Same rule as `FlushFrames`: a failed append has already
-            // closed and erased the connection, so the flush and the close
-            // below must not run against it.
-            if (!AppendReplyBytes(
-                    client_fd, conn,
-                    std::string_view(reinterpret_cast<const char*>(frame.data()),
-                                     frame.size()))) {
-                return false;
-            }
-            (void)FlushOutbox(client_fd, conn);
-            CloseClient(client_fd);
+            CloseOnFramingError(client_fd, conn, fed.message());
             return false;
         }
     }
 
-    while (!conn.in_flight && !conn.closing) {
+    for (std::size_t taken = 0; !conn.in_flight && !conn.closing; ++taken) {
+        // A backlog is handled a turn at a time, so its length is not a
+        // stall of the core's other sessions, and not while the client
+        // leaves what it was answered unread.
+        if (taken == kFramesPerTurn || conn.outbox.size() >= kOutboxHeldBytes) {
+            conn.drain_deferred = true;
+            return true;
+        }
         auto frame = conn.decoder.PopFrame();
-        if (!frame.has_value()) return true;
+        if (!frame.has_value()) {
+            // A bad header behind a good frame is met here: `Feed` reads the
+            // front one only.
+            if (!conn.decoder.failed()) return true;
+            CloseOnFramingError(client_fd, conn, "a frame's length is outside the protocol's bounds");
+            return false;
+        }
 
         FrameAction action = conn.kwp->OnFrame(*frame, conn.frames_out);
         if (!action.dispatch) {
@@ -881,7 +914,7 @@ void TcpServer::ShipRunning(int client_fd) {
     conn.kwp->StreamRunning(conn.frames_out);
     if (!FlushFrames(client_fd, conn)) return;
     if (!FlushOutbox(client_fd, conn)) return;
-    SyncWriteInterest(client_fd, conn);
+    SyncInterest(client_fd, conn);
 }
 
 // ---- BL-S2: the move -------------------------------------------------------
@@ -925,7 +958,8 @@ void TcpServer::AdoptMoved(std::unique_ptr<ConnectionHandoff::Transit> moved) {
     // Registered readable only: a reply tail the source could not send
     // (EAGAIN) needs this reactor's writable interest too.
     conn.want_writable = false;
-    SyncWriteInterest(client_fd, conn);
+    conn.read_paused = false;
+    SyncInterest(client_fd, conn);
 }
 
 TcpServer::MovedConnection::~MovedConnection() {
@@ -959,6 +993,7 @@ bool TcpServer::FlushOutbox(int client_fd, Connection& conn) {
         return false;
     }
     conn.outbox.erase(0, sent);
+    ReleaseIfLarge(conn.outbox);
     // A client that took a byte is reading: a parked walk's bound (DJ-S4)
     // counts from the last byte taken, so it ends a client that does not
     // read and never one that reads slowly.
@@ -966,17 +1001,28 @@ bool TcpServer::FlushOutbox(int client_fd, Connection& conn) {
     return true;
 }
 
-void TcpServer::SyncWriteInterest(int client_fd, Connection& conn) {
-    const bool want = !conn.outbox.empty();
-    if (want == conn.want_writable) return;  // epoll already says the right thing
+void TcpServer::SyncInterest(int client_fd, Connection& conn) {
+    // A deferred drain asks for the writable event too: it comes at once
+    // where the socket takes bytes, which is the next turn, and at the
+    // client's next read where the outbox is what the drain waits for.
+    SetInterest(client_fd, conn, !conn.outbox.empty() || conn.drain_deferred);
+}
+
+void TcpServer::SetInterest(int client_fd, Connection& conn, bool writable) {
+    // Only behind something that takes the backlog when it ends: a partial
+    // frame or line alone always reads on, whatever its length. With reads
+    // off the peer's close is still watched, and is met by reading to it.
+    const bool paused = (conn.in_flight || conn.drain_deferred) &&
+                        conn.inbox.size() + conn.decoder.buffered() >= kInputHeldBytes;
+    if (writable == conn.want_writable && paused == conn.read_paused) return;
     if (scheduler_ == nullptr) return;
 
-    auto interest = want ? static_cast<sched::IoInterest>(
-                               static_cast<std::uint8_t>(sched::IoInterest::kReadable) |
-                               static_cast<std::uint8_t>(sched::IoInterest::kWritable))
-                         : sched::IoInterest::kReadable;
+    sched::IoInterest interest =
+        paused ? sched::IoInterest::kPeerClosed : sched::IoInterest::kReadable;
+    if (writable) interest = interest | sched::IoInterest::kWritable;
     if (scheduler_->ModifyIoHandler(client_fd, interest).ok()) {
-        conn.want_writable = want;
+        conn.want_writable = writable;
+        conn.read_paused = paused;
     }
 }
 
@@ -1245,7 +1291,7 @@ void TcpServer::OnStatementComplete(int client_fd) {
         }
         if (!DrainFrames(client_fd, conn)) return;
         if (!FlushOutbox(client_fd, conn)) return;
-        SyncWriteInterest(client_fd, conn);
+        SyncInterest(client_fd, conn);
         return;
     }
 
@@ -1293,7 +1339,7 @@ void TcpServer::OnStatementComplete(int client_fd) {
     // The next pipelined command, then the batch's replies in one write.
     if (!DrainCommands(client_fd, conn)) return;
     if (!FlushOutbox(client_fd, conn)) return;
-    SyncWriteInterest(client_fd, conn);
+    SyncInterest(client_fd, conn);
 }
 
 bool TcpServer::AppendReplyBytes(int client_fd, Connection& conn, std::string_view bytes) {
@@ -1338,8 +1384,12 @@ void TcpServer::CloseClient(int client_fd) {
     // it - an `INSERT` or a write shorter than a slice may park on a lock or a commit, but runs to its end -
     // bounded by the statement's own row-touch budget (exec/budget.hpp),
     // which is what stops a hung client from pinning a connection forever.
+    //
+    // **Out of the poll from here**: the peer's close is level-triggered and
+    // would answer every wait at once until the statement ends.
     if (conn.in_flight) {
         conn.closing = true;
+        if (scheduler_ != nullptr) (void)scheduler_->UnregisterIoHandler(client_fd);
         conn.session.RequestCancel();
         return;
     }
