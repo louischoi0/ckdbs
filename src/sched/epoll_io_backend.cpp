@@ -25,7 +25,7 @@ std::uint32_t ToEpollEvents(IoInterest interest) {
 }  // namespace
 
 StatusOr<EpollIoBackend> EpollIoBackend::Create() {
-    int fd = ::epoll_create1(0);
+    int fd = ::epoll_create1(EPOLL_CLOEXEC);
     if (fd < 0) {
         return Status::IoError(std::string("epoll_create1() failed: ") + std::strerror(errno));
     }

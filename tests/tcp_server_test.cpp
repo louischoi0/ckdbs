@@ -6,6 +6,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <sys/socket.h>
+#include <fcntl.h>
 #include <unistd.h>
 
 #include <cerrno>
@@ -29,6 +30,7 @@
 
 #if KDS_WITH_TLS
 #include "kds/server/auth.hpp"
+#include "kds/server/kwp_load_server.hpp"
 #include "kds/server/scram.hpp"
 #include "view_text.hpp"
 #endif
@@ -130,6 +132,35 @@ TEST(TcpServerListenTest, ReusePortAdmitsASecondListenerAndItsAbsenceRefusesOne)
     ASSERT_TRUE(third.ok()) << third.status().message();
     auto fourth = TcpServer::Listen(kExclusive);
     EXPECT_FALSE(fourth.ok());
+}
+
+TEST(TcpServerListenTest, NoListenerNorPollDescriptorOutlivesAnExec) {
+    // AUDIT_001 25-1: an archive command that outlived the server held its
+    // listeners, and the kernel went on handing them connections.
+    auto listener = TcpServer::Listen(25429);
+    auto load = KwpLoadServer::Listen(25430);
+    auto backend = sched::EpollIoBackend::Create();
+    ASSERT_TRUE(listener.ok() && load.ok() && backend.ok());
+    int listeners = 0;
+    int polls = 0;
+    for (int fd = 3; fd < 4096; ++fd) {
+        const int flags = ::fcntl(fd, F_GETFD);
+        if (flags < 0) continue;
+        sockaddr_in local{};
+        socklen_t len = sizeof(local);
+        const bool ours = ::getsockname(fd, reinterpret_cast<sockaddr*>(&local), &len) == 0 &&
+                          local.sin_family == AF_INET &&
+                          (ntohs(local.sin_port) == 25429 || ntohs(local.sin_port) == 25430);
+        char link[64] = {};
+        (void)!::readlink(("/proc/self/fd/" + std::to_string(fd)).c_str(), link, sizeof(link) - 1);
+        const bool poll = std::string_view(link) == "anon_inode:[eventpoll]";
+        if (!ours && !poll) continue;
+        listeners += ours;
+        polls += poll;
+        EXPECT_NE(flags & FD_CLOEXEC, 0) << (ours ? "a listener" : "an epoll descriptor");
+    }
+    EXPECT_EQ(listeners, 2);
+    EXPECT_GE(polls, 1);
 }
 
 TEST_F(TcpServerTest, PingRoundTripsOverRealSocket) {

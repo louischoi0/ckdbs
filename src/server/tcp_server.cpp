@@ -111,7 +111,7 @@ StatusOr<int> OpenListenSocket(std::uint16_t port, bool reuse_port, const std::s
         return Status::InvalidArgument("listen address '" + address +
                                        "' is not an IPv4 address");
     }
-    int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0) {
         return Status::IoError(std::string("socket() failed: ") + std::strerror(errno));
     }

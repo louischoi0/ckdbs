@@ -156,7 +156,7 @@ StatusOr<parser::AstValue> ValueOf(const wire::DecodedField& field,
 }  // namespace
 
 StatusOr<KwpLoadServer> KwpLoadServer::Listen(std::uint16_t port, std::uint32_t keepalive_s) {
-    int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0) {
         return Status::IoError(std::string("socket() failed: ") + std::strerror(errno));
     }
@@ -251,7 +251,7 @@ void KwpLoadServer::Detach() noexcept {
 
 void KwpLoadServer::OnListenerReadable() {
     for (;;) {
-        int client_fd = ::accept(listen_fd_, nullptr, nullptr);
+        int client_fd = ::accept4(listen_fd_, nullptr, nullptr, SOCK_CLOEXEC);
         if (client_fd < 0) {
             // Read before anything else can move it.
             const int err = errno;
