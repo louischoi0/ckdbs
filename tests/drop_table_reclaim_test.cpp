@@ -496,7 +496,7 @@ TEST(DropTableReclaimCrashTest, AReclaimCutAnywhereIsFinishedByTheNextMount) {
     // map sync, after the tombstone's clear - taken as a crash image and
     // mounted: the next mount drives the reclaim again and it ends with every
     // page free, the live relation whole and nothing refused (BF-R7). The
-    // var-heap chain is freed tail-first, a sync a page, so a cut inside it
+    // var-heap chain is freed tail-first, a sync a run, so a cut inside it
     // leaves a prefix still linked from the root the tombstone names.
     TempDir dir;
     const Ledger ledger = TwoRelationsOneDropped(dir.path);

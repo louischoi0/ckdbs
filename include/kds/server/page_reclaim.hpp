@@ -23,9 +23,10 @@
 //    reached twice by descent refuses the job.
 // 3. **The frees (BF-R5, BF-R7).** Children before parents: every tree's
 //    leaves, a map sync, then each internal level in turn with a sync after
-//    it; each chain tail-first with a sync per page (BF-Q18 (c)); the
-//    anchor last and a sync. At most `kReclaimBatchPages` frees a step; a
-//    deferred free ends the step and is asked again at the next.
+//    it; each chain tail-first with a sync after each run whose bits share
+//    a map page (BF-Q18 (c)); the anchor last and a sync. At most
+//    `kReclaimBatchPages` frees a step; a deferred free ends the step and is
+//    asked again at the next.
 // 4. **The clear.** Only once every free is durable is the tombstone's word
 //    overwritten to 0 (`Catalog::ClearPendingRoots`), so a crash before it
 //    leaves the job pending and the next mount drives it again. The walk's
@@ -79,8 +80,8 @@ namespace kds::server {
 
 // Frees one step may make (BF-R8, BF-Q13): a constant, not a key, because
 // it only paces a background task. A step's cost is up to 64 frame-table
-// holds plus its map syncs: one per tree level it finishes, but one per
-// page of a chain (BF-Q18 (c)), so a chain step can be 64 fsyncs.
+// holds plus its map syncs: one per tree level it finishes and one per run
+// of a chain whose bits share a map page (BF-Q18 (c)).
 inline constexpr std::size_t kReclaimBatchPages = 64;
 
 // BF-R11's reclaim half, read by `SHOW META` on every core.

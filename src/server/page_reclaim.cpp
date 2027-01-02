@@ -1,12 +1,14 @@
 #include "kds/server/page_reclaim.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <span>
 #include <string>
 #include <utility>
 
 #include "kds/storage/anchor_page.hpp"
 #include "kds/storage/btree/btree_page.hpp"
+#include "kds/storage/free_map.hpp"
 #include "kds/storage/heap/heap_page.hpp"
 #include "kds/storage/index/index_page.hpp"
 #include "kds/storage/page_header.hpp"
@@ -452,11 +454,18 @@ void PageReclaimer::BuildPlan(Job& job) {
         for (const PageId page : level) job.plan.push_back(Free{page, false});
         if (!level.empty()) job.plan.back().sync_after = true;
     }
-    // Each chain tail-first, a sync per page (BF-Q18 (c)): a crash leaves a
-    // prefix still linked from the head the tombstone names.
+    // Each chain tail-first (BF-Q18 (c)): a crash leaves a prefix still linked
+    // from the head the tombstone names. One sync covers a run whose bits are
+    // in one map page: the page is copied out under the map's hold after some
+    // number of these frees and reaches the device whole, or torn and refused
+    // by the mount, so whatever a crash keeps is still a run freed from the
+    // tail.
     for (const std::vector<PageId>& chain : job.chains) {
         for (auto page = chain.rbegin(); page != chain.rend(); ++page) {
-            job.plan.push_back(Free{*page, true});
+            const auto next = std::next(page);
+            job.plan.push_back(Free{*page, next == chain.rend() ||
+                                               storage::FreeMapRegionOf(*next) !=
+                                                   storage::FreeMapRegionOf(*page)});
         }
     }
     // The anchor last: an anchor that is gone means every other free is
