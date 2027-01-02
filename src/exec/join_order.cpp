@@ -840,7 +840,7 @@ std::optional<ArmPrice> PriceArm(const StepChain& chain, const CostInputs& in) {
                         block.RowsSource(0)};
     }
     if (ArmClassOf(step.kind) != ArmPin::Arm::kIndex || !step.index.has_value() ||
-        KeyedByOuterRow(step)) {
+        KeyedByOuterRow(step) || SkipsLeadingColumn(step)) {
         return std::nullopt;
     }
     // The entries are the rows its key's own conjuncts keep: the same chain

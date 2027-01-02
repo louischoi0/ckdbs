@@ -1,7 +1,7 @@
-# KDS Types — DATE, TIMESTAMP, DECIMAL, UUID, FLOAT64, INTERVAL, BYTEA (Specification)
+# KDS Types — DATE, TIMESTAMP, DECIMAL, UUID, FLOAT64, INTERVAL, BYTEA, VECTOR (Specification)
 
 **Status:** Official specification. `decimal` in its fixed-width forms,
-`date`, `timestamp`, `uuid`, `float64`, `interval`, `bytea`, `char(N)` and `varchar(N)` are
+`date`, `timestamp`, `uuid`, `float64`, `interval`, `bytea`, `vector(N)`, `char(N)` and `varchar(N)` are
 declarable; the spelling `float` is refused at CREATE TABLE, naming `float64`. Consistent with
 `docs/rules/rule-fixed-length-tuple.md` (invariant 13),
 `docs/spec/parser-v2.md`, `docs/spec/aggregate.md`,
@@ -11,15 +11,15 @@ declarable; the spelling `float` is refused at CREATE TABLE, naming `float64`. C
 
 | # | Decision | Choice |
 |---|---|---|
-| TY1 | Types | **`DATE`, `TIMESTAMP`, `DECIMAL(p,s)`** — all fixed-width, so invariant 13 is untouched. `UUID` is 16 bytes, ordered as its text is (§2c). `FLOAT64` stores finite values only, which gives it one order, and `SUM`/`AVG` over it are refused, since their last bits would follow the plan (§2d). `INTERVAL` is months and microseconds, equal or not and never ordered (§2e). `BYTEA` is any bytes in a `varchar`'s cell (§2f). `TIME`, `timestamptz`: not reserved, not parsed |
+| TY1 | Types | **`DATE`, `TIMESTAMP`, `DECIMAL(p,s)`** — all fixed-width, so invariant 13 is untouched. `UUID` is 16 bytes, ordered as its text is (§2c). `FLOAT64` stores finite values only, which gives it one order, and `SUM`/`AVG` over it are refused, since their last bits would follow the plan (§2d). `INTERVAL` is months and microseconds, equal or not and never ordered (§2e). `BYTEA` is any bytes in a `varchar`'s cell (§2f). `VECTOR(N)` is N `float32`, equal or not and never ordered, in the row or in the var-heap by its declaration (§2g). `TIME`, `timestamptz`: not reserved, not parsed |
 | TY2 | DECIMAL representation | **Scaled int64**: the unscaled value in 8 bytes, `1 ≤ p ≤ 18`, `0 ≤ s ≤ p`. Comparison, grouping and SUM reuse the checked-int64 machinery verbatim (`aggregate.md` AG3). A variable-width numeric violates invariant 13 by construction; `p > 18` is a *separate type* (int128, 16 bytes — a different schema constant, so the two coexist), never a widening of this one: `decimal(p, s)` with `19 ≤ p ≤ 38` selects `kTypeValDecimalWide` at the one DDL site, and only that declaration does: `decimal128` is the type's name, never a spelling a declaration takes (§2a) |
 | TY3 | Literals | **Quoted string literals** — `'2026-08-06'`, `'12.34'` — and a bare `12.34`, which is sugar for the quoted string of its spelling (§2). The column's `type_val` decides the interpretation. There is no decimal-point token and no date token beyond the fused `digits . digits`, and `kFingerprintVersion` did not move for either form |
 | TY4 | Time encoding | `DATE` = **days since 1970-01-01, int32** (4 bytes). `TIMESTAMP` = **microseconds since the epoch, UTC, int64** (8 bytes). **Storage is always UTC**; there is no session time zone, no conversion, no `timestamptz` — rendering what UTC means locally is the client's act, and this is a documented product constraint, not a gap |
-| TY5 | Value model | `DATE`/`TIMESTAMP` **reuse `AstValue` kInt** — the value *is* an integer; only its rendering differs, and rendering happens at the emission boundary (§3.3), not in the value. **A value that is no single integer adds a kind**: `kDecimal` carrying the unscaled int64 plus its scale (and `kDecimalWide` for the 16-byte type, §2a; `uuid` adds `kUuid`, §2c; `float64` adds `kFloat`, §2d; `interval` adds `kInterval`, §2e; `bytea` adds `kBytes`, §2f). One new kind per representation, not three, is what keeps every switch over `ValueType` from growing arms that behave identically |
+| TY5 | Value model | `DATE`/`TIMESTAMP` **reuse `AstValue` kInt** — the value *is* an integer; only its rendering differs, and rendering happens at the emission boundary (§3.3), not in the value. **A value that is no single integer adds a kind**: `kDecimal` carrying the unscaled int64 plus its scale (and `kDecimalWide` for the 16-byte type, §2a; `uuid` adds `kUuid`, §2c; `float64` adds `kFloat`, §2d; `interval` adds `kInterval`, §2e; `bytea` adds `kBytes`, §2f; `vector` adds `kVector`, §2g). One new kind per representation, not three, is what keeps every switch over `ValueType` from growing arms that behave identically |
 | TY6 | Mixed-scale comparison | Column–literal: the literal is normalized **to the column's scale at compile time**, and digits beyond `s` are a positioned statement error — rounding a literal to make it match is a silent wrong answer. Column–column (a join residual): **same `(p, s)` only**; differing scales answer `Unsupported`. Rescaling under overflow semantics is not offered |
 | TY7 | Validation | `EncodeOneValue` is the **only gate**: it parses `YYYY-MM-DD`, `YYYY-MM-DD HH:MM:SS[.ffffff]` and decimal strings, rejects out-of-range and malformed input as a positioned statement error, and range-checks against the type's width. The valid `DATE` range is **1900-01-01 .. 2999-12-31** and `TIMESTAMP`'s is its microsecond equivalent; outside is a positioned encode error. Decode never re-validates — stored bytes were proven at the gate, same principle the codec already runs on |
 | TY8 | Value functions | `NOW()`, `CURRENT_DATE`, arithmetic on dates: **none in a predicate, a select list or an `INSERT` value** (AP-S4's `DATE()` and `NOW()` in a WHERE comparison and a compared value that is time arithmetic apart, §3.2a). A value function imports an evaluation-time question (once per statement? per row?) that "the query is the plan" has no slot for. **A `SET` value is the exception since BJ**, and the question has an answer there: `NOW()` and `CURRENT_DATE` are one value per statement (`StatementContext`), and date arithmetic is `date +/- days`, `date - date` and §2e's forms over a timestamp (§3.2b) |
-| TY9 | Catalog | Purely additive `type_val`s: `kTypeValDate = 11`, `kTypeValTimestamp = 12`, `kTypeValDecimalWide = 13`; `kTypeValUuid = 14` (§2c); `kTypeValInterval = 15` (§2e); `kTypeValBytea = 16` (§2f); DECIMAL and FLOAT64 reuse the reserved `kTypeValDecimal = 7` and `kTypeValFloat = 6`. No existing relation changes meaning. `(p, s)` persists **packed into `SysColumnRow::len`** (§4a): no format change, no version bump |
+| TY9 | Catalog | Purely additive `type_val`s: `kTypeValDate = 11`, `kTypeValTimestamp = 12`, `kTypeValDecimalWide = 13`; `kTypeValUuid = 14` (§2c); `kTypeValInterval = 15` (§2e); `kTypeValBytea = 16` (§2f); `kTypeValVector = 17` (§2g); DECIMAL and FLOAT64 reuse the reserved `kTypeValDecimal = 7` and `kTypeValFloat = 6`. No existing relation changes meaning. `(p, s)` persists **packed into `SysColumnRow::len`** (§4a): no format change, no version bump |
 
 ---
 
@@ -178,8 +178,8 @@ bytes themselves (`index.md` §5). The value is a kind of its own,
 `int_val`, for §2a's reason: a `switch` over the kinds with no arm for it is
 a compiler warning. A group key and a value set's key carry a tag of its own.
 
-It is a key column of an index, a unique index or a `PRIMARY KEY` (over a
-hidden Keystone, `heap-and-tuple.md` §3.1c), a `GROUP BY` column, an
+It is a key column of an index, a unique index or a `HEAP`'s `PRIMARY KEY`
+(over a hidden Keystone, `heap-and-tuple.md` §3.1b), a `GROUP BY` column, an
 assertion's `GROUP BY` column, a Cabin's column and a template's parameter
 or carried value. It is not a tuple key (invariant 11), a foreign key's
 column or a transition's. `SUM` and `AVG` over it are refused, as is every
@@ -243,8 +243,8 @@ against a `float64` column: the query layer answers the `SELECT` and hands no
 such term to the native walk, and an `UPDATE`, a `DELETE` and a `CREATE CABIN`
 are refused.
 
-It is a key column of an index, a unique index or a `PRIMARY KEY` (over a
-hidden Keystone, never embedded), a `GROUP BY` column, an assertion's
+It is a key column of an index, a unique index or a `HEAP`'s `PRIMARY KEY`
+(over a hidden Keystone, never embedded), a `GROUP BY` column, an assertion's
 `GROUP BY` column, a Cabin's column and a template's parameter or carried
 value. It is not a tuple key, a foreign key's column, a transition's or an
 assertion's `SUM`. **Nothing converts it unasked** (§3.1a): against a column of
@@ -281,7 +281,7 @@ value.
 greater.** One month and thirty days have no order. `=` and `!=` compare both
 fields, so `'1 month' = '30 days'` is false and `'1 day' = '24 hours'` is
 true. Every use of an order is refused `Unsupported` at its compile
-(`exec::IntervalHasNoOrder`): `<`, `<=`, `>`, `>=`, `BETWEEN`, `ORDER BY`,
+(`exec::HasNoOrder`): `<`, `<=`, `>`, `>=`, `BETWEEN`, `ORDER BY`,
 `MIN`, `MAX`, `GREATEST`, `LEAST`, and a key column of an index, a unique
 index or a `PRIMARY KEY`. `SUM` and `AVG` are refused; `COUNT`, `DISTINCT` and `GROUP
 BY` answer. It is a Cabin's column, an assertion's `GROUP BY` column and a
@@ -332,8 +332,8 @@ as `varchar`'s is (`index.md` §6): two values may share a key, so equal keys
 ask the row, and no `ORDER BY` of it reads an index's order. A `PRIMARY KEY` or a unique
 index compares the whole value.
 
-It is a key column of an index, a unique index or a `PRIMARY KEY` (over a
-hidden Keystone), a covered column, a `GROUP BY` column, an assertion's
+It is a key column of an index, a unique index or a `HEAP`'s `PRIMARY KEY`
+(over a hidden Keystone), a covered column, a `GROUP BY` column, an assertion's
 `GROUP BY` column, a Cabin's column and a template's parameter or carried value.
 It is not a tuple key, a foreign key's column, a transition's or an
 assertion's `SUM`. `COUNT`, `MIN` and `MAX` answer; `SUM` and `AVG` are
@@ -351,6 +351,83 @@ string, so any byte binds, a quote included, into every statement. Beside a
 **`[quiet-wrong]` `LENGTH(?)` counts the digits**, twice the bytes, as
 `LENGTH('0011')` does; write `LENGTH(CAST(? AS bytea))`. A template's `CHECK`
 types its names, so there `LENGTH($p)` counts the bytes.
+
+What §2c says of a build that predates a type holds for it.
+
+## 2g. `vector(N)` `[CONFIRMED]`
+
+**N `float32` numbers, N in `[1, 4096]` and always written**: a bare `vector` is
+refused, as a bare `decimal` is. The value is its 4N bytes, little-endian, a kind of its
+own, `ValueType::kVector`.
+
+    vector(N)                 out of the row
+    vector(N) OUT OF ROW      the same, said
+    vector(N) IN ROW          N up to 1,023, and where the row still fits its page
+
+- **The place is where the column's cell keeps the value.** In the row the cell is
+  `max(16, 4N + 3)` bytes; out of it, 16, the value in the var-heap from four
+  dimensions on (one to three fit the 16-byte cell itself). Both are the
+  tagged cell of `rule-fixed-length-tuple.md` §3, so a row is one length (invariant 13).
+- **`[quiet-wrong]` The place is on the column's row, never derived from N**
+  (§4a): the default may move between builds, and a stored cell is the one its column
+  was declared with. `DESCRIBE` and `sys.columns` therefore always write it, `vector(3) OUT OF ROW`.
+  A view's column has no declaration and shows `vector`.
+- **The default was measured** (`bench/v3.7.11/results-type-ac-001-s4-v3.7.11-136-g211d3401d.md`):
+  in the row, an `UPDATE` of another column logs the vector in its before-image, 7 % of that
+  statement's throughput at 64 dimensions and 15 % at 128. What the default gives up is a search's: in the row
+  it is 1.1 to 1.2 times as fast with its pages in memory and 1.9 to 2.2 times with them on the drive
+  (`bench/v3.7.11/archive/plan-af-001-s5/place.txt`).
+- `ADD COLUMN` places one in a slot, out of the row; `IN ROW` is refused there. No
+  `ALTER ... TYPE` changes an N or a place.
+
+**The literal** is a quoted string, `'[0.1, -2, 3e-4]'`: exactly N numbers, blanks
+allowed about them, each rounded once to the nearest `float32`. **The gate**
+(`exec::AdmitVector`) is one for every road a value takes: each element finite, a negative zero
+stored as zero, a number past the type's range, or a nonzero one that would read as zero, `OutOfRange`. It renders with no
+blanks, in the fewest digits that read back to the same `float32`. No token is new: the
+column gives the string its type.
+
+**`[quiet-wrong]` Two vectors are equal or they are not.** `=` and `!=` compare two of one N,
+by their bytes, which are their values' since the gate leaves one zero and no NaN; `IN`, `NULLIF` and a join's equality
+ask the same. Two Ns are refused at the compile, and a stored length that is not the column's 4N is `Corruption`.
+Every use of an order is refused `Unsupported` at its byte (`exec::HasNoOrder`, `interval`'s refusal), and
+so is every use as a key (`VectorIsNoKey`): a key or covered column of an index, a primary, unique or foreign key, a
+Cabin's key, a transition, an assertion's column, `GROUP BY`, `DISTINCT`, and `UNION`, `INTERSECT` and `EXCEPT`
+(`UNION ALL` answers). `SUM` and `AVG` are refused; `COUNT` answers.
+
+**Nothing converts it unasked** (§3.1a). `CAST` takes it to text and text to
+`vector(N)`; no N becomes another.
+
+**A bound value is its 4N bytes** (`protocol.md` §6). `[quiet-wrong]` Where a kept write gives it to a column whole - a
+`VALUES` row's, but under `ON CONFLICT DO UPDATE`, or a `SET`'s - it goes as those bytes
+(`KeptParse::TakesBytes`); everywhere else, and in a column of another type, it is the literal it
+spells. Both roads pass the one gate and store the same bytes.
+
+**The distances**: `l2_distance(a, b)`, `cosine_distance(a, b)` and
+`inner_product(a, b)`, `kImmutable`, both arguments of one N, the answer a `float64`. Of two
+untyped arguments one is written `CAST('...' AS vector(N))`.
+
+- `l2_distance` is the square root of the sum of squared differences; `cosine_distance` is `1 - a.b /
+  sqrt(a.a * b.b)`, the quotient held to [-1, 1]; `inner_product` is the product itself, larger being nearer.
+- **`[quiet-wrong]` One specification, the same bits on every CPU** (`exec/vector_distance.hpp`): the
+  sums run in `float32` over 32 lanes, element `i` in lane `i mod 32`, a multiply and then an add and never a fused one, the lanes folded in halves; what
+  follows a sum is done once in `float64`. The kernels are scalar, SSE2 and AVX2, one source compiled per register width with contraction off, and the
+  fastest the CPU has is chosen at start. **A kernel is added only where a host has run the corpus on it**, so an AArch64 build runs the scalar.
+- **A refusal and never a number that sorts wrongly**: a sum past the finite is `OutOfRange`; a cosine
+  with a vector of zeros, which has no direction, is `InvalidArgument`; one where either vector's sum of squares is below `float32`'s
+  least normal number, `OutOfRange`. A NULL argument answers NULL.
+- **Where they are called**: in a select list, an `ORDER BY`, a `SET` value and a `WHERE` comparison. A distance between a column and a text
+  constant is the step chain's in any `WHERE`, and in the select list and the `ORDER BY` of an outermost `SELECT` that folds nothing, where one call
+  named twice is one value a row. Any other form - two columns in a select list or an `ORDER BY`, a `CAST`, a `NULL`, a call inside an expression - is the query layer's,
+  which holds every row its `WHERE` kept and gives its core back nowhere (`known-gaps.md` KG-558). In such a `SELECT` an unqualified `ORDER BY` name is an
+  output's before a column's, as the layer reads it. `[quiet-wrong]` **A native sort whose keys hold a distance ends in the tuple key** ascending,
+  each relation's in written order over a join, unless the statement wrote that key: the rows a `LIMIT` keeps are then one answer, whatever arm found them
+  and whatever order a join ran in. The layer leaves ties to arrival. Under a `LIMIT` a row is asked of the sort's heap once its distances are computed and
+  before its other columns are decoded (`Step::ask_columns`), so a text kept out of the row is read for the rows the heap took; over a join that is
+  the last step's relation, and no statement with a subquery, relation past 64 columns or step leaving a trail does it. `ANALYZE` prints `distances=`,
+  those computed, and a step's `vector_pages=`, the var-heap page reads of its vectors, a shared page once a value, beside `examined=` and `sorted=`. A locking read refuses one in its list or its `ORDER BY`, and an alias beside one. No Cabin keys on one.
+- **A native walk's slice counts the vector pages it read** (`sched.md` §3): one as a leaf in a walk, one as a descent in an index step or a key
+  loop.
 
 What §2c says of a build that predates a type holds for it.
 
@@ -689,7 +766,7 @@ changes.
 
 `SysColumnRow` is exactly packed — `kOnDiskSize` is the sum of its members
 and there is no reserved field — but `len` carries a width for only some
-types: `RowLayout::ColumnWidth` reads it for `char`, `varchar`, `bytea` and the
+types: `RowLayout::ColumnWidth` reads it for `char`, `varchar`, `bytea`, `vector` and the
 decimal pair, and derives every other width from `type_val` alone.
 
 So `(p, s)` — two values bounded by 38 — pack into `len`'s low sixteen
@@ -698,6 +775,12 @@ bits, precision high and scale low, with explicit shift/mask helpers
 `catalog/rows.hpp`; invariant 6 forbids a compiler bitfield for a
 persisted format). Sixteen bits stay zero and available. No superblock
 version bump followed, so no pre-existing data file stopped mounting.
+
+**A vector's `len` is its N and its place** (`PackVectorLen`, §2g): N in bits 0 to 12, bit 16 set where
+the value is out of the row, the element in bits 24 to 27 (0, `float32`, the only
+one), the rest zero. A `len` this build would not write is a column it refuses. `TypeModOf`
+answers it **without the place**: two columns of one N in two places are one type, to a client, to
+a join and to an expression.
 
 What it costs: `len` is not readable as "a width" without knowing the
 column's type. The two paths that read it that way — `sys.columns` and
@@ -709,12 +792,13 @@ so they cannot come to disagree. `sys.columns` exposes `type` rather than
 ## 5. What is refused
 
 `SUM` and `AVG` over a `float64`, and any value of it that is not finite (§2d) ·
-every order between two `interval`, and its `SUM` and `AVG` (§2e) · `SUM` and `AVG` over a `uuid` or a `bytea` (§2c, §2f) ·
+every order between two `interval`, and its `SUM` and `AVG` (§2e) · `SUM` and `AVG` over a `uuid`, a `bytea` or a `vector` (§2c, §2f, §2g) ·
+every order between two `vector`, every key over one, and two Ns in one comparison or distance (§2g) ·
 the spelling `float` (§2d) · time zones and `timestamptz` (TY4) · cross-scale
 DECIMAL comparison and rescaling (TY6) · cross-width DECIMAL comparison
 (§2a) · `p > 38` (§2a) · arithmetic, value functions and `CAST` outside a
 `SET` value (TY8, §3.2, §3.2b), beyond §3.2a's two WHERE functions and its folded value ·
-scientific notation (in a quoted `float64` literal alone, §2d) and a bare leading-dot literal (§2) · any implicit
+scientific notation (in a quoted `float64` or `vector` literal alone, §2d, §2g) and a bare leading-dot literal (§2) · any implicit
 conversion (§3.1a; `'2026-08-06'` into a varchar column stays a plain
 string).
 
@@ -769,6 +853,11 @@ string).
 13. **A value longer than one page**, `varchar`'s and `bytea`'s, which share the
    cell's code (`tests/long_value_test.cpp`): `docs/rules/rule-fixed-length-tuple.md`
    §8, item 8, its crash cells over a `varchar`.
+14. **`vector`** (`AddedTypesVector` in `tests/added_types_test.cpp`): §2g's literal, its gate and its rendering, in both places; every
+   use of an order and of a key refused at its byte; two Ns refused wherever two meet; a read by the column's place and not
+   its N. By its bytes and by its literal a bind answers alike (`tests/kwp_session_test.cpp`). **Every kernel the CPU has equals
+   a reference written apart from them**, bit for bit, over 103 lengths and six kinds of element (`tests/vector_distance_test.cpp`).
+   `ckdbs-sim --vectors` crashes relations that hold one in each place.
 
 ## 7. Open items — do not assume
 

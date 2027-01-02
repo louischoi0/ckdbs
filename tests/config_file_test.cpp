@@ -187,6 +187,35 @@ TEST(ExpeditorConfigTest, EveryKnownKeyIsApplied) {
     EXPECT_EQ(config.LogPath(), "/var/log/kds/server.log");
 }
 
+TEST(ExpeditorConfigTest, TheReadAheadWindowIsSixteenByDefaultOffAtZeroAndRefusedPast32) {
+    // IO-AF-001-S4 (`page.md` §12.1).
+    Expeditor::Config config;
+    EXPECT_EQ(config.read_ahead_pages, 16u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("read_ahead_pages = 0\n")).ok());
+    EXPECT_EQ(config.read_ahead_pages, 0u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("read_ahead_pages = 32\n")).ok());
+    EXPECT_EQ(config.read_ahead_pages, 32u);
+    EXPECT_EQ(config.ApplyFile(WithPool("read_ahead_pages = 33\n")).code(),
+              StatusCode::kInvalidArgument);
+}
+
+TEST(ExpeditorConfigTest, WarmsAreOffByDefaultAndTheirRateRefusedPast1000) {
+    // IO-AE-001-S6 (`page.md` §12.3).
+    Expeditor::Config config;
+    EXPECT_EQ(config.warm_keys_per_second, 0u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("warm_keys_per_second = 1000\n")).ok());
+    EXPECT_EQ(config.warm_keys_per_second, 1000u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("warm_keys_per_second = 0\n")).ok());
+    EXPECT_EQ(config.warm_keys_per_second, 0u);
+    // 2^32 + 1: one key a second in its low 32 bits.
+    for (const char* rate : {"1001", "4294967297"}) {
+        EXPECT_EQ(config.ApplyFile(WithPool(std::string("warm_keys_per_second = ") + rate + "\n"))
+                      .code(),
+                  StatusCode::kInvalidArgument)
+            << rate;
+    }
+}
+
 TEST(ExpeditorConfigTest, TheArchiveCommandsBoundIsOffByDefaultAndRefusedWithoutACommand) {
     // DS-S2: `0` by default; it bounds `archive_command` and nothing else,
     // so beside `archive_dir` or alone it is refused, not accepted and
@@ -213,6 +242,36 @@ TEST(ExpeditorConfigTest, TheArchiveCommandsBoundIsOffByDefaultAndRefusedWithout
     EXPECT_TRUE(zero.ApplyFile(WithPool("archive_command_timeout_s = 0\n")).ok());
 }
 
+TEST(ExpeditorConfigTest, TheSealAtAnAgeIsOffByDefaultAndRefusedWithoutAnArchive) {
+    // HA-AA-001-S2: a seal is for the archive, so with none the key is
+    // refused, not accepted and ignored.
+    Expeditor::Config config;
+    EXPECT_EQ(config.wal_seal_interval_ns, 0u);
+    ASSERT_TRUE(
+        config.ApplyFile(WithPool("archive_dir = /archive\nwal_seal_interval_s = 60\n")).ok());
+    EXPECT_EQ(config.wal_seal_interval_ns, 60'000'000'000u) << "s in the file, ns internally";
+
+    Expeditor::Config command;
+    EXPECT_TRUE(command
+                    .ApplyFile(WithPool("archive_command = cp %p /archive/%f\n"
+                                        "wal_seal_interval_s = 60\n"))
+                    .ok());
+
+    Expeditor::Config alone;
+    const Status refused = alone.ApplyFile(WithPool("wal_seal_interval_s = 60\n"));
+    ASSERT_FALSE(refused.ok());
+    EXPECT_NE(refused.message().find("wal_seal_interval_s"), std::string::npos)
+        << refused.message();
+
+    Expeditor::Config zero;
+    EXPECT_TRUE(zero.ApplyFile(WithPool("wal_seal_interval_s = 0\n")).ok());
+    Expeditor::Config overflow;
+    EXPECT_FALSE(overflow
+                     .ApplyFile(WithPool("archive_dir = /archive\n"
+                                         "wal_seal_interval_s = 18446744073\n"))
+                     .ok());
+}
+
 TEST(ExpeditorConfigTest, ACallsYieldToADurableCommitIsOnByDefaultAndABooleanKey) {
     // SCHED-AA-001-S4; on by default by the operator's word of 2026-12-06.
     Expeditor::Config config;
@@ -222,6 +281,15 @@ TEST(ExpeditorConfigTest, ACallsYieldToADurableCommitIsOnByDefaultAndABooleanKey
     ASSERT_TRUE(config.ApplyFile(WithPool("call_yields_to_durable_commit = on\n")).ok());
     EXPECT_TRUE(config.call_yields_to_durable_commit);
     EXPECT_FALSE(config.ApplyFile(WithPool("call_yields_to_durable_commit = sometimes\n")).ok());
+}
+
+TEST(ExpeditorConfigTest, VarHeapReuseIsOnByDefaultAndABooleanKey) {
+    // VHEAP-AA-001-S6, Q7 (a).
+    Expeditor::Config config;
+    EXPECT_TRUE(config.varheap_reuse);
+    ASSERT_TRUE(config.ApplyFile(WithPool("varheap_reuse = off\n")).ok());
+    EXPECT_FALSE(config.varheap_reuse);
+    EXPECT_FALSE(config.ApplyFile(WithPool("varheap_reuse = sometimes\n")).ok());
 }
 
 TEST(ExpeditorConfigTest, TheLatchSpinIsTwentyByDefaultAndBoundedByAMillisecond) {
@@ -626,6 +694,19 @@ TEST(ExpeditorConfigTest, KnownKeysCoverEveryKeyTheOverlayReads) {
     }
 }
 
+// HA-AA-001-S1: a standby's two options, independent; reads are refused by
+// name until they are built.
+TEST(ExpeditorConfigTest, StandbyOptionsParseAndReadsAreRefusedByName) {
+    Expeditor::Config config;
+    EXPECT_TRUE(config.standby_promotable);
+    ASSERT_TRUE(
+        config.ApplyFile(WithPool("standby_promotable = off\nstandby_reads = off\n")).ok());
+    EXPECT_FALSE(config.standby_promotable);
+    const Status reads = config.ApplyFile(WithPool("standby_reads = on\n"));
+    EXPECT_EQ(reads.code(), StatusCode::kNotImplemented) << reads.message();
+    EXPECT_NE(reads.message().find("standby_reads"), std::string::npos) << reads.message();
+}
+
 // ---- Aggregation caps (docs/spec/aggregate.md §6, AG11) ---------------
 
 TEST(ExpeditorConfigTest, AggregateCapsParseAndCarryTheProposedDefaults) {
@@ -926,6 +1007,31 @@ TEST(ExpeditorConfigTest, TheTransactionLifetimeCeilingDefaultsTo60sAndHasNoOffS
     Status wraps = config.ApplyFile(WithPool("txn_lifetime_ceiling_ms = 18446744073710\n"));
     EXPECT_EQ(wraps.code(), StatusCode::kInvalidArgument) << wraps.message();
     EXPECT_EQ(config.txn_lifetime_ceiling_ns, 250ULL * 1'000'000ULL);
+}
+
+TEST(ExpeditorConfigTest, TheAdvisoryWaitIsHeldWithinTheLifetimeCeiling) {
+    // TXN-AC-001 Q4, Q5: 1,000 ms, and no longer than a transaction may live.
+    constexpr std::uint64_t kMs = 1'000'000;
+    Expeditor::Config config;
+    EXPECT_EQ(config.Limits().advisory_lock_wait_ns, 1000 * kMs);
+    EXPECT_EQ(config.Limits().txn_lifetime_ceiling_ns, kDefaultTxnLifetimeCeilingNs);
+    // Unset, the default gives way to a ceiling below it: no refusal.
+    ASSERT_TRUE(config.ApplyFile(WithPool("txn_lifetime_ceiling_ms = 250\n")).ok());
+    EXPECT_EQ(config.Limits().advisory_lock_wait_ns, 250 * kMs);
+    EXPECT_EQ(config.Limits().txn_lifetime_ceiling_ns, 250 * kMs);
+
+    Expeditor::Config set;
+    ASSERT_TRUE(set.ApplyFile(WithPool("advisory_lock_wait_ms = 60000\n")).ok());
+    EXPECT_EQ(set.Limits().advisory_lock_wait_ns, 60000 * kMs);
+    for (const char* text : {"advisory_lock_wait_ms = 0\n", "advisory_lock_wait_ms = 60001\n",
+                             "advisory_lock_wait_ms = 500\ntxn_lifetime_ceiling_ms = 499\n",
+                             "advisory_lock_wait_ms = 18446744073709551615\n"}) {
+        Expeditor::Config fresh;
+        const Status refused = fresh.ApplyFile(WithPool(text));
+        EXPECT_EQ(refused.code(), StatusCode::kInvalidArgument) << text;
+        EXPECT_NE(refused.message().find("advisory_lock_wait_ms"), std::string::npos)
+            << refused.message();
+    }
 }
 
 // Every interval key is held in nanoseconds and becomes a deadline, `now +

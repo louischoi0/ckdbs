@@ -34,6 +34,7 @@
 #include "kds/txn/undo_log.hpp"
 #include "kds/server/backup.hpp"
 #include "kds/server/wal_archive.hpp"
+#include "kds/wal/seal_age.hpp"
 #include "kds/server/page_reclaim.hpp"
 #include "kds/server/volume_census.hpp"
 #include "kds/server/statement_epoch.hpp"
@@ -45,6 +46,7 @@
 #include "kds/storage/ring_disk_queue.hpp"
 #include "kds/storage/thread_disk_queue.hpp"
 #include "kds/storage/page_store_checkpoint_target.hpp"
+#include "kds/storage/varheap_reuse.hpp"
 #include "kds/wal/checkpointer.hpp"
 #include "kds/wal/file_log_device.hpp"
 #include "kds/wal/manager.hpp"
@@ -197,6 +199,11 @@ public:
         // The WAL archive (BR-S4, `wal_archive.hpp`): on when one of its
         // two destinations is set.
         ArchiveSettings archive;
+        // **`wal_seal_interval_s`** (HA-AA-001-S2, `wal/seal_age.hpp`): the
+        // age at which a segment holding a commit is sealed, so the archive
+        // takes it; 0, the default, arms no tick. Refused without an archive.
+        // What it costs: a whole 64 MiB segment archived a seal.
+        sched::MonoTimeNs wal_seal_interval_ns = 0;
 
         // How often the `system`-group checkpoint task runs. Checkpoint
         // cadence is the RTO knob (wal.md sections 10 and 11): a parameter
@@ -388,6 +395,12 @@ public:
         // every allocated page once, so a mount takes longer by the volume's
         // size; nothing is freed (`server/volume_census.hpp`).
         bool volume_census_at_mount = false;
+
+        // **What a standby may do** (HA-AA-001, `server/standby.hpp`): the
+        // two are independent, and an instance that is no standby reads
+        // neither. `standby_promotable` is an eligibility: a promotion is
+        // always asked for. Reads are refused by name until they are built.
+        bool standby_promotable = true;
 
         // CJ's WE09, `kds.ash.*` (workorder-cj-wait-events-ash.md §2.9): the
         // sampler's boot values, applied to the process before any scheduler is
@@ -650,6 +663,12 @@ public:
         // word of 2026-12-06).
         bool pass_emptied_leaves = true;
 
+        // Whether the spilled values a committed write superseded are released
+        // and the var-heap bytes a release frees are used again (VHEAP-AA-001;
+        // `heap-and-tuple.md` §3.4a to §3.4d). Off, both are space until
+        // `DROP TABLE`, and no answer changes.
+        bool varheap_reuse = true;
+
         // `join_order` (CX-R10, `exec/join_order.hpp`): who may change a
         // join's plan. **`fixed` by default** (the operator's word of
         // 2026-11-18): a shape's first priced search is captured and kept.
@@ -670,6 +689,16 @@ public:
         // `info`, where it does not. `sys.meta`'s `disk_queue` section names
         // the one in force.
         bool disk_queue_ring = false;
+        // **`read_ahead_pages`** (IO-AF-001): how many pages a statement may
+        // have asked the device for ahead of the row that reads them, and how
+        // many a search reads its vectors by in one park (`page.md` §12.2); 0
+        // is off. 16 is IO-AF-001-S4's reading (§12.1).
+        std::uint32_t read_ahead_pages = 16;
+        // **`warm_keys_per_second`** (IO-AE-001-S6, `page.md` §12.3): the
+        // keys the instance's `WARM`s together may ask for in a second.
+        // **0, the default, is off**: a `WARM` is accepted and every key of
+        // it let go.
+        std::uint32_t warm_keys_per_second = 0;
         // B-ring's slots a core. Not a file key: the tests' handle on a full
         // queue and on a queue the kernel refuses to create.
         unsigned disk_queue_ring_depth = storage::RingDiskQueue::kRingDepth;
@@ -687,6 +716,11 @@ public:
         // file, the unit `TCP_KEEPIDLE` takes. The semantics have one home,
         // `ConfigureAcceptedSocket` (tcp_server.hpp).
         std::uint32_t tcp_keepalive_s = kDefaultTcpKeepaliveS;
+
+        // `advisory_lock_wait_ms` (`docs/spec/txn.md` §5a), within
+        // `[1, txn_lifetime_ceiling_ms]` or refused. Unset, the default - or
+        // the ceiling, where an operator set that below it.
+        std::optional<sched::MonoTimeNs> advisory_lock_wait_ns;
 
         // `txn_lifetime_ceiling_ms` (AN-R14), for every listener:
         // milliseconds in the file, for `lock_wait_fault_net_ms`'s reason.
@@ -787,7 +821,11 @@ public:
                                    exec::AggregateLimits{aggregate_max_groups,
                                                          aggregate_max_distinct},
                                    sort_max_rows, join_build_max_rows, scan_kernel,
-                                   pass_emptied_leaves};
+                                   pass_emptied_leaves,
+                                   std::min(advisory_lock_wait_ns.value_or(
+                                                kDefaultAdvisoryLockWaitNs),
+                                            txn_lifetime_ceiling_ns),
+                                   txn_lifetime_ceiling_ns};
         }
 
         // Every key a config file may set (config_file.hpp). Kept next to
@@ -816,6 +854,10 @@ public:
     // Does not bind the port - Serve() does that.
     static StatusOr<std::unique_ptr<Expeditor>> Open(Config config,
                                                      std::uint64_t now_unix_seconds);
+
+    // `Open`'s first check, for a caller that must know its answer earlier: a
+    // standby asks before it follows, not when it is promoted.
+    static Status CheckMachine(const Config& config);
 
     Expeditor(const Expeditor&) = delete;
     Expeditor& operator=(const Expeditor&) = delete;
@@ -1051,6 +1093,7 @@ private:
     // (`stats/column_statistics.hpp`, PLAN-AE-002); the gather itself is its
     // core's dispatcher's. Holds nothing of the store's.
     stats::ColumnStatistics column_statistics_;
+    WarmCounters warm_counters_;  // the instance's, every core's dispatcher's
 
     std::optional<stats::CabinStore> cabin_store_;
 
@@ -1076,6 +1119,18 @@ private:
     // unlinked leaf asks it. Declared ahead of every manager and core, so it
     // outlives each publisher.
     std::optional<sched::UnitStamps> unit_stamps_;
+    // The instance's superseded values (`txn/owed_values.hpp`), which every
+    // core's commits hand to and core 0's tick releases. None under
+    // `varheap_reuse = off`, as of the next member.
+    std::optional<txn::OwedValues> owed_values_;
+    // And its emptied var-heap pages (`storage/varheap_reuse.hpp`), which the
+    // store hands to every release and append.
+    std::optional<varheap::PageReuse> varheap_reuse_;
+    // Core 0's tick over the two, which arms its own next one.
+    void ArmOwedRelease(sched::Scheduler& scheduler, sched::MonoTimeNs after);
+    void OwedReleaseTick(sched::Scheduler& scheduler);
+    std::string owed_release_failure_;  // the last step's, empty where it had none
+    txn::ReleaseCadence owed_release_cadence_;
 
     // **The instance's lock table** (AO-R2, built here at AO-S5): one for
     // every core, 64 partitions at any core count, latchless at one. Core 0's
@@ -1309,6 +1364,11 @@ private:
     // The WAL archive (BR-S4), when configured: its floor bounds the
     // recycler beside the backup's pin. Stopped before the log it reads.
     std::optional<WalArchiver> archiver_;
+    // The seal at an age (`wal_seal_interval_s`), core 0's tick's alone.
+    // Members and not the callback's captures: the scheduler runs a copy of a
+    // periodic callback, so what one tick wrote there the next would not see.
+    std::optional<wal::SealAge> seal_age_;
+    bool seal_failed_ = false;
     // BF-R9's statement-epoch slots, one per core.
     std::optional<StatementEpochs> statement_epochs_;
 

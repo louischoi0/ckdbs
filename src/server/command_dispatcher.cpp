@@ -29,6 +29,7 @@
 #include "kds/exec/type_literals.hpp"
 #include "kds/storage/anchor_page.hpp"
 #include "kds/storage/btree/btree.hpp"
+#include "kds/storage/varheap_reuse.hpp"
 #include "kds/storage/tagged_cell.hpp"  // varchar(N)'s bounds are the cell width's
 #include "kds/server/mount_recovery.hpp"  // SHOW META's recovery block (RC09)
 #include "kds/sched/scheduler.hpp"       // SHOW META's group accounting (sched.md 4)
@@ -41,6 +42,7 @@
 #include "kds/stats/checkpoint_log.hpp"
 
 #include <algorithm>
+#include <utility>
 #include <chrono>
 #include <bit>
 #include <cctype>
@@ -73,14 +75,17 @@
 #include "kds/exec/index_ddl.hpp"
 #include "kds/exec/index_purge.hpp"
 #include "kds/exec/embedded_key.hpp"
-#include "kds/exec/hashed_key.hpp"
 #include "kds/exec/index_maintain.hpp"
 #include "kds/exec/pagination.hpp"
 #include "kds/exec/clean_dropped.hpp"
 #include "kds/exec/convert_column.hpp"
+#include "kds/exec/advisory_lock.hpp"
+#include "kds/exec/warm_keys.hpp"
 #include "kds/exec/plan_ddl.hpp"
 #include "kds/exec/plan_printer.hpp"
 #include "kds/exec/catalog_spills.hpp"
+#include "kds/txn/varheap_release.hpp"
+#include "kds/exec/index_key.hpp"
 #include "kds/exec/purge_key.hpp"
 #include "kds/exec/row_codec.hpp"
 #include "kds/exec/statistics_document.hpp"
@@ -149,6 +154,12 @@ std::string HolderName(std::uint64_t holder) {
                                      : "transaction " + std::to_string(holder);
 }
 
+// An advisory key as its statement writes it.
+std::string AdvisoryName(const txn::LockKey& key) {
+    return "advisory lock " + std::to_string(txn::LockKey::AdvisoryClass(key.rel_oid)) + ", " +
+           std::to_string(txn::LockKey::AdvisoryId(key.lo));
+}
+
 // A relation refused at the relation unit, in the one spelling every such
 // refusal takes - a DDL's `X` meeting a writer or a reader, a writer's `IX`
 // meeting a DDL.
@@ -163,6 +174,16 @@ bool IEquals(std::string_view a, std::string_view b) {
                return std::tolower(static_cast<unsigned char>(x)) ==
                       std::tolower(static_cast<unsigned char>(y));
            });
+}
+
+// Whether a statement is `LOCK ADVISORY` or `UNLOCK ADVISORY`. The second word
+// ends where an identifier does, not at white space: `LOCK ADVISORY;` is that
+// statement malformed, refused at its byte and not as an unknown command.
+bool IsAdvisoryLock(std::string_view cmd, std::string_view rest) {
+    constexpr std::string_view kWord = "ADVISORY";
+    return (IEquals(cmd, "LOCK") || IEquals(cmd, "UNLOCK")) &&
+           IEquals(rest.substr(0, kWord.size()), kWord) &&
+           (rest.size() == kWord.size() || !parser::IsIdentCont(rest[kWord.size()]));
 }
 
 // True when a written column name resolves to the tuple key column (position
@@ -195,7 +216,8 @@ Status LockingReadPagination(const parser::SelectStmt& stmt, const std::string& 
         unbuilt = "with LIMIT and no ORDER BY <tuple key>";
     } else if (!stmt.limit.has_value()) {
         unbuilt = "with ORDER BY and no LIMIT";
-    } else if (stmt.order_by.size() != 1 || stmt.order_by.front().key.is_aggregate) {
+    } else if (stmt.order_by.size() != 1 || stmt.order_by.front().key.is_aggregate ||
+               stmt.order_by.front().key.call != nullptr) {
         unbuilt = "with ORDER BY of anything but the tuple key alone";
     } else if (stmt.order_by.front().descending) {
         unbuilt = "with ORDER BY ... DESC";
@@ -281,7 +303,7 @@ bool ReadOnlyAdmits(std::string_view cmd) {
     for (std::string_view admitted :
          {"SELECT", "WITH", "ANALYZE", "SHOW", "DESCRIBE", "DESC", "PING", "USE", "SET",
           "RESET", "BEGIN", "START", "COMMIT", "ROLLBACK", "ABORT", "SAVEPOINT", "RELEASE", "SYNC",
-          "STOP", "BACKUP"}) {
+          "STOP", "BACKUP", "WARM"}) {
         if (IEquals(cmd, admitted)) return true;
     }
     return false;
@@ -392,8 +414,8 @@ std::string ErrorReply(const Status& status) {
 Status DeadlockVictim(const std::string& waited_for) {
     return Status::TxnConflict(
         "deadlock: this transaction waited for " + waited_for +
-        ", which is itself waiting on a row this transaction holds. This transaction closed "
-        "the cycle, so its statement is the one refused; ROLLBACK to release its rows and let "
+        ", which is itself waiting on a lock this transaction holds. This transaction closed "
+        "the cycle, so its statement is the one refused; ROLLBACK to release its locks and let "
         "the other proceed");
 }
 
@@ -453,7 +475,7 @@ DispatchOutcome Refused(const Status& status) { return {ErrorReply(status), fals
 // keyed access (`exec::StepStats`).
 DispatchOutcome::Examined ExaminedBy(const exec::ExecStats& stats) noexcept {
     const exec::StepStats total = stats.Total();
-    return {total.rows_examined, total.pages_fetched};
+    return {total.rows_examined, total.pages_fetched, stats.cap_declined};
 }
 
 // The catalog's bound on a name (`catalog::CheckNameFits`), refused at the
@@ -818,10 +840,10 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
 
 bool CommandDispatcher::StatementWaitsPending(const Session* session,
                                               const DispatchOutcome& out) const noexcept {
-    // Every test `AwaitStatementWaits` makes: the four waits of its loop,
+    // Every test `AwaitStatementWaits` makes: the five waits of its loop,
     // the stranded park, the handed-on walk and build.
     return out.page_wait.has_value() || out.walk_pause || out.write_block.has_value() ||
-           out.lock_wait.has_value() ||
+           out.lock_wait.has_value() || out.grant_view.has_value() ||
            (session != nullptr ? *session : autocommit_session_).parked_write().has_value() ||
            out.select_run != nullptr || out.build_run != nullptr;
 }
@@ -855,9 +877,14 @@ sched::Coro CommandDispatcher::AwaitStatementWaits(std::string_view line, Sessio
             continue;
         }
         if (out->lock_wait.has_value()) {
-            co_await AwaitRelationLock(line, session, out, statement_deadline_ns);
+            if (out->lock_wait->key.unit == txn::LockUnit::kAdvisory) {
+                co_await AwaitAdvisoryLock(line, session, out, statement_deadline_ns);
+            } else {
+                co_await AwaitRelationLock(line, session, out, statement_deadline_ns);
+            }
             continue;
         }
+        if (out->grant_view.has_value()) co_await AwaitGrantView(session, out);
         break;
     }
     // **No wait is pending, so a park still on the session is one nothing
@@ -996,6 +1023,7 @@ CommandDispatcher::WalkSlice CommandDispatcher::WriteSliceFor(const WriteScope& 
     // A resume's slice is as old as its resume; a statement's first begins
     // at its first ask of the clock (FA-S2).
     write_slice_clock_ = exec::SliceClock{};
+    write_vector_pages_ = 0;
     if (resumed) write_slice_clock_.Restart(clock_);
     return slice;
 }
@@ -1229,6 +1257,128 @@ sched::Coro CommandDispatcher::AwaitRelationLock(std::string_view line, Session*
     co_return Status::OK();
 }
 
+sched::Coro CommandDispatcher::AwaitAdvisoryLock(std::string_view line, Session* session,
+                                                 DispatchOutcome* out,
+                                                 sched::MonoTimeNs* statement_deadline_ns) {
+    // `AwaitRelationLock`'s order - the edge, the park, the row, the wake
+    // dropped or carried, the run after it - under another bound. The ask
+    // withheld the poison for this wait, so every exit but the re-run fails
+    // the transaction itself.
+    const DispatchOutcome::LockWait wait = *out->lock_wait;
+    out->lock_wait.reset();
+    Session& waiting = session != nullptr ? *session : autocommit_session_;
+    const std::uint64_t waiter_id = waiting.transaction()->id();
+    // **The statement's one deadline, in the variable every wait of it
+    // shares**: each re-ask is inside it, and once it has passed no structural
+    // re-run can take the refusal below and ask again (`RerunAdmitted`).
+    if (*statement_deadline_ns == 0) *statement_deadline_ns = NowNs() + wait.bound_ns;
+    const sched::MonoTimeNs deadline_ns = *statement_deadline_ns;
+
+    // A holder is a transaction always: no reader and no purge takes the unit.
+    if (locks_->NoteWaitFor(waiter_id, wait.holder)) {
+        if (!txn::LockWaitReady(wait.slot)) {
+            stats::LockWaitRecord row = LockWaitRow(wait.key, wait.mode, waiter_id, wait.holder);
+            row.outcome = stats::LockWaitOutcome::kDeadlock;
+            stats::LockWaitLog::Record(row);
+        }
+        locks_->DropWake(wait.key, wait.slot);
+        locks_->ClearWaitFor(waiter_id);
+        RefuseParkedWrite(*out, waiting,
+                          DeadlockVictim(AdvisoryName(wait.key) + ", held by " +
+                                         HolderName(wait.holder)));
+        co_return Status::OK();
+    }
+
+    std::optional<stats::PendingLockWait> row;
+    if (!txn::LockWaitReady(wait.slot)) {
+        row.emplace(clock_, LockWaitRow(wait.key, wait.mode, waiter_id, wait.holder));
+    }
+    // The cancel flag is polled here and not at a slice boundary: this wait can
+    // be as long as a transaction may live. Each of its setters wakes this core.
+    const std::atomic<bool>* const cancel = waiting.cancel_flag().get();
+    const std::function<bool()> ended = [this, &wait, deadline_ns, cancel] {
+        return txn::LockWaitReady(wait.slot) || NowNs() >= deadline_ns ||
+               cancel->load(std::memory_order_relaxed);
+    };
+    {
+        txn::WakeHold hold(locks_, wait.key, wait.slot);
+        sched::WaitScope lock_wait(stats::WaitEvent::kAppLockWait, wait.holder);
+        co_await sched::WaitUntil{&ended};
+        hold.Disarm();
+    }
+    locks_->ClearWaitFor(waiter_id);
+    const bool cancelled = waiting.TakeCancel();
+    const bool woken = txn::LockWaitReady(wait.slot);
+    if (row.has_value()) {
+        row->End(cancelled ? stats::LockWaitOutcome::kCancelled
+                 : woken   ? stats::LockWaitOutcome::kGranted
+                           : stats::LockWaitOutcome::kTimeout);
+    }
+    // On `woken` as read above: another core's release can flip the slot after
+    // it, and a wake carried into no run is a turn nobody passes on.
+    const bool asks_again = woken && !cancelled;
+    if (!(asks_again && CarryWake(wait.key, wait.slot))) locks_->DropWake(wait.key, wait.slot);
+
+    if (!asks_again) {
+        const Status refused =
+            cancelled ? Status::Cancelled("cancelled by request")
+                      : Status::TxnConflict(AdvisoryName(wait.key) + " was not granted within " +
+                                            std::to_string(wait.bound_ns / 1'000'000) +
+                                            " ms; it is held by " + HolderName(wait.holder));
+        out->response = ErrorReply(refused);
+        out->status = refused;
+        waiting.Poison();
+        co_return Status::OK();
+    }
+    // A wake is not a grant: the run below asks again, and parks again on what
+    // is left of the deadline if another transaction took the key first.
+    const MayParkScope parking(*this, /*allowed=*/true, out->statement);
+    *out = DispatchAndStage(line, session);
+    SettleCarriedWake();
+    co_return Status::OK();
+}
+
+sched::Coro CommandDispatcher::AwaitGrantView(Session* session, DispatchOutcome* out) {
+    Session& active = session != nullptr ? *session : autocommit_session_;
+    const wal::Lsn bound = *out->grant_view;
+    if (!txn_->CeilingCovers(bound)) {
+        const txn::TransactionManager::CeilingWait waiting(*txn_);
+        const std::atomic<bool>* const cancel = active.cancel_flag().get();
+        const std::function<bool()> ended = [this, bound, cancel] {
+            return txn_->CeilingCovers(bound) || cancel->load(std::memory_order_relaxed);
+        };
+        sched::WaitScope wait(stats::WaitEvent::kCommitCeilingWait, bound);
+        co_await sched::WaitUntil{&ended};
+    }
+    if (!txn_->CeilingCovers(bound)) {
+        // The key stays held, by a failed transaction, to its `ROLLBACK`.
+        (void)active.TakeCancel();
+        FailGrant(active, out, Status::Cancelled("cancelled by request"));
+        co_return Status::OK();
+    }
+    TakeGrantView(active, out);
+    co_return Status::OK();
+}
+
+void CommandDispatcher::FailGrant(Session& session, DispatchOutcome* out, const Status& refused) {
+    out->grant_view.reset();
+    out->response = ErrorReply(refused);
+    out->status = refused;
+    out->rows_affected = 0;
+    session.Poison();
+}
+
+void CommandDispatcher::TakeGrantView(Session& session, DispatchOutcome* out) {
+    // Now, and not the statement's head: a wait stood between the two.
+    const sched::MonoTimeNs now_ns = NowNs();
+    if (Status s = txn_->RetakeView(*session.transaction(), now_ns); !s.ok()) {
+        FailGrant(session, out, s);
+        return;
+    }
+    out->grant_view.reset();
+    session.NoteViewMinted(now_ns);
+}
+
 sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* session,
                                              DispatchOutcome* out) {
     // A deferred `strict` commit this statement leaves behind (BA-S7 part 2)
@@ -1268,11 +1418,12 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
     // Another core's commit marker can hold the snapshot ceiling below a
     // commit this session was already acknowledged - for a whole `strict`
     // sync - and a statement minted under it misses its own session's row.
-    // So the statement waits here, at the boundary, holding nothing, until
-    // the markers below its bound lift; the last lift kicks this core
+    // So the statement waits here, at the boundary, holding nothing - or, in
+    // a transaction an advisory lock was granted to, its locks (`txn.md` §5a) -
+    // until the markers below its bound lift; the last lift kicks this core
     // (`instance_visibility.hpp`'s "acknowledged-commit bound" note). Not a
     // mint at the bound instead: that covers a commit whose entry is not in.
-    if (const wal::Lsn bound = UncoveredCommit(session); bound != wal::kNoLsn) {
+    if (const wal::Lsn bound = UncoveredCommit(line, session); bound != wal::kNoLsn) {
         const txn::TransactionManager::CeilingWait waiting(*txn_);
         const std::function<bool()> covered = [this, bound] { return txn_->CeilingCovers(bound); };
         sched::WaitScope wait(stats::WaitEvent::kCommitCeilingWait, bound);
@@ -1877,12 +2028,22 @@ void CommandDispatcher::FinishDeferredCommits() {
                             deferred_commits_.begin() + static_cast<std::ptrdiff_t>(done));
 }
 
-wal::Lsn CommandDispatcher::UncoveredCommit(Session* session) {
+wal::Lsn CommandDispatcher::UncoveredCommit(std::string_view line, Session* session) {
     Session& bound_session = session != nullptr ? *session : autocommit_session_;
     const wal::Lsn bound = bound_session.acknowledged_commit_lsn();
     if (bound == wal::kNoLsn || txn_->CeilingCovers(bound)) {
         bound_session.set_acknowledged_commit_lsn(wal::kNoLsn);
         return wal::kNoLsn;
+    }
+    // **A rollback takes no snapshot and must not wait** (`txn.md` §5a): the
+    // lifetime sweep and a closing connection roll back through `Dispatch`,
+    // whose wait holds the core for another core's sync. Nor does the next
+    // `LOCK ADVISORY`, which would wait here outside the bound it names.
+    if (bound_session.in_explicit_txn()) {
+        const auto [cmd, rest] = SplitFirstToken(line);
+        if (IEquals(cmd, "ROLLBACK") || IEquals(cmd, "ABORT") || IsAdvisoryLock(cmd, rest)) {
+            return wal::kNoLsn;
+        }
     }
     return bound;
 }
@@ -1941,6 +2102,7 @@ void CommandDispatcher::RecordStatement(std::string_view line, const DispatchOut
         cost.executed = true;
         cost.rows_examined = out.examined->rows;
         cost.pages = out.examined->pages;
+        cost.cap_declined = out.examined->cap_declined;
     }
     if (out.compile_ns.has_value()) {
         cost.compiled = true;
@@ -1971,6 +2133,22 @@ void CommandDispatcher::RecordStatement(std::string_view line, const DispatchOut
                                   out.plan_id);
 }
 
+void CommandDispatcher::SpinUntilCovered(wal::Lsn bound) {
+    const txn::TransactionManager::CeilingWait waiting(*txn_);
+    while (!txn_->CeilingCovers(bound)) {
+        // **This core's own parked `strict` commits hold markers too**
+        // (BA-S7 part 2), and their statements cannot run while this
+        // wait holds the reactor: make their records durable and
+        // publish them here, or this loop waits for itself.
+        if (!deferred_commits_.empty()) {
+            (void)wal_->EnsureDurable(deferred_commits_.back().lsn);
+            FinishDeferredCommits();
+            continue;
+        }
+        std::this_thread::yield();
+    }
+}
+
 DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Session* session) {
     // `DispatchAsync`'s BA-R1c wait, blocking, as this path's group commit
     // is below: no other task on this core can hold a marker meanwhile,
@@ -1978,20 +2156,8 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
     // premise ends with BA-Q3 (b)**, which holds a `strict` commit's marker
     // across a park: this loop must become a park before it lands, or it
     // spins on its own core's marker for good.
-    if (const wal::Lsn bound = UncoveredCommit(session); bound != wal::kNoLsn) {
-        const txn::TransactionManager::CeilingWait waiting(*txn_);
-        while (!txn_->CeilingCovers(bound)) {
-            // **This core's own parked `strict` commits hold markers too**
-            // (BA-S7 part 2), and their statements cannot run while this
-            // wait holds the reactor: make their records durable and
-            // publish them here, or this loop waits for itself.
-            if (!deferred_commits_.empty()) {
-                (void)wal_->EnsureDurable(deferred_commits_.back().lsn);
-                FinishDeferredCommits();
-                continue;
-            }
-            std::this_thread::yield();
-        }
+    if (const wal::Lsn bound = UncoveredCommit(line, session); bound != wal::kNoLsn) {
+        SpinUntilCovered(bound);
     }
     // `DispatchAsync`'s BA-S14 re-run, blocking: a structural refusal of a
     // statement that wrote nothing is run again after a yield, under the
@@ -2044,6 +2210,11 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
         // Only a park this call left: the session may be the dispatcher's
         // own, on which a served statement of another caller can be parked.
         if (paused) EndStrandedPark(waiting, &outcome);
+        // `AwaitGrantView`, with nowhere to park and so no cancel to read.
+        if (outcome.grant_view.has_value()) {
+            if (!txn_->CeilingCovers(*outcome.grant_view)) SpinUntilCovered(*outcome.grant_view);
+            TakeGrantView(waiting, &outcome);
+        }
     }
     if (outcome.poison_withheld) (session != nullptr ? *session : autocommit_session_).Poison();
     EndUnfinishedCall(session, &outcome);  // FQ-R1
@@ -2098,7 +2269,8 @@ Requirement RequiredRole(std::string_view cmd, std::string_view rest) {
         IEquals(cmd, "DESC") || IEquals(cmd, "BEGIN") ||
         IEquals(cmd, "START") || IEquals(cmd, "USE") || IEquals(cmd, "RESET") ||
         IEquals(cmd, "COMMIT") || IEquals(cmd, "ROLLBACK") || IEquals(cmd, "ABORT") ||
-        IEquals(cmd, "SAVEPOINT") || IEquals(cmd, "RELEASE") || IEquals(cmd, "CALL")) {
+        IEquals(cmd, "SAVEPOINT") || IEquals(cmd, "RELEASE") || IEquals(cmd, "CALL") ||
+        IEquals(cmd, "WARM")) {
         // SAVEPOINT and RELEASE are refused for every role; at this floor a
         // readonly session is told why rather than that it lacks a role.
         // `CALL` (FQ-S1) is judged by its body: `HandleCall` asks the rank
@@ -2136,6 +2308,9 @@ Requirement RequiredRole(std::string_view cmd, std::string_view rest) {
         IEquals(SplitFirstToken(rest).first, "PLAN")) {
         return {Role::kAdmin, Capability::kPlan};
     }
+    // An advisory lock (`txn.md` §5a) asks what a locking read asks.
+    // `LOCK STATISTICS` falls through to admin.
+    if (IsAdvisoryLock(cmd, rest)) return {Role::kReadWrite};
     // DDL in every spelling, STOP, SYNC - and everything unclassified.
     return {Role::kAdmin};
 }
@@ -2201,8 +2376,11 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         // (FR-S1): the rank, or the capability.
         // Both words as the client wrote them.
         const bool plan = required.capability == Capability::kPlan;
-        return {"ERR permission: " + std::string(cmd) +
-                    (plan ? " " + std::string(SplitFirstToken(rest).first) : std::string()) +
+        std::string second;
+        if (plan) second = " " + std::string(SplitFirstToken(rest).first);
+        // `LOCK` alone would name the statistics statement's rank.
+        if (IsAdvisoryLock(cmd, rest)) second = " ADVISORY";
+        return {"ERR permission: " + std::string(cmd) + second +
                     " needs " + std::string(RoleName(required.rank)) +
                     (plan ? " or the plan capability" : "") + "; this connection is " +
                     GrantName(session.grant()),
@@ -2568,6 +2746,16 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         return HandleSelect(Trim(line), session, /*analyze=*/false, /*pinned=*/nullptr,
                             /*context=*/nullptr, /*top_level=*/true);
     }
+    // Last, so that no other statement pays for the test (TXN-AC-001 R11).
+    if (IsAdvisoryLock(cmd, rest)) {
+        if (IEquals(cmd, "UNLOCK")) {
+            return Refused(Status::NotImplemented(
+                "UNLOCK ADVISORY is not supported (byte 0): an advisory lock is held until its "
+                "transaction's COMMIT or ROLLBACK"));
+        }
+        return HandleAdvisoryLock(Trim(line), session);
+    }
+    if (IEquals(cmd, "WARM")) return HandleWarm(Trim(line), session);
     return {"ERR unknown command", false};
 }
 
@@ -2980,6 +3168,36 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
            << " disk_queue_completed=" << disk_queue_->completed()
            << " disk_queue_full=" << disk_queue_->full();
     }
+    // The window's (`read_ahead_pages`, `page.md` §12.1), absent while it is off.
+    if (page_store_.read_ahead_pages() != 0) {
+        os << " read_ahead_pages=" << page_store_.read_ahead_pages()
+           << " read_ahead_asked=" << pool.ahead_asked;
+    }
+
+    // **What `WARM` did** (IO-AE-001 R11): the rate in force (0 is off),
+    // the statements and their keys, the
+    // pages its fetches put in the pool and what became of them, the reads
+    // it asked of the disk queue - the rest of `warm_pages_read` came at the
+    // first ask - and the keys let go, by reason. The instance's.
+    section("warm");
+    {
+        const WarmCounters& c = *warm_counters_;
+        const auto n = [](const WarmCounters::Count& v) {
+            return v.load(std::memory_order_relaxed);
+        };
+        os << " warm_keys_per_second=" << c.rate.keys_per_second()
+           << " warm_statements=" << n(c.statements) << " warm_keys=" << n(c.keys)
+           << " warm_keys_no_read=" << n(c.keys_no_read) << " warm_keys_read=" << n(c.keys_read)
+           << " warm_parks=" << n(c.parks) << " warm_pages_read=" << pool.hinted
+           << " warm_pages_used=" << pool.hinted_used
+           << " warm_pages_untouched=" << pool.hinted_untouched << " warm_reads_asked="
+           << (disk_queue_ != nullptr ? disk_queue_->hints_submitted() : 0)
+           << " warm_reads_refused="
+           << (disk_queue_ != nullptr ? disk_queue_->hints_refused() : 0);
+        for (std::size_t i = 0; i < c.dropped.size(); ++i) {
+            os << " warm_dropped_" << WarmCounters::kDropNames[i] << "=" << n(c.dropped[i]);
+        }
+    }
 
     // The undo purge's two numbers (docs/inflight/in-progress/workplan-undo-purge.md UP3):
     // live pages plateauing under a write-heavy loop is the feature, and
@@ -3249,16 +3467,16 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
     // `fdatasync`, timer callbacks, the io drain. Absent rather than zeroed
     // where no reactor is attached, the rule the recovery block follows.
     section("sched");
-    if (scheduler_view_ != nullptr) {
-        os << " sched_wall_us=" << scheduler_view_->run_wall_ns() / 1000
-           << " sched_iterations=" << scheduler_view_->iterations()
+    if (scheduler_ != nullptr) {
+        os << " sched_wall_us=" << scheduler_->run_wall_ns() / 1000
+           << " sched_iterations=" << scheduler_->iterations()
            // The wake path and the park rule, from this reactor's side
            // (§7). `sched_idle_blocks` is how often it slept with the flag
            // raised, and `sched_parked_idle_blocks` the blocks taken with
            // tasks still queued, every one of which was a spin before
            // "parked is not ready".
-           << " sched_idle_blocks=" << scheduler_view_->idle_blocks()
-           << " sched_parked_idle_blocks=" << scheduler_view_->parked_idle_blocks()
+           << " sched_idle_blocks=" << scheduler_->idle_blocks()
+           << " sched_parked_idle_blocks=" << scheduler_->parked_idle_blocks()
            // The block's *duration*, and the wake traffic around it (D7 of
            // `instructions/v2.3.0-reactor-wake.md`). With
            // `sched_idle_block_us` present,
@@ -3269,26 +3487,26 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
            //
            // `sched_wakes_sent` is the whole instance's, so it repeats on
            // every core and equals the sum of their `sched_wakes_received`.
-           << " sched_idle_block_us=" << scheduler_view_->idle_block_ns() / 1000
-           << " sched_wakes_sent=" << scheduler_view_->wakes_sent()
-           << " sched_wakes_received=" << scheduler_view_->wakes_received();
+           << " sched_idle_block_us=" << scheduler_->idle_block_ns() / 1000
+           << " sched_wakes_sent=" << scheduler_->wakes_sent()
+           << " sched_wakes_received=" << scheduler_->wakes_received();
         // Indexed by the enum, not paired with it: a fourth group would
         // then fail to compile here rather than print as two.
         const auto& kGroupNames = sched::kSchedulingGroupNames;
         for (int i = 0; i < sched::kNumSchedulingGroups; ++i) {
             const auto group = static_cast<sched::SchedulingGroup>(i);
             os << " sched_" << kGroupNames[i]
-               << "_polled_us=" << scheduler_view_->polled_ns_total(group) / 1000
+               << "_polled_us=" << scheduler_->polled_ns_total(group) / 1000
                << " sched_" << kGroupNames[i]
-               << "_polls=" << scheduler_view_->polls_total(group)
+               << "_polls=" << scheduler_->polls_total(group)
                << " sched_" << kGroupNames[i]
-               << "_consumed_us=" << scheduler_view_->consumed_ns(group) / 1000
+               << "_consumed_us=" << scheduler_->consumed_ns(group) / 1000
                << " sched_" << kGroupNames[i]
-               << "_longest_poll_us=" << scheduler_view_->longest_poll_ns(group) / 1000
+               << "_longest_poll_us=" << scheduler_->longest_poll_ns(group) / 1000
                << " sched_" << kGroupNames[i]
-               << "_polls_over_10ms=" << scheduler_view_->polls_over_10ms(group)
+               << "_polls_over_10ms=" << scheduler_->polls_over_10ms(group)
                << " sched_" << kGroupNames[i]
-               << "_polls_over_100ms=" << scheduler_view_->polls_over_100ms(group);
+               << "_polls_over_100ms=" << scheduler_->polls_over_100ms(group);
         }
         // BI-S1: how long one iteration held this reactor, apart for the
         // iterations a checkpoint run of this core overlapped.
@@ -3298,10 +3516,10 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
                << " sched_hold_" << where << "_over_100ms=" << h.over_100ms
                << " sched_hold_" << where << "_over_1s=" << h.over_1s;
         };
-        print_holds("in_run", scheduler_view_->holds_inside_run());
-        print_holds("out_run", scheduler_view_->holds_outside_run());
-        os << " sched_longest_unpolled_us=" << scheduler_view_->longest_unpolled_ns() / 1000
-           << " sched_unpolled_over_100ms=" << scheduler_view_->unpolled_over_100ms();
+        print_holds("in_run", scheduler_->holds_inside_run());
+        print_holds("out_run", scheduler_->holds_outside_run());
+        os << " sched_longest_unpolled_us=" << scheduler_->longest_unpolled_ns() / 1000
+           << " sched_unpolled_over_100ms=" << scheduler_->unpolled_over_100ms();
         // FZ-S1: this core's `sys.run_queue_waits` parts - `sched.run_queue`
         // cut at its cause, and a parked task's wait inside its round.
         const sched::RunQueueTotals& rq = sched::WaitTotals().run_queue;
@@ -3524,6 +3742,43 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
            << " retire_leaves_pending=" << notes.pending_leaves
            << " retire_leaves_freed=" << notes.leaves_freed
            << " retire_leaves_oldest_pending_ms=" << notes.oldest_pending_age_ms;
+    }
+    // **The superseded values' queue** (VHEAP-AA-001, `txn/owed_values.hpp`),
+    // the instance's. A value dropped or refused is space until `DROP TABLE`.
+    section("owed_values");
+    {
+        const txn::OwedValues* queue = txn_ != nullptr ? txn_->owed_values() : nullptr;
+        const txn::OwedValues::Counters owed =
+            queue != nullptr ? queue->counters() : txn::OwedValues::Counters{};
+        const auto tally = [&os](const char* name, const txn::OwedValues::Tally& t) {
+            os << " owed_values_" << name << "=" << t.values << " owed_bytes_" << name << "="
+               << t.bytes;
+        };
+        tally("noted", owed.noted);
+        tally("dropped", owed.dropped);
+        tally("pending", owed.pending);
+        tally("released", owed.released);
+        tally("refused", owed.refused);
+        tally("forgotten", owed.forgotten);
+    }
+    // **The emptied var-heap pages, and the released slots** (VHEAP-AA-001-S3
+    // and -S5, `storage/varheap_reuse.hpp`), the instance's.
+    section("varheap_reuse");
+    {
+        const varheap::PageReuse* reuse = page_store_.varheap_reuse();
+        const varheap::PageReuse::Counters pages =
+            reuse != nullptr ? reuse->counters() : varheap::PageReuse::Counters{};
+        os << " varheap_pages_noted=" << pages.noted << " varheap_pages_dropped=" << pages.dropped
+           << " varheap_pages_pending=" << pages.pending
+           << " varheap_pages_set_back=" << pages.set_back
+           << " varheap_pages_listed=" << pages.listed << " varheap_pages_lost=" << pages.lost;
+        os << " varheap_slots_noted=" << pages.slots_noted
+           << " varheap_slots_dropped=" << pages.slots_dropped
+           << " varheap_slots_pending=" << pages.slots_pending
+           << " varheap_slots_offered=" << pages.slots_offered
+           << " varheap_slots_filled=" << pages.slots_filled
+           << " varheap_slots_refused=" << pages.slots_refused
+           << " varheap_slots_handed=" << pages.slots_handed;
     }
     // **`sys.indexes`' usage store** (DF-S3), the instance's: new indexes a
     // full part could not take, whose counts the view lacks.
@@ -3892,6 +4147,13 @@ constexpr std::string_view kPlaceholderBytea = "'ff'";  // refused by every type
 // TEMPLATE`, as nothing converts unasked.
 constexpr std::string_view kPlaceholderFloat64 = "0.000000000000000000000000000000000000001";
 
+// A vector's: N ones, its own N and no other's.
+exec::TemplateArgument PlaceholderVector(std::uint32_t dimensions) {
+    std::string text = "'[1";
+    for (std::uint32_t i = 1; i < dimensions; ++i) text += ",1";
+    return {text + "]'", parser::TokenType::kStrLit, 0};
+}
+
 // A literal of `value_class`, for the parse `CREATE TEMPLATE` makes of a
 // body's write with nothing bound: the parse reads a literal's class, never
 // its value.
@@ -3927,6 +4189,7 @@ exec::TemplateArgument PlaceholderFor(const exec::TemplateParameter& parameter) 
                 return {std::string(kPlaceholderInterval), parser::TokenType::kStrLit, 0};
             }
             if (typed("bytea")) return {std::string(kPlaceholderBytea), parser::TokenType::kStrLit, 0};
+            if (parameter.dimensions != 0) return PlaceholderVector(parameter.dimensions);
             return {"'x'", parser::TokenType::kStrLit, 0};
         case exec::TemplateValueClass::kBool:
             return {"TRUE", parser::TokenType::kIdent, 0};
@@ -3967,6 +4230,7 @@ bool CarriesType(std::uint32_t type_val) {
         case catalog::kTypeValFloat:
         case catalog::kTypeValInterval:
         case catalog::kTypeValBytea:
+        case catalog::kTypeValVector:
             return true;
         default:
             return false;
@@ -3994,7 +4258,8 @@ StatusOr<exec::SetType> CarriedColumnType(const catalog::SysColumnRow& col, std:
         return Status::NotImplemented(
             "column '" + name +
             "' is of a type no carried name takes: a carried value is an integer, a decimal, a "
-            "string, a date, a timestamp, a uuid, an interval, a bytea or a float64 (byte " + std::to_string(byte) + ")");
+            "string, a date, a timestamp, a uuid, an interval, a bytea, a vector or a float64 "
+            "(byte " + std::to_string(byte) + ")");
     }
     if (!col.notnull) {
         return Status::NotImplemented(
@@ -4033,6 +4298,8 @@ exec::TemplateArgument PlaceholderOfType(const exec::SetType& type) {
             return {std::string(kPlaceholderInterval), parser::TokenType::kStrLit, 0};
         case catalog::kTypeValBytea:
             return {std::string(kPlaceholderBytea), parser::TokenType::kStrLit, 0};
+        case catalog::kTypeValVector:
+            return PlaceholderVector(catalog::VectorDimensionsOf(type.len));
         case catalog::kTypeValFloat:
             return {std::string(kPlaceholderFloat64), parser::TokenType::kNumLit, 0};
         case catalog::kTypeValVarchar:
@@ -4048,8 +4315,10 @@ exec::TemplateArgument PlaceholderOfType(const exec::SetType& type) {
 // decimal is its exact digits at its own scale and a date its calendar
 // spelling, each the one the column's coercion reads back to the same cell
 // (`CoerceLiteralToColumn`; pinned per type by
-// `TemplateCarriageTest.ACarriedValueOfEveryTypeIsWrittenAsItWasRead`).
-StatusOr<parser::HoleValue> HoleValueOfCell(const parser::AstValue& cell, std::uint32_t type_val) {
+// `TemplateCarriageTest.ACarriedValueOfEveryTypeIsWrittenAsItWasRead`). With
+// `takes_bytes` a vector is its cell's own bytes (`parser::KeptParse::TakesBytes`).
+StatusOr<parser::HoleValue> HoleValueOfCell(const parser::AstValue& cell, std::uint32_t type_val,
+                                            bool takes_bytes) {
     using parser::ValueType;
     parser::HoleValue out;
     switch (type_val) {
@@ -4088,6 +4357,11 @@ StatusOr<parser::HoleValue> HoleValueOfCell(const parser::AstValue& cell, std::u
         case catalog::kTypeValBytea:
             if (cell.type != ValueType::kBytes) break;
             return parser::HoleValueOfString(exec::FormatBytes(cell.str_val));
+        case catalog::kTypeValVector:
+            if (cell.type != ValueType::kVector) break;
+            if (!takes_bytes) return parser::HoleValueOfString(exec::FormatVector(cell.str_val));
+            out.value = cell;
+            return out;
         case catalog::kTypeValFloat:
             if (cell.type != ValueType::kFloat) break;
             out.value.type = ValueType::kStr;
@@ -4805,7 +5079,8 @@ StatusOr<std::shared_ptr<const parser::BoundStatement>> BindCarriedStatement(
             return Status::Corruption("carried name '$" + kept.def.name_of(hole.parameter) +
                                       "' is read before its statement ran");
         }
-        auto value = HoleValueOfCell(carried.cell, carried.type_val);
+        auto value = HoleValueOfCell(carried.cell, carried.type_val,
+                                     kept.statements[index].parse->TakesBytes(values.size()));
         if (!value.ok()) return value.status();
         values.push_back(std::move(value.value()));
     }
@@ -5076,8 +5351,10 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
             // A float64 has three spellings and the body was registered over
             // one, a bare number with a point: each call's is made that one,
             // so `1`, `1.0` and `'1e0'` are one value to every statement and
-            // none is read as an integer or a string.
-            if (def.parameters[i].value_class == exec::TemplateValueClass::kFloat &&
+            // none is read as an integer or a string. A vector is held to its N
+            // here (R4): a column of another, or a text one, would take it.
+            const bool is_float = def.parameters[i].value_class == exec::TemplateValueClass::kFloat;
+            if ((is_float || def.parameters[i].dimensions != 0) &&
                 argument.type != parser::TokenType::kNullLit) {
                 auto cell = ParameterCell(def.parameters[i], argument, kept->parameter_types[i]);
                 if (!cell.ok()) {
@@ -5085,8 +5362,10 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
                         cell.status().message() + " (byte " + std::to_string(argument.byte_offset) +
                         ")"));
                 }
-                argument.text = exec::FormatFloat64Bare(cell.value().int_val);
-                argument.type = parser::TokenType::kNumLit;
+                if (is_float) {
+                    argument.text = exec::FormatFloat64Bare(cell.value().int_val);
+                    argument.type = parser::TokenType::kNumLit;
+                }
             }
         }
         // FQ-Q6: the rank the body's most demanding statement needs, asked
@@ -6452,10 +6731,10 @@ DispatchOutcome CommandDispatcher::ExportStatisticsDocument(
     stmt.from.schema = std::string(exec::kCatalogSchema);
     stmt.from.table_name = std::string(view);
     stmt.from.byte_offset = at;
-    parser::ColumnName column;
-    column.name = "document";
-    column.byte_offset = at;
-    stmt.projection.push_back(std::move(column));
+    parser::SelectItem item;
+    item.column.name = "document";
+    item.column.byte_offset = item.byte_offset = at;
+    stmt.projection.push_back(std::move(item));
     where.emplace_back("relation_oid", IntValue(act.relation));
     for (auto& [name, value] : where) {
         parser::Condition cond;
@@ -6469,6 +6748,302 @@ DispatchOutcome CommandDispatcher::ExportStatisticsDocument(
         stmt.where.push_back(std::move(cond));
     }
     return HandleCatalogView(stmt, session);
+}
+
+DispatchOutcome CommandDispatcher::HandleAdvisoryLock(std::string_view line, Session& session) {
+    auto parsed = exec::ParseAdvisoryLock(line, advisory_lock_wait_max_ns_ / 1'000'000);
+    if (!parsed.ok()) return Refused(parsed.status());
+    const exec::AdvisoryLockStmt& stmt = parsed.value();
+
+    // ---- What asks nothing and fails nothing -----------------------------
+    //
+    // The access mode was judged above the routing (`ReadOnlyAdmits`).
+    if (!session.in_explicit_txn()) {
+        return Refused(Status::NotImplemented(
+            "LOCK ADVISORY outside a transaction is not supported (byte 0): the lock is held "
+            "until the transaction decides, and an autocommit statement's ends with the "
+            "statement; BEGIN first"));
+    }
+    if (locks_ == nullptr) {
+        return Refused(Status::Unsupported(
+            "LOCK ADVISORY needs the instance's lock table, and this dispatcher has none "
+            "(byte 0)"));
+    }
+    txn::Transaction* txn = session.transaction();
+    const txn::LockKey key = txn::LockKey::Advisory(stmt.cls, stmt.id);
+    const txn::LockMode mode = stmt.shared ? txn::LockMode::kShared : txn::LockMode::kExclusive;
+    const bool adds_a_hold = !txn->borrows().HoldsCovering(key, mode);
+    // `[quiet-wrong]`: the view this transaction has read under is older than
+    // the lock, and taking another would have it read under two. Judged before
+    // the ask, so a key that is free and one that is busy answer alike.
+    if (adds_a_hold && txn->view_used()) {
+        return Refused(Status::InvalidArgument(
+            "under REPEATABLE READ an advisory lock is taken before the transaction's first "
+            "read or write, and this transaction has run one (byte 0): its view would be older "
+            "than the lock"));
+    }
+
+    // ---- The ask ----------------------------------------------------------
+    //
+    // `TryAcquire` itself: there is no relation, so no intention stands above
+    // the key. From here a refusal fails the transaction, and says so itself:
+    // no write scope is open to poison it. `IF AVAILABLE` asks for no wake, so
+    // its refusal leaves nothing in the table.
+    std::uint64_t holder = 0;
+    txn::LockWake wake;
+    txn::LockWake* const parks_on =
+        stmt.if_available || clock_ == nullptr ? nullptr : PrimedWake(wake);
+    auto took = locks_->TryAcquire(txn->id(), key, mode, txn->borrows(), &holder, parks_on);
+    NoteCarriedWake(took, wake);
+    if (!took.ok()) {
+        session.Poison();
+        return Refused(RefuseLockCap(took.status()));
+    }
+    if (took.value()) {
+        DispatchOutcome granted{"LOCK ADVISORY", false, /*rows_affected=*/1};
+        if (!adds_a_hold) return granted;
+        // **What the previous holders committed is owed to the next statement**
+        // `[quiet-wrong]`. Each published its commit before its release, and
+        // this grant came after those releases, so the ceiling read now is at
+        // or above every one of them - but another core's open marker can cap
+        // a view minted next below them. Read once, so later commits cannot
+        // push it out. Under READ COMMITTED the session's bound makes that
+        // statement wait (`UncoveredCommit`); it never lowers a bound already
+        // standing, since the published ceiling only rises. Under REPEATABLE
+        // READ no later statement takes a view, so this one waits and takes it
+        // (`AwaitGrantView`).
+        const wal::Lsn owed = txn_->visibility().CommitCeiling();
+        if (txn->isolation() == txn::IsolationLevel::kRepeatableRead) {
+            granted.grant_view = owed;
+        } else if (!txn_->CeilingCovers(owed)) {
+            session.set_acknowledged_commit_lsn(owed);
+        }
+        return granted;
+    }
+    // Busy is an answer, not an error: its caller goes on without the lock,
+    // told apart by the count and by the line.
+    if (stmt.if_available) return {"LOCK ADVISORY BUSY", false, /*rows_affected=*/0};
+    const Status held =
+        Status::TxnConflict(AdvisoryName(key) + " is held by " + HolderName(holder));
+    if (parks_on != nullptr) {
+        // `AwaitAdvisoryLock` takes it from here, the poison with it.
+        lock_wait_ = DispatchOutcome::LockWait{
+            wake.key,       holder, std::move(wake.slot), /*poisons=*/true, mode,
+            /*ceiling_lsn=*/0,
+            stmt.wait_ms.has_value() ? *stmt.wait_ms * 1'000'000 : advisory_lock_wait_ns_};
+        return Refused(held);
+    }
+    session.Poison();
+    return Refused(held);
+}
+
+// ---- `WARM <relation> WHERE <keys>` (IO-AE-001; page.md §12.3) ---------------
+
+DispatchOutcome CommandDispatcher::HandleWarm(std::string_view line, Session& session) {
+    parser::Parser parser(line);
+    auto parsed = parser.ParseWarm();
+    if (!parsed.ok()) return Refused(parsed.status());
+    const parser::WarmStmt& stmt = parsed.value();
+    if (Status s = exec::RefuseWarmSubquery(stmt.where); !s.ok()) return Refused(s);
+
+    // Bound as a write binds, and nothing held once this answers: the task
+    // asks for the relation again, by oid.
+    const exec::StatementContext context = StatementContextFor(session);
+    auto oid = ResolveNames(session, [&](const txn::ReadView* v) {
+        return catalog_.ResolveRelation(stmt.schema, stmt.table_name, context.default_namespace,
+                                        stmt.table_byte_offset, v);
+    });
+    if (!oid.ok()) return Refused(oid.status());
+    ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, &statement_binding_, oid.value(),
+                      stmt.schema.empty() ? context.default_namespace : 0);
+    auto access = catalog_.InitTableAccess(oid.value());
+    if (!access.ok()) return Refused(access.status());
+    const catalog::TableAccess& ta = *access.value();
+    if (ta.clustered_type != catalog::ClusteredType::kBtree) {
+        return Refused(Status::NotImplemented(
+            "WARM of a heap is not implemented: its rows are found through its Keystone index, "
+            "not by a descent of the relation (byte " +
+            std::to_string(stmt.table_byte_offset) + ")"));
+    }
+    auto where = ResolveNames(&session, &borrow, [&](const txn::ReadView* v) {
+        return exec::CompileWhere(catalog_, ta, stmt.table_name, stmt.where, /*dropped=*/{}, v,
+                                  &borrow, &context);
+    });
+    if (!where.ok()) return Refused(where.status());
+    auto keys = exec::WarmKeysOf(ta, stmt.where, where.value(), stmt.where_byte_offset);
+    if (!keys.ok()) return Refused(keys.status());
+
+    // Accepted: from here nothing is an error, only a key let go and counted.
+    WarmCounters& counters = *warm_counters_;
+    WarmCounters::Add(counters.statements);
+    WarmCounters::Add(counters.keys, keys.value().size());
+    if (keys.value().size() > kWarmKeysAStatement) {
+        counters.Drop(WarmDrop::kKeyCap, keys.value().size() - kWarmKeysAStatement);
+        keys.value().resize(kWarmKeysAStatement);
+    }
+    const DispatchOutcome accepted{"WARM", false};
+    if (keys.value().empty()) return accepted;
+    // Off is no refusal: an operator's switch fails no client's transaction.
+    if (counters.rate.keys_per_second() == 0) {
+        counters.Drop(WarmDrop::kOff, keys.value().size());
+        return accepted;
+    }
+    // No clock, no bound on the task's waits.
+    if (scheduler_ == nullptr || disk_queue_ == nullptr || clock_ == nullptr ||
+        !disk_queue_->completes_later()) {
+        counters.Drop(WarmDrop::kNoReader, keys.value().size());
+        return accepted;
+    }
+    if (live_warms_ >= kWarmsACore) {
+        counters.Drop(WarmDrop::kBusy, keys.value().size());
+        return accepted;
+    }
+    // Last, so that a key let go for another reason spends none of the rate.
+    const std::size_t taken = counters.rate.Take(keys.value().size(), NowNs());
+    counters.Drop(WarmDrop::kRate, keys.value().size() - taken);
+    if (taken == 0) return accepted;
+    keys.value().resize(taken);
+    WarmRun run;
+    run.relation = oid.value();
+    run.deadline_ns = NowNs() + kWarmDeadlineNs;
+    run.keys.reserve(keys.value().size());
+    for (const std::uint64_t id : keys.value()) run.keys.push_back(WarmRun::Key{.id = id});
+    // A unit task: an awaited page's id is held across its polls, so no page
+    // it may name is freed and reused under it (`Task::unit`).
+    ++live_warms_;
+    scheduler_->Submit(
+        sched::MakeCoroTask(sched::SchedulingGroup::kMaintenance, RunWarm(std::move(run))));
+    return accepted;
+}
+
+bool CommandDispatcher::WarmRun::all_read() const noexcept {
+    return std::all_of(asked.begin(), asked.end(),
+                       [](const Asked& a) { return a.ticket.done(); });
+}
+
+sched::Coro CommandDispatcher::RunWarm(WarmRun run) {
+    for (std::uint32_t pass = 0; !run.keys.empty(); ++pass) {
+        std::optional<WarmDrop> ended;
+        if (pass == kWarmPasses) ended = WarmDrop::kRoom;
+        if (NowNs() >= run.deadline_ns) ended = WarmDrop::kDeadline;
+
+        // ---- A pass: every key's descent, to its leaf or its first page out
+        run.asked.clear();
+        run.next = 0;
+        while (!ended.has_value() && run.next < run.keys.size()) {
+            ended = StepWarm(run);
+            if (!ended.has_value() && run.next < run.keys.size()) co_await sched::Yield{};
+        }
+        std::erase_if(run.keys, [](const WarmRun::Key& key) { return key.finished; });
+        if (ended.has_value()) {
+            warm_counters_->Drop(*ended, run.keys.size());
+            break;
+        }
+        if (run.keys.empty()) break;
+
+        // ---- The wait, every read of the pass asked for (R7) --------------
+        if (!run.asked.empty()) {
+            const std::function<bool()> read = [this, &run] {
+                return run.all_read() || NowNs() >= run.deadline_ns;
+            };
+            WarmCounters::Add(warm_counters_->parks);
+            // The event a statement's read books, one for the park; the
+            // pass below books none for the pages it was taken for.
+            sched::WaitScope wait(stats::WaitEvent::kIoPageRead, run.asked.front().page);
+            co_await sched::WaitUntil{&read};
+        } else {
+            // Every read was refused for room, and none of this warm's own
+            // will end and make some.
+            const std::uint64_t until = NowNs() + kWarmBackOffNs;
+            const std::function<bool()> later = [this, until] { return NowNs() >= until; };
+            sched::WaitScope wait(stats::WaitEvent::kIdleBackground);  // no park is unscoped (I2)
+            co_await sched::WaitUntil{&later};
+        }
+    }
+    --live_warms_;
+    co_return Status::OK();
+}
+
+std::optional<WarmDrop> CommandDispatcher::StepWarm(WarmRun& run) {
+    const std::size_t from = run.next;
+    // No statement of this reactor may read what this step's refusals note
+    // `[quiet-wrong]`, as `StepGatherPages`.
+    const bool pool_noted = storage::PoolRefusalNoted();
+    const bool structure_noted = storage::StructuralRefusalNoted();
+    const std::optional<WarmDrop> ended = StepWarmPages(run);
+    if (!pool_noted) storage::ClearPoolRefusal();
+    if (!structure_noted) storage::ClearStructuralRefusal();
+    if (ended.has_value()) return ended;
+
+    // Everything given back: the pages this hold met and did not find.
+    bool room = true;
+    for (std::size_t i = from; i < run.next; ++i) {
+        WarmRun::Key& key = run.keys[i];
+        if (key.finished) continue;
+        const bool asked =
+            std::any_of(run.asked.begin(), run.asked.end(),
+                        [&key](const WarmRun::Asked& a) { return a.page == key.awaited; });
+        if (!asked) {
+            WarmRun::Asked read{key.awaited, {}};
+            // Refused once, the queue is asked no more this hold.
+            room = room && disk_queue_->TrySubmitHint(read.page, core_id_, &read.ticket);
+            if (!room) {
+                key.awaited = kInvalidPageId;  // no park will have been its read
+                continue;
+            }
+            run.asked.push_back(std::move(read));
+        }
+        key.read = true;
+    }
+    return std::nullopt;
+}
+
+std::optional<WarmDrop> CommandDispatcher::StepWarmPages(WarmRun& run) {
+    const StatementEpochScope epoch(*this);
+    const std::uint64_t holder = NextReadHolder();
+    txn::LockHoldings holdings;
+    std::optional<ReleaseAtScopeEnd> give_back;
+    if (locks_ != nullptr) {
+        give_back.emplace(*locks_, holder, holdings);
+        auto took = locks_->TryAcquire(holder, txn::LockKey::Relation(run.relation),
+                                       txn::LockMode::kIntentionShared, holdings);
+        if (!took.ok() || !took.value()) return WarmDrop::kRelation;
+    }
+    // From memory alone: a fill reads catalog pages, in place.
+    const catalog::TableAccess* access = catalog_.CachedTableAccess(run.relation);
+    if (access == nullptr) return WarmDrop::kRelation;
+
+    WarmCounters& counters = *warm_counters_;
+    const std::uint64_t began_ns = NowNs();
+    const std::size_t end = std::min(run.keys.size(), run.next + kWarmKeysAStep);
+    while (run.next < end) {
+        // A miss must be refused and never read here (R5). Asked at every
+        // key: a file system's first refusal of the flag turns the answer.
+        if (!page_store_.AnswersWouldWait()) return WarmDrop::kDevice;
+        WarmRun::Key& key = run.keys[run.next];
+        const storage::MissRefusalScope refusal(true);
+        const storage::ParkedReadScope parked(key.awaited);
+        const Status sought = btree::BtreeSeekLeaf(page_store_, access->desc_page_id, key.id,
+                                                   storage::PageAccess::kHint)
+                                  .status();
+        key.awaited = refusal.refused();
+        // No frame for a hint is no frame for the ones after it.
+        if (key.awaited == kInvalidPageId && sought.code() == StatusCode::kResourceExhausted) {
+            return WarmDrop::kPool;
+        }
+        ++run.next;
+        if (key.awaited != kInvalidPageId) continue;
+        key.finished = true;
+        if (sought.ok()) {
+            WarmCounters::Add(key.read ? counters.keys_read : counters.keys_no_read);
+        } else {
+            counters.Drop(sought.code() == StatusCode::kTxnConflict ? WarmDrop::kMoved
+                                                                    : WarmDrop::kFailed,
+                          1);
+        }
+        if (NowNs() - began_ns >= kWarmStepNs) break;
+    }
+    return std::nullopt;
 }
 
 DispatchOutcome CommandDispatcher::HandleStatistics(std::string_view line, Session& session) {
@@ -8013,6 +8588,14 @@ DispatchOutcome CommandDispatcher::HandleAddColumn(const parser::AlterStmt& stmt
     // places it.
     catalog::SysColumnRow row{};
     if (auto refused = ColumnRowOf(col, /*pos=*/1, row); refused.has_value()) return *refused;
+    // Whatever its N, one whose cell would fit the slot either way included:
+    // the declaration is refused for what it says, not taken as the other.
+    if (row.type_val == catalog::kTypeValVector && !catalog::VectorIsOutOfRow(row.len)) {
+        return refuse("an added column lies in a column slot, which keeps a vector out of the "
+                      "row: declare it " + col.type_name + "(" + std::to_string(col.width) +
+                          ") OUT OF ROW",
+                      col.place_byte_offset);
+    }
 
     return InDdlStatement(session, [&](WriteScope& scope) -> DispatchOutcome {
         auto oid = AlterColumnRelation(stmt, session, scope);
@@ -8130,11 +8713,20 @@ StatusOr<CommandDispatcher::TypeChange> CommandDispatcher::JudgeTypeChange(
         return refuse("it is part of the primary key, which is this relation's Keystone id and "
                       "is fixed at CREATE TABLE");
     }
+    if (from.type_val == to.type_val && to.type_val == catalog::kTypeValVector) {
+        return refuse(catalog::VectorDimensionsOf(from.len) == catalog::VectorDimensionsOf(to.len)
+                          ? "where a vector is kept is fixed at its declaration"
+                          : "a vector of one dimension count is no value of another: nothing is "
+                            "cut and nothing padded");
+    }
     // A width alone: the slot could hold some of them, and the order leaves
     // every one out (`rule-fixed-length-tuple.md` V5).
     if (from.type_val == to.type_val &&
         (to.type_val == catalog::kTypeValChar || catalog::IsTaggedCellType(to.type_val))) {
         return refuse("a cell's width is part of every row's fixed size (invariant 13)");
+    }
+    if (to.type_val == catalog::kTypeValVector && !catalog::VectorIsOutOfRow(to.len)) {
+        return refuse("the converted column takes a column slot, which keeps a vector OUT OF ROW");
     }
     auto width = catalog::RowLayout::ColumnWidth(to, ta.layout.inline_cell_width);
     if (!width.ok()) return width.status();
@@ -8966,6 +9558,31 @@ StatusOr<std::vector<const catalog::SysColumnRow*>> InsertTargetColumns(
     return out;
 }
 
+// `exec::SpellBoundVector` of each value of `rows`, its holes filled.
+Status SpellBoundVectors(const catalog::TableAccess& ta,
+                         const std::vector<parser::HoleValue>& holes, parser::InsertStmt& rows) {
+    if (std::none_of(holes.begin(), holes.end(), [](const parser::HoleValue& h) {
+            return h.value.type == parser::ValueType::kVector;
+        })) {
+        return Status::OK();
+    }
+    std::optional<std::size_t> width;
+    std::vector<const catalog::SysColumnRow*> targets;
+    for (std::vector<parser::AstValue>& row : rows.rows) {
+        if (width != row.size()) {
+            auto resolved = InsertTargetColumns(ta, rows, row.size());
+            if (!resolved.ok()) return resolved.status();
+            targets = std::move(resolved.value());
+            width = row.size();
+        }
+        // None where the row is refused by its length.
+        for (std::size_t c = 0; c < targets.size(); ++c) {
+            exec::SpellBoundVector(targets[c]->type_val, row[c]);
+        }
+    }
+    return Status::OK();
+}
+
 // **RETURNING with no transaction, refused before the first row.** Its rows
 // are read off the writing transaction's trail, and a dispatcher with no
 // manager keeps none - but the refusal used to come from `WithReturning`,
@@ -9241,7 +9858,7 @@ namespace {
 
 // The Keystone id an integer value names, or nothing when it names none: an
 // id is in [kFirstRowId, kMaxKeystoneId] (invariant 11), so a negative value,
-// zero (`-0` too), a value past 2^48 - 1, and a literal past int64 (a uint64
+// zero (`-0` too), a value past `kMaxKeystoneId`, and a literal past int64 (a uint64
 // above INT64_MAX among them, whose `int_val` has wrapped - `2^64 + 5` must
 // not read as 5) are none. The one answer for a named tuple key (`OutOfRange`,
 // BD-R5) and a foreign-key value (an absent parent, `FK_VIOLATION`, not
@@ -9379,7 +9996,7 @@ Status CommandDispatcher::CheckForeignKeyOnWrite(const catalog::TableAccess& chi
     //     error - a type mistake reported as a constraint violation sends
     //     the reader looking at the wrong table.
     // An integer is not a type mistake, and one that is no Keystone id -
-    // `-7`, `0`, past 2^48 - 1 - names no parent that can exist: the
+    // `-7`, `0`, past `kMaxKeystoneId` - names no parent that can exist: the
     // violation, with no lock taken and nothing descended.
     if (value.type != parser::ValueType::kInt) return Status::OK();
 
@@ -9738,7 +10355,8 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
     //
     // **`decimal128(p, s)` is not a spelling this code ever sees**:
     // the parser admits a type-argument list for `DECIMAL`, `CHAR`,
-    // `VARCHAR` and `BYTEA` only, so it is refused as taking no arguments.
+    // `VARCHAR`, `BYTEA` and `VECTOR` only, so it is refused as taking no
+    // arguments.
     // The wide type is reached by `decimal(p, s)` with p >= 19, the
     // promotion above - one type per declaration, by precision.
     if (row.type_val == catalog::kTypeValDecimal ||
@@ -9794,6 +10412,37 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
         // by a bare `char`. Not refused the way a bare `decimal` is
         // - that refusal guards a silent decision about what a
         // stored value *means*, and char(1) decides nothing.
+    } else if (row.type_val == catalog::kTypeValVector) {
+        // ---- vector(N) [IN ROW | OUT OF ROW] (TYPE-AC-001) ---------
+        const auto refuse = [&](const std::string& what, std::uint32_t byte) {
+            return Refused(Status::InvalidArgument("column '" + col.name + "' " + what +
+                                                   " (byte " + std::to_string(byte) + ")"));
+        };
+        if (!col.has_width) {  // the parser's refusal; a schema may come by another door
+            return refuse("is a vector with no dimensions", col.type_byte_offset);
+        }
+        if (!catalog::IsVectorDimensions(col.width)) {
+            return refuse("cannot be vector(" + std::to_string(col.width) + "): a vector has 1 to " +
+                              std::to_string(catalog::kMaxVectorDimensions) + " dimensions",
+                          col.type_arg_byte_offset);
+        }
+        // Past it the value fills no cell there is.
+        constexpr std::uint32_t kMostInRow =
+            storage::InlineCapacity(storage::kMaxInlineCellWidth) / catalog::kVectorElementBytes;
+        using Place = parser::ColumnDef::Place;
+        if (col.place == Place::kInRow && col.width > kMostInRow) {
+            return refuse("cannot be kept IN ROW: a row holds a vector of at most " +
+                              std::to_string(kMostInRow) + " dimensions",
+                          col.place_byte_offset);
+        }
+        row.len = catalog::PackVectorLen(col.width, /*out_of_row=*/col.place != Place::kInRow);
+        // Here at its byte: `Catalog::CreateCabin` refuses it too, and CREATE
+        // TABLE makes that refusal a warning.
+        if (col.cabin_policy == catalog::kCabinPolicyEnabled ||
+            col.cabin_policy == catalog::kCabinPolicyAuto) {
+            return Refused(exec::VectorIsNoKey(
+                "a cabin", " (byte " + std::to_string(col.cabin_byte_offset) + ")"));
+        }
     } else if (catalog::IsTaggedCellType(row.type_val)) {
         if (col.has_width) {
             if (Status s = storage::CheckInlineCellWidth(col.width); !s.ok()) {
@@ -9817,6 +10466,64 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
 
     return std::nullopt;
 }
+
+namespace {
+
+// OK where a btree keeps `key`, the declared primary key's columns in key
+// order, as its id (`catalog::KeyEmbeds`); else the refusal of it at `at`,
+// the key's byte, saying what to write instead (KEY-AB-001-R4). `primary`
+// is where `stmt` declares each.
+Status BtreeKeyRefusal(const parser::CreateTableStmt& stmt, std::span<const std::size_t> primary,
+                       std::span<const catalog::SysColumnRow> key, std::uint32_t at) {
+    if (catalog::KeyEmbeds(key)) return Status::OK();
+    const std::string byte = " (byte " + std::to_string(at) + ")";
+    const parser::ColumnDef* unfit = nullptr;    // the first of a type no btree's key holds
+    const parser::ColumnDef* far = nullptr;      // the first past position 255
+    const parser::ColumnDef* widest = nullptr;   // of those `BITS` could narrow
+    std::uint32_t widest_bits = 0;
+    bool bounded = false;
+    std::uint32_t bits = 0;
+    std::uint32_t least = 0;  // with every integer column at one bit
+    for (std::size_t i = 0; i < key.size(); ++i) {
+        const parser::ColumnDef& written = stmt.columns[primary[i]];
+        if (key[i].pos > 0xFF && far == nullptr) far = &written;
+        const bool narrows = catalog::MaxKeyBoundBits(key[i].type_val).has_value();
+        const std::optional<std::uint32_t> own = catalog::EmbeddedKeyColumnBits(key[i]);
+        if (!own.has_value() && !narrows && unfit == nullptr) unfit = &written;
+        const std::uint32_t takes = own.value_or(64);  // an unbounded 64-bit integer's
+        if (narrows && takes > widest_bits) {
+            widest = &written;
+            widest_bits = takes;
+        }
+        bounded = bounded || key[i].key_bits != 0;
+        bits += takes;
+        least += narrows ? 1 : takes;
+    }
+    const std::string most = std::to_string(catalog::kEmbeddedKeyMaxBits);
+    // `BITS` is refused on a heap.
+    const std::string heap = std::string("HEAP") + (bounded ? ", without BITS" : "") + byte;
+    if (unfit != nullptr) {
+        return Status::InvalidArgument(
+            "a BTREE stores its rows by the primary key, as a number of " + most +
+            " bits, and column '" + unfit->name + "' is " + unfit->type_name +
+            ", which no such number holds: declare the table " + heap);
+    }
+    if (far != nullptr) {
+        return Status::InvalidArgument(
+            "a BTREE's primary key is among its table's first 255 columns, and column '" +
+            far->name + "' is declared after them: declare it earlier, or the table " + heap);
+    }
+    std::string narrow;
+    if (widest != nullptr && least <= catalog::kEmbeddedKeyMaxBits) {
+        narrow = "give an integer column fewer in the key's list (" + widest->name +
+                 " BITS <n> holds 0 to 2^n - 1), or ";
+    }
+    return Status::InvalidArgument("a BTREE stores its rows by the primary key, as a number of " +
+                                   most + " bits, and this key takes " + std::to_string(bits) +
+                                   ": " + narrow + "declare the table " + heap);
+}
+
+}  // namespace
 
 DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
                                                         Session& session) {
@@ -9872,11 +10579,12 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
         // on either kind of relation. A single `int64` is the relation's
         // Keystone and is declared first: on a btree that is the relation as
         // it always was, the keyword a spelling of it (DR-R9). Any other key
-        // is a key over a hidden Keystone (DR-R2): on a btree whose key
-        // embeds, the Keystone id itself (`exec/embedded_key.hpp`); else a
-        // unique index beside it. A heap with no key has a hidden Keystone
-        // too; a btree with none has its first column, as always.
+        // is a key over a hidden Keystone (DR-R2): on a btree the Keystone id
+        // itself (`exec/embedded_key.hpp`), on a heap a unique index beside
+        // it. A heap with no key has a hidden Keystone too; a btree with none
+        // has its first column, as always.
         std::vector<std::size_t> primary;  // declared column indexes, in key order
+        const parser::CreateTableStmt::PrimaryKeyColumn* bounded = nullptr;  // the first
         std::uint32_t primary_at = stmt.primary_key_byte_offset;
         for (std::size_t i = 0; i < stmt.columns.size(); ++i) {
             const std::uint32_t at = stmt.columns[i].primary_key_byte_offset;
@@ -9889,9 +10597,10 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
             primary_at = at;
             primary.push_back(i);
         }
-        for (std::size_t k = 0; k < stmt.primary_key_columns.size(); ++k) {
-            const std::string& name = stmt.primary_key_columns[k];
-            const std::uint32_t at = stmt.primary_key_column_offsets[k];
+        for (const parser::CreateTableStmt::PrimaryKeyColumn& column : stmt.primary_key_columns) {
+            const std::string& name = column.name;
+            const std::uint32_t at = column.byte_offset;
+            if (bounded == nullptr && column.bits_byte_offset != 0) bounded = &column;
             std::optional<std::size_t> found;
             for (std::size_t i = 0; i < stmt.columns.size(); ++i) {
                 if (catalog::ColumnNamesCollide(stmt.columns[i].name, name)) found = i;
@@ -9918,7 +10627,7 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
                     "); a primary key is never NULL"));
             }
         }
-        // Four columns at most, on either kind: what a unique index keys
+        // Eight columns at most, on either kind: what a unique index keys
         // (`kMaxIndexKeyColumns`) and what an embedded key's row names
         // (`kMaxEmbeddedKeyColumns`). Here, at the key's byte, not at the
         // index's or the catalog's door, which carry none.
@@ -9937,11 +10646,24 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
                 return *refused;
             }
             keystone_declared = probe.type_val == catalog::kTypeValInt64;
-            if (keystone_declared && primary.front() != 0) {
+            // With `BITS`, refused for it below whatever its place.
+            if (keystone_declared && primary.front() != 0 && bounded == nullptr) {
                 return Refused(Status::InvalidArgument(
                     "a single int64 primary key is the relation's Keystone, which is declared "
                     "first (byte " + std::to_string(primary_at) + ")"));
             }
+        }
+        // `BITS` fits a key's column into the Keystone id (KEY-AB-001-Q5,
+        // Q6), so a relation whose key is not embedded has nothing to bound.
+        if (bounded != nullptr && (stmt.heap || keystone_declared)) {
+            return Refused(Status::Unsupported(
+                std::string(stmt.heap
+                                ? "BITS bounds a key column of a BTREE, which stores its rows by "
+                                  "the key; a HEAP keeps a key of any width in an index"
+                                : "BITS bounds a column of a key that is fitted into the row's id; "
+                                  "a single int64 primary key is the id itself, 1 to 2^" +
+                                      std::to_string(kKeystoneIdBits) + " - 1") +
+                " (byte " + std::to_string(bounded->bits_byte_offset) + ")"));
         }
 
         catalog::Schema schema;
@@ -9979,28 +10701,55 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
 
         // **A btree's key that embeds is the Keystone id** (DR-S3e, DR-Q7 (a)
         // as revised; `exec::KeyEmbeds`): decided here, once, from the
-        // declaration alone, and fixed for the relation's life (DR-R12). Any
-        // other key that is not the Keystone is a unique index, made below.
+        // declaration alone, and fixed for the relation's life (DR-R12). A
+        // heap's key that is not the Keystone is a unique index, made below.
         std::vector<std::uint16_t> key_positions;
         if (hidden_keystone) {
             std::vector<catalog::SysColumnRow> key_columns;
-            for (std::size_t i : primary) {
-                key_positions.push_back(static_cast<std::uint16_t>(first_declared + i));
-                key_columns.push_back(schema.columns[first_declared + i]);
+            for (std::size_t k = 0; k < primary.size(); ++k) {
+                catalog::SysColumnRow& column = schema.columns[first_declared + primary[k]];
+                // `primary` is the list's columns in its order, where it has one.
+                if (bounded != nullptr && stmt.primary_key_columns[k].bits_byte_offset != 0) {
+                    const parser::CreateTableStmt::PrimaryKeyColumn& written =
+                        stmt.primary_key_columns[k];
+                    const std::string at =
+                        " (byte " + std::to_string(written.bits_byte_offset) + ")";
+                    const auto most = catalog::MaxKeyBoundBits(column.type_val);
+                    if (!most.has_value()) {
+                        return Refused(Status::InvalidArgument(
+                            "BITS bounds an integer column, and primary key column '" +
+                            written.name + "' is " + stmt.columns[primary[k]].type_name + at));
+                    }
+                    if (written.bits == 0 || written.bits > *most) {
+                        return Refused(Status::InvalidArgument(
+                            "BITS " + std::to_string(written.bits) + " on primary key column '" +
+                            written.name + "': " + stmt.columns[primary[k]].type_name +
+                            " takes 1 to " + std::to_string(*most) + at));
+                    }
+                    column.key_bits = static_cast<std::uint8_t>(written.bits);
+                }
+                key_positions.push_back(static_cast<std::uint16_t>(first_declared + primary[k]));
+                key_columns.push_back(column);
             }
-            // `KeyEmbeds` has asked every position (a key column past 255
-            // does not embed and the key is indexed), so no `push_back`
-            // here is refused.
-            if (!stmt.heap && catalog::KeyEmbeds(key_columns)) {
+            // A type that keys nothing is refused on either kind, at the key's
+            // byte and before anything is made.
+            for (const catalog::SysColumnRow& column : key_columns) {
+                if (auto width = exec::IndexKeyColumnWidth(column); !width.ok()) {
+                    return Refused(width.status().WithMessage(
+                        width.status().message() + " (byte " + std::to_string(primary_at) + ")"));
+                }
+            }
+            // **A btree's key is the Keystone or embedded, and nothing else**
+            // (KEY-AB-001-R4): refused here, before anything is made.
+            if (!stmt.heap) {
+                if (Status s = BtreeKeyRefusal(stmt, primary, key_columns, primary_at); !s.ok()) {
+                    return Refused(s);
+                }
+                // `KeyEmbeds` has asked every position, so none is refused.
                 for (const std::uint16_t pos : key_positions) {
                     (void)schema.embedded_key.push_back(pos);
                 }
                 schema.key_form = catalog::kKeyFormEmbedded;
-            } else if (!stmt.heap) {
-                // **Any other key on a btree is hashed** (DR-S3f, DR-Q11 on
-                // the operator's bar): the unique index made below, and a
-                // row placed at its key's home where that is free.
-                schema.key_form = catalog::kKeyFormHashed;
             }
         }
 
@@ -10130,12 +10879,12 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
 
         // ---- The relation's own indexes, in its transaction (DN-Q2 (a), DN-D3)
         //
-        // A heap's Keystone index first, then - on either kind - a primary
-        // key that is neither the Keystone nor embedded in it as a unique
-        // index. Both named `$...` - a parameter's spelling, which no
-        // statement can write but `PURGE INDEX` (DR-Q21) - so neither is
-        // dropped, rebuilt or shadowed by name.
-        if (stmt.heap || (!key_positions.empty() && schema.embedded_key.empty())) {
+        // A heap's Keystone index first, then a primary key that is not the
+        // Keystone as a unique index. Both named `$...` - a parameter's
+        // spelling, which no statement can write but `PURGE INDEX` (DR-Q21)
+        // - so neither is dropped, rebuilt or shadowed by name. A btree has
+        // neither: its tree is its Keystone's, and its key's.
+        if (stmt.heap) {
             const auto index_of = [&](std::string name, std::vector<std::uint16_t> cols,
                                       std::uint8_t flags) -> Status {
                 catalog::CatalogRowRef written;
@@ -10145,11 +10894,9 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
                 if (written.page_id != kInvalidPageId) NoteRowWritten(ddl, written);
                 return made.ok() ? Status::OK() : made.status();
             };
-            Status made = stmt.heap
-                              ? index_of("$keystone_" + std::to_string(oid.value()), {0},
-                                         catalog::kIndexFlagUnique | catalog::kIndexFlagKeystone)
-                              : Status::OK();
-            if (made.ok() && !key_positions.empty() && schema.embedded_key.empty()) {
+            Status made = index_of("$keystone_" + std::to_string(oid.value()), {0},
+                                   catalog::kIndexFlagUnique | catalog::kIndexFlagKeystone);
+            if (made.ok() && !key_positions.empty()) {
                 made = index_of(catalog::PrimaryKeyIndexName(oid.value()), key_positions,
                                 catalog::kIndexFlagUnique);
             }
@@ -11054,7 +11801,8 @@ sched::Coro SelectRun::Execute(DispatchOutcome* out) {
     if (arm_miss_refusal) storage::ArmMissRefusal();
     const Status ran = co_await exec::ExecuteAsync(
         d_.catalog_, d_.page_store_, *chain, visit, &scratch.stats, d_.budget_, trail, replay,
-        d_.cabins_, &snapshot->snap, d_.indexes_enabled_, slice_);
+        d_.cabins_, &snapshot->snap, d_.indexes_enabled_, slice_, /*fold=*/nullptr,
+        &scratch.sorter);
     if (arm_miss_refusal) storage::DisarmMissRefusal();
     // The reply replaces the outcome; what the head recorded of the
     // statement stays on it - its plan source among them, which
@@ -11291,8 +12039,10 @@ DispatchOutcome CommandDispatcher::ExecuteInsert(const parser::InsertStmt& stmt,
     // The KWP load stream comes in here, past `DispatchInner`'s gate - and
     // past `StageStatement`, so a chunk takes its own head instant: the view
     // it may re-mint is stamped with it (DF-S2), not with whichever statement
-    // this core staged last.
+    // this core staged last. And its own boundary, which that statement's
+    // would otherwise stand in for.
     statement_head_ns_ = NowNs();
+    StampStatement(session);
     if (auto refused = ArchiveRefusal(); refused.has_value()) return *refused;
     // HandleInsert's body around the parsed half: same scope, same verdict
     // rule, so a load chunk and a textual statement are indistinguishable
@@ -11345,9 +12095,13 @@ StatusOr<parser::InsertStmt> CommandDispatcher::InsertSelectRows(const catalog::
         // carries 0 where an `int64` column carries its width.
         const bool decimal = want.type_val == catalog::kTypeValDecimal ||
                              want.type_val == catalog::kTypeValDecimalWide;
+        // And for a vector, whose N is its type (R4).
+        const bool vector = want.type_val == catalog::kTypeValVector;
         const bool same = got.type_val == want.type_val &&
                           (!decimal || catalog::DecimalScaleOf(got.len) ==
-                                           catalog::DecimalScaleOf(want.len));
+                                           catalog::DecimalScaleOf(want.len)) &&
+                          (!vector || catalog::VectorDimensionsOf(got.len) ==
+                                          catalog::VectorDimensionsOf(want.len));
         if (!text && !same) {
             return Status::InvalidArgument(
                 "the SELECT's column " + std::to_string(i + 1) + " is " + exec::SetTypeName(got) +
@@ -11559,6 +12313,11 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
         if (rows == nullptr) {
             rows = &evaluated.emplace(InsertRowsOf(written, holes));
             if (typed != nullptr) rows = typed->KeepInsert(written, evaluated);
+        }
+        if (holes != nullptr) {
+            if (Status s = SpellBoundVectors(ta, *holes, *rows); !s.ok()) {
+                return Refused(s);
+            }
         }
         const Status e = EvaluateInsertExpressions(ta, written, context, *rows, /*fold=*/true,
                                                    holes, typed);
@@ -11912,7 +12671,8 @@ static Status RestoreTombstone(heap::PageView& leaf, std::uint16_t slot,
 
 StatusOr<storage::InsertPlacement> CommandDispatcher::PlaceOverTombstone(
     WriteScope& scope, const catalog::TableAccess& ta, std::uint64_t id,
-    std::span<const std::byte> encoded, storage::InsertPlacement placed) {
+    std::span<const std::byte> encoded, storage::InsertPlacement placed,
+    std::vector<exec::SpillRef>& kept) {
     storage::InsertPlacement::Tombstone& tomb = *placed.tombstone;
     const std::uint64_t self = scope.txn->id();
     // ---- IO-1: only over a tombstone whose deleter has decided, or is this
@@ -11924,9 +12684,10 @@ StatusOr<storage::InsertPlacement> CommandDispatcher::PlaceOverTombstone(
     if (tomb.deleter != self && txn_->IsInFlight(tomb.deleter)) {
         return btree::DuplicateKey(id, placed.page_id, placed.slot, /*deleted=*/true);
     }
-    // What the tombstone's values cost (IO-8, KG-117): counted before the
-    // slot is written, from the bytes the record is about to keep.
-    std::vector<exec::SpillRef> kept;
+    // The tombstone's values (IO-8), read before the slot is written from the
+    // bytes the record is about to keep. `[quiet-wrong]` Not noted as owed
+    // here: `take_back` can still put the tombstone back.
+    kept.clear();
     if (Status s = exec::RowSpills(ta, tomb.image, kept); !s.ok()) return s;
 
     // ---- IO-2: the record first, under the hold, then the slot stamped
@@ -12559,27 +13320,13 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // relation** (DR-R9): the derivation and its refusals are out of this
     // function's body, and the byte a key's refusal points at is read only
     // where one is said.
-    //
-    // **A hashed key names a home** (DR-S3f, `exec/hashed_key.hpp`): where
-    // the row wrote no `keyidentity`, the id its key hashes to, tried below
-    // before an id is issued. Computed here, from the values as written;
-    // 0 where the key has none, which no home is.
-    const std::uint8_t key_form = ta.schema.key_form;
-    const bool embedded = key_form == catalog::kKeyFormEmbedded;
+    const bool embedded = ta.schema.key_form == catalog::kKeyFormEmbedded;
     std::uint32_t embedded_key_byte = 0;
-    std::uint64_t home = 0;
-    if (key_form != catalog::kKeyFormIssued) {
-        if (embedded) {
-            if (named_by_row) embedded_key_byte = values.front().byte_offset;
-            if (Status s =
-                    EmbeddedRowId(oid, ta, body, named_by_row, supplied_id, embedded_key_byte);
-                !s.ok()) {
-                return s;
-            }
-        } else if (!named_by_row) {
-            home = exec::HashedKeyHomeOf(ta, [&](std::uint16_t pos) -> const parser::AstValue* {
-                return pos == 0 || pos > body.size() ? nullptr : &body[pos - 1];
-            });
+    if (embedded) {
+        if (named_by_row) embedded_key_byte = values.front().byte_offset;
+        if (Status s = EmbeddedRowId(oid, ta, body, named_by_row, supplied_id, embedded_key_byte);
+            !s.ok()) {
+            return s;
         }
     }
     // Where a refusal for the key points: the tuple key's token, or on an
@@ -12710,7 +13457,8 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         auto row = exec::EncodeRow(
             ta.schema, ta.layout, row_id, body,
             exec::VarHeapSink{&page_store_, ta.varheap_page_id, &spills, ta.oid,
-                              log_spill ? &log_spill : nullptr});
+                              log_spill ? &log_spill : nullptr,
+                              /*reuse=*/scope.txn != nullptr});
         if (!row.ok()) return row.status();
         encoded = std::move(row.value());
         return Status::OK();
@@ -12767,6 +13515,9 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // The values of the tombstones this row's full leaf let go (RT6),
     // released once the placement's record is in the log (RT3).
     std::vector<exec::SpillRef> retired_spills;
+    // The values of the tombstone this row was placed over, owed once the
+    // insert is logged.
+    std::vector<exec::SpillRef> tombstone_spills;
     const auto place = [&]() -> StatusOr<storage::InsertPlacement> {
         // **A deleted key is free** (KEY-AA-001). With a transaction to
         // record it in, a btree's tombstone is retired where every reader is
@@ -12809,7 +13560,8 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
                         catalog::ClearNullBit(encoded, ta.layout, col);
                     }
                 }
-                return PlaceOverTombstone(scope, ta, row_id, encoded, std::move(at.value()));
+                return PlaceOverTombstone(scope, ta, row_id, encoded, std::move(at.value()),
+                                          tombstone_spills);
             }
         }
         // The btree's wording, one refusal for one fact (BD-R5). Twice at
@@ -12898,61 +13650,6 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         attempt.emplace(place());
         if (!attempt->ok()) give_back(key_unit, held_before);
     } else {
-        // ---- A hashed key's home, before an id is issued (DR-S3f) --------
-        //
-        // The row is placed at its key's home where that is free **now**:
-        // its unit asked and never waited for, the id found unbound by a
-        // descent before anything is encoded, so a home another writer
-        // holds, a live or deleted row keeps, or another key hashed to
-        // costs this row nothing but its place - it is issued an id below,
-        // as every row of the indexed form was before homes. The home
-        // decides nothing else: the key's uniqueness was the index's check,
-        // made above before any id was chosen, as for any row (DR-R11).
-        bool at_home = false;
-        if (home != 0) {
-            const txn::LockKey unit = txn::LockKey::Tuple(ta.oid, home);
-            const bool held_before =
-                scope.txn != nullptr &&
-                scope.txn->borrows().HoldsCovering(unit, txn::LockMode::kExclusive);
-            const std::optional<Status> busy =
-                BorrowOrWait(scope, unit, RepeatableReadWait::kCapable,
-                             txn::LockMode::kExclusive, [] {
-                                 return Status::AlreadyExists("the home is another writer's");
-                             });
-            if (busy.has_value() && busy->code() != StatusCode::kAlreadyExists) return *busy;
-            if (busy.has_value()) {
-                // **The refusal's wake goes with it.** `BorrowChain` leaves
-                // one for a statement that ends on its refusal, and this is
-                // the one refusal a statement goes on from: left registered,
-                // a later wait of this statement that records none of its
-                // own would park on the home's holder.
-                if (blocking_wake_.has_value()) {
-                    locks_->DropWake(blocking_wake_->key, blocking_wake_->slot);
-                    blocking_wake_.reset();
-                }
-            } else {
-                // The descent's hold ends with this statement, before
-                // anything is encoded or placed.
-                const Status bound = exec::LocateRow(page_store_, ta, home).status();
-                if (bound.ok()) {
-                    give_back(unit, held_before);  // bound: a live row, or a deleted one
-                } else if (bound.code() != StatusCode::kNotFound) {
-                    give_back(unit, held_before);
-                    return bound;
-                } else {
-                    row_id = home;
-                    if (Status s = encode(); !s.ok()) {
-                        give_back(unit, held_before);
-                        return s;
-                    }
-                    if (after_row_id_fixed_for_test_) after_row_id_fixed_for_test_(row_id);
-                    attempt.emplace(place());
-                    at_home = attempt->ok() ||
-                              attempt->status().code() != StatusCode::kAlreadyExists;
-                    if (!attempt->ok()) give_back(unit, held_before);
-                }
-            }
-        }
         // A refused borrow burns the id (K3), which is then free (BD-R4):
         // nothing is on the trail, so the wait survives and `DispatchAsync`
         // re-runs the statement for a fresh id.
@@ -12964,7 +13661,7 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         // finds the key present - which is not a reason an omitted tuple key is
         // refused for. The id is burned, its borrow given back, and another
         // drawn; the row keeps what it encoded, its spilled values with it.
-        for (int round = 0; !at_home; ++round) {
+        for (int round = 0;; ++round) {
             auto issued = catalog_.AllocateRowId(oid);
             if (!issued.ok()) return issued.status();
             row_id = issued.value();
@@ -13196,6 +13893,9 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         }
         return s;
     }
+    if (scope.txn != nullptr && placed.value().tombstone.has_value()) {
+        OweSpills(scope, ta.oid, tombstone_spills);
+    }
 
     // ---- RT3 at a full leaf: retire first, release second ----------------
     //
@@ -13354,6 +14054,9 @@ Status CommandDispatcher::WalkBtreeLeaves(
     // above (`WalkSlice`).
     std::uint32_t uncounted = 0;
     std::uint32_t& leaves_done = slice != nullptr ? slice->walked : uncounted;
+    // What the last leaf added: itself, and the var-heap pages its rows read
+    // their vectors from (TYPE-AC-001, R8).
+    std::uint32_t last_step = 1;
     std::optional<std::uint64_t> high_key;
     // **The rows a resumed walk is past**, in one rule for the look and the
     // visit: a slot whose key sorts below the key it resumed at. A slot with
@@ -13386,7 +14089,7 @@ Status CommandDispatcher::WalkBtreeLeaves(
         // FA-S2: a slice whose time is spent takes this leaf as its last, so
         // its highest key is read and the boundary after it is a pause.
         if (slice != nullptr && leaves_done + 1 < slice->leaves &&
-            write_slice_clock_.Spent(clock_, leaves_done)) {
+            write_slice_clock_.Spent(clock_, leaves_done, last_step)) {
             leaves_done = slice->leaves - 1;
         }
         // Whether a pause can follow this leaf: the slice's last, and any
@@ -13424,7 +14127,8 @@ Status CommandDispatcher::WalkBtreeLeaves(
             }
             if (!look.value().wanted) {
                 if (look.value().high_key.has_value()) high_key = look.value().high_key;
-                ++leaves_done;
+                last_step = TakeWalkStep();
+                leaves_done += last_step;
                 leaf = look.value().next;
                 continue;
             }
@@ -13494,7 +14198,8 @@ Status CommandDispatcher::WalkBtreeLeaves(
         auto next = btree::BtreeVisitLeafPage(page_store_, leaf, page_access, guarded);
         if (!next.ok()) return next.status();
         if (cut || past) break;
-        ++leaves_done;
+        last_step = TakeWalkStep();
+        leaves_done += last_step;
         leaf = next.value();
     }
 
@@ -13673,6 +14378,219 @@ StatusOr<bool> CommandDispatcher::StepTombstoneRetire(std::uint32_t budget) {
     return queue.counters().pending != 0;
 }
 
+StatusOr<bool> CommandDispatcher::StepOwedRelease(std::uint32_t budget) {
+    txn::OwedValues* owed = txn_ != nullptr ? txn_->owed_values() : nullptr;
+    if (owed == nullptr || locks_ == nullptr || unit_stamps_ == nullptr) return false;
+    const sched::MonoTimeNs begun = NowNs();
+    // The pages first, in half the step: behind a queue of values that never
+    // empties they would have no turn.
+    const Status pages = StepPageReuse(budget, begun + kOwedStepNs / 2);
+    owed->Advance(*txn_, *unit_stamps_);
+    // The values have half the step whatever the two above took: three batches
+    // moved on can take the whole of it, and a release a step would then be the
+    // most there is, with the queue growing behind it to what it drops at.
+    const sched::MonoTimeNs until =
+        std::max(begun + kOwedStepNs, NowNs() + kOwedStepNs / 2);
+    // The first failure is the caller's to report. A value that failed leaks,
+    // and the ones after it still go; a relation that could not be opened
+    // keeps its values, and the relations after it still have their turn.
+    Status failed = pages;
+    bool spent = false;
+    varheap::PageReuse* const reuse = page_store_.varheap_reuse();
+    txn::OwedValues::Tally released;
+    txn::OwedValues::Tally refused;
+    const auto release = [&](const txn::OwedValue& value) {
+        const exec::SpillRef ref{value.first.page_id, value.first.slot, value.len};
+        if (Status s = exec::ReleaseRetiredSpills(page_store_, wal_, {&ref, 1}); s.ok()) {
+            released.Add(value.len);
+        } else {
+            refused.Add(value.len);
+            if (failed.ok()) failed = std::move(s);
+        }
+    };
+    // The clock is asked after each release: one can be 129 chunks, each a page
+    // that may have to be read. A value handed over reads none: after 64.
+    const auto done = [&](bool released_one) {
+        --budget;
+        if (released_one || budget % 64 == 0) spent = clock_ != nullptr && NowNs() >= until;
+    };
+    const auto serve = [&](std::uint32_t rel_oid, const auto& values) {
+        // `[quiet-wrong]` RL2: a release checks a page's type and not its owner.
+        const std::uint64_t holder = NextReadHolder();
+        txn::LockHoldings holdings;
+        const ReleaseAtScopeEnd give_back{*locks_, holder, holdings};
+        auto found = HoldLiveRelation(holder, rel_oid, holdings);
+        if (!found.ok()) {
+            if (found.status().code() == StatusCode::kNotFound) {
+                owed->Forget(rel_oid);
+                if (reuse != nullptr) reuse->Forget(rel_oid);
+            } else if (failed.ok()) {
+                failed = found.status();
+            }
+            return;
+        }
+        if (found.value()) values();  // else a DDL holds it: asked again next step
+    };
+    // What earlier steps handed over and no append took, every relation's before
+    // any is handed more: behind a relation that fills each step they would wait
+    // for good. A step they take whole hands nothing over, so the next has none.
+    if (reuse != nullptr) {
+        for (const std::uint64_t oid : reuse->HandedOwners()) {
+            if (spent || budget == 0) break;
+            const auto rel_oid = static_cast<std::uint32_t>(oid);
+            serve(rel_oid, [&] {
+                while (budget != 0 && !spent) {
+                    const auto back = reuse->TakeBack(oid);
+                    if (!back.has_value()) break;
+                    release(txn::OwedValue{rel_oid, back->second, back->first});
+                    done(true);
+                }
+            });
+        }
+        reuse->SampleAsked();
+    }
+    // Then the ready ones: handed over where appends of its length are coming,
+    // else released.
+    for (const std::uint32_t rel_oid : owed->ReadyRelations()) {
+        if (spent || budget == 0) break;
+        serve(rel_oid, [&] {
+            while (budget != 0 && !spent) {
+                const std::optional<txn::OwedValue> value = owed->TakeReady(rel_oid);
+                if (!value.has_value()) break;
+                const bool handed =
+                    reuse != nullptr && !varheap::IsChained(value->len) &&
+                    reuse->Hand(rel_oid, static_cast<std::uint16_t>(value->len), value->first);
+                if (!handed) release(*value);
+                done(!handed);
+            }
+        });
+    }
+    varheap::PageReuse::Handed handed;
+    if (reuse != nullptr) handed = reuse->TakeHandedOutcome();
+    if (handed.refused.values != 0 && failed.ok()) {
+        failed = Status::Corruption(std::to_string(handed.refused.values) +
+                                    " superseded value slots handed to appends could not be "
+                                    "written over: their pages were unread or not as noted");
+    }
+    released.Add(handed.filled);
+    refused.Add(handed.refused);
+    owed->Settle(released, refused, handed.forgotten);
+    if (!failed.ok()) return failed;
+    if (owed->counters().pending.values != 0) return true;
+    if (reuse == nullptr) return false;
+    const varheap::PageReuse::Counters left = reuse->counters();
+    return left.pending != 0 || left.slots_pending != 0;
+}
+
+StatusOr<bool> CommandDispatcher::HoldLiveRelation(std::uint64_t holder, std::uint64_t rel_oid,
+                                                   txn::LockHoldings& holdings) {
+    auto took = locks_->TryAcquire(holder, txn::LockKey::Relation(rel_oid),
+                                   txn::LockMode::kIntentionExclusive, holdings);
+    if (!took.ok()) return took.status();
+    if (!took.value()) return false;
+    catalog_.Revalidate();
+    auto access = catalog_.InitTableAccess(static_cast<catalog::Oid>(rel_oid));
+    if (!access.ok()) return access.status();
+    return true;
+}
+
+Status CommandDispatcher::StepPageReuse(std::uint32_t budget, sched::MonoTimeNs until) {
+    varheap::PageReuse* const reuse = page_store_.varheap_reuse();
+    if (reuse == nullptr) return Status::OK();
+    // ---- The slots (SF1 to SF3): no page is read. A batch is offered in
+    // parts, the latch let go between them ----------------------------------
+    if (const std::optional<std::uint64_t> stamp = reuse->SlotStamp();
+        stamp.has_value() && unit_stamps_->AllPast(*stamp)) {
+        // No append of these takes one (below): offered, they would cost every
+        // append the latch.
+        for (const auto oid : exec::kVarHeapCatalogRelations) reuse->Forget(oid);
+        while (reuse->OfferSlots() && (clock_ == nullptr || NowNs() < until)) {
+        }
+    }
+    reuse->CloseSlotBatch([this] { return unit_stamps_->Advance(); });
+
+    Status failed = Status::OK();
+    bool spent = false;
+    // One page done: the step ends at its budget or its clock.
+    const auto done = [&] {
+        spent = --budget == 0 || (clock_ != nullptr && NowNs() >= until);
+    };
+    const auto lose = [&](std::uint64_t oid, PageId page, const Status& s) {
+        reuse->Lose(oid, page);
+        if (failed.ok()) failed = s;
+    };
+    for (const std::uint64_t oid : reuse->Owing()) {
+        if (spent || budget == 0) break;
+        // `[quiet-wrong]` OW1: these relations' writers run under no
+        // transaction and log outside the page's hold, so no stamp covers them.
+        if (std::ranges::find(exec::kVarHeapCatalogRelations, oid) !=
+            std::ranges::end(exec::kVarHeapCatalogRelations)) {
+            reuse->Forget(oid);
+            continue;
+        }
+        const std::optional<std::uint64_t> stamp = reuse->StampOf(oid);
+        if (stamp.has_value() && !unit_stamps_->AllPast(*stamp)) continue;
+        // `[quiet-wrong]` RL2 for the set-back: a drop's reclaim rests on no
+        // record of its pages after its commit, an image included.
+        const std::uint64_t holder = NextReadHolder();
+        txn::LockHoldings holdings;
+        const ReleaseAtScopeEnd give_back{*locks_, holder, holdings};
+        auto found = HoldLiveRelation(holder, oid, holdings);
+        if (!found.ok()) {
+            if (found.status().code() == StatusCode::kNotFound) {
+                reuse->Forget(oid);
+            } else if (failed.ok()) {
+                failed = found.status();
+            }
+            continue;
+        }
+        if (!found.value()) continue;
+        const storage::DrainOnPressure drain(page_store_);
+
+        // ---- The set-back (SB3 to SB5), once the batch's stamp is past ------
+        if (stamp.has_value()) {
+            while (!spent) {
+                const std::optional<PageId> page = reuse->TakeAwaiting(oid);
+                if (!page.has_value()) break;
+                auto set_back = txn::SetBackVarHeapPage(page_store_, wal_, oid, *page);
+                if (set_back.ok() && set_back.value()) {
+                    reuse->List(oid, *page);
+                } else {
+                    lose(oid, *page,
+                         set_back.ok() ? Status::Corruption(
+                                             "var-heap page " + std::to_string(*page) +
+                                             " awaiting its set-back is not an emptied page of "
+                                             "its relation")
+                                       : set_back.status());
+                }
+                done();
+            }
+            if (reuse->StampOf(oid).has_value()) continue;
+        }
+
+        // ---- The look (SB1, SB2): off the list under the page's hold, which
+        // excludes an append's, and the stamp after the last of them ---------
+        bool awaits = false;
+        while (!spent) {
+            const std::optional<PageId> page = reuse->TakeNoted(oid);
+            if (!page.has_value()) break;
+            auto held = page_store_.GetForRead(*page);
+            if (held.ok()) {
+                const bool empty = varheap::PageReusable(held.value().bytes(), oid);
+                // `[quiet-wrong]` SF5: its slots' numbers may be given afresh.
+                if (empty) reuse->TakeSlots(oid, *page, held.value().bytes());
+                reuse->Settle(oid, *page, empty);
+                awaits = awaits || empty;
+            } else {
+                lose(oid, *page, held.status());
+            }
+            done();
+        }
+        if (awaits) reuse->Stamp(oid, unit_stamps_->Advance());
+    }
+    return failed;
+}
+
 void CommandDispatcher::QueueIndexPurges() {
     if (!index_purge_.has_value()) return;
     for (const auto& [oid, activity] : stats::RelationStats::Snapshot()) {
@@ -13725,6 +14643,7 @@ Status CommandDispatcher::WalkHeapPages(
     // has no boundary behind it yet, and its place is that page's slot.
     std::uint32_t uncounted = 0;
     std::uint32_t& pages_done = slice != nullptr ? slice->walked : uncounted;
+    std::uint32_t last_step = 1;  // as `WalkBtreeLeaves`'
     bool crossed = false;
     storage::PageChainGuard guard("heap walk");
     while (page != kInvalidPageId) {
@@ -13733,7 +14652,7 @@ Status CommandDispatcher::WalkHeapPages(
         // place in hand already - this page's first slot, since a heap's
         // rows never move.
         if (slice != nullptr && crossed &&
-            (pages_done >= slice->leaves || write_slice_clock_.Spent(clock_, pages_done))) {
+            (pages_done >= slice->leaves || write_slice_clock_.Spent(clock_, pages_done, last_step))) {
             slice->paused = true;
             cut = true;
             cut_page = page;
@@ -13755,7 +14674,8 @@ Status CommandDispatcher::WalkHeapPages(
                 /*want_high_key=*/false);
             if (!look.ok()) return look.status();
             if (!look.value().wanted) {
-                ++pages_done;
+                last_step = TakeWalkStep();
+                pages_done += last_step;
                 crossed = true;
                 page = look.value().next;
                 continue;
@@ -13777,7 +14697,8 @@ Status CommandDispatcher::WalkHeapPages(
         auto next = btree::BtreeVisitLeafPage(page_store_, page, page_access, guarded);
         if (!next.ok()) return next.status();
         if (cut) break;
-        ++pages_done;
+        last_step = TakeWalkStep();
+        pages_done += last_step;
         crossed = true;
         page = next.value();
     }
@@ -14057,6 +14978,13 @@ void CommandDispatcher::EndDdlScope(const Session& session, wal::Lsn committed_l
     const txn::Transaction* txn = session.transaction();
     if (txn == nullptr) return;
     EndDdlScopeById(txn->id(), committed_lsn);
+}
+
+void CommandDispatcher::OweSpills(const WriteScope& scope, catalog::Oid rel_oid,
+                                  std::span<const exec::SpillRef> spills) {
+    for (const exec::SpillRef& ref : spills) {
+        txn_->NoteOwed(*scope.txn, rel_oid, {ref.page_id, ref.slot}, ref.len);
+    }
 }
 
 void CommandDispatcher::NoteOwedIndex(const WriteScope& scope, catalog::Oid rel_oid,
@@ -14354,10 +15282,10 @@ DispatchOutcome CommandDispatcher::HandleShow(std::string_view line, std::string
     stmt.from.byte_offset = byte_of(target);
     const auto project = [&](std::span<const std::string_view> columns) {
         for (std::string_view c : columns) {
-            parser::ColumnName col;
-            col.name = std::string(c);
-            col.byte_offset = byte_of(target);
-            stmt.projection.push_back(std::move(col));
+            parser::SelectItem item;
+            item.column.name = std::string(c);
+            item.column.byte_offset = item.byte_offset = byte_of(target);
+            stmt.projection.push_back(std::move(item));
         }
     };
     // `key = <arg>`, the literal at the byte the client wrote it.
@@ -14512,12 +15440,20 @@ DispatchOutcome CommandDispatcher::HandleCatalogView(const parser::SelectStmt& s
     // The projection is resolved against the view's own column list rather
     // than a Schema, because a view has none - the names here are the
     // header the reply prints, not a stored definition.
+    //
+    // A distance is refused by name before the list and the keys are read for
+    // columns.
+    if (stmt.distances) {
+        return Refused(Status::NotImplemented(
+            "a distance in a statement over a sys view is not supported (byte " +
+            std::to_string(stmt.from.byte_offset) + ")"));
+    }
     std::vector<std::size_t> project;
     if (stmt.star()) {
         for (std::size_t i = 0; i < rows.column_names.size(); ++i) project.push_back(i);
     } else {
-        for (const parser::ColumnName& col : stmt.projection) {
-            auto found = ResolveViewColumn(rows, stmt, col);
+        for (const parser::SelectItem& item : stmt.projection) {
+            auto found = ResolveViewColumn(rows, stmt, item.column);
             if (!found.ok()) return Refused(found.status());
             project.push_back(found.value());
         }
@@ -14883,6 +15819,9 @@ std::string CommandDispatcher::PlanClauseOf(const exec::StepChain& chain,
             !form.empty()) {
             out.append(" (").append(form).append(")");
         }
+        if (const std::uint32_t cap = exec::CapOf(step); cap != 0) {
+            out.append(" CAP ").append(std::to_string(cap));
+        }
         // A controller-made Cabin is reached only by naming it (CX-S3b).
         if (arm == exec::ArmPin::Arm::kCabin && step.cabin.has_value() && step.cabin->managed &&
             step.cabin->f == nullptr && access.ok() &&
@@ -14972,7 +15911,8 @@ DispatchOutcome CommandDispatcher::RunAnalyze(const exec::StepChain& chain,
                        ? storage::VisitControl::kStop
                        : storage::VisitControl::kContinue;
         },
-        &stats, budget_, trail, replay, cabins_, &snapshot, indexes_enabled_);
+        &stats, budget_, trail, replay, cabins_, &snapshot, indexes_enabled_, /*fold=*/nullptr,
+        &sorter);
     if (!ran.ok()) {
         return Refused(ran);
     }
@@ -15006,6 +15946,9 @@ DispatchOutcome CommandDispatcher::RunAnalyze(const exec::StepChain& chain,
     if (sorter.active()) {
         os << " sorted=" << sorter.rows().size();
     }
+    // A search's arithmetic (PLAN-AF-001-R6), beside its rows; what it read for
+    // it is the step's `vector_pages=`.
+    if (stats.distances > 0) os << " distances=" << stats.distances;
 
     // The statement's own pattern_id, and the fetch_id its trail is keyed
     // by (AP-S2) - in hex here, while `SHOW PATTERNS` lists a row's
@@ -15439,9 +16382,11 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     });
     if (!chain.ok()) {
         // BU-Q9: a form the native compile declines goes to the query layer,
-        // whose refusal stands only if its grammar reads the text.
+        // whose refusal stands only if its grammar reads the text. So does
+        // whatever is refused of a statement the layer is the oracle of
+        // (`folded`, `SelectStmt::distances`).
         if (!analyze && !line.empty() &&
-            (folded || chain.status().code() == StatusCode::kNotImplemented)) {
+            (folded || shape.distances || chain.status().code() == StatusCode::kNotImplemented)) {
             if (auto layered = TryQueryLayer(line, session, snap, context); layered.has_value()) {
                 return std::move(*layered);
             }
@@ -15821,6 +16766,10 @@ Status CommandDispatcher::EmbeddedRowId(catalog::Oid oid, const catalog::TableAc
             return coerced.WithContext("primary key column '" +
                                        std::string(catalog::NameView(column.name)) + "'" + at);
         }
+        // Here, where the value's own byte is known (KEY-AB-001-R3).
+        if (Status s = exec::CheckKeyBound(column, value); !s.ok()) {
+            return s.WithMessage(s.message() + at);
+        }
         key_values.push_back(std::move(value));
     }
     const std::uint32_t first_key_byte = body[ta.schema.embedded_key.front() - 1].byte_offset;
@@ -15887,19 +16836,18 @@ std::size_t CommandDispatcher::WriteCollectionCap(bool first) const {
 }
 
 StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::CollectWriteKeys(
-    const catalog::TableAccess::IndexRef& ix, std::span<const IndexRange> ranges, bool ranged,
-    const WalkBound* bound, bool first) {
+    const catalog::TableAccess::IndexRef& ix, std::span<const IndexRange> ranges,
+    std::span<const exec::EntryTest> tests, bool ranged, const WalkBound* bound, bool first) {
     const std::size_t cap = WriteCollectionCap(first);
     std::vector<std::uint64_t> keys;
+    std::size_t entries = 0;
     for (const IndexRange& range : ranges) {
-        if (Status s = exec::AppendIndexRangeTupleKeys(page_store_, ix, range.first, range.second,
-                                                       keys, cap);
-            !s.ok()) {
-            return s;
-        }
-        if (keys.size() > cap) return std::optional<std::vector<std::uint64_t>>{};
+        auto read = exec::AppendIndexRangeTupleKeys(page_store_, ix, range.first, range.second,
+                                                    keys, cap - entries, /*rowids=*/nullptr, tests);
+        if (!read.ok()) return read.status();
+        entries += read.value();
+        if (entries > cap) return std::optional<std::vector<std::uint64_t>>{};
     }
-    const std::uint64_t entries = keys.size();
     // A key outside the statement's tuple key window is a row its WHERE
     // declines (`WalkBound`), so its descent is not made.
     if (bound != nullptr) {
@@ -15935,7 +16883,7 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UniqueKey
     std::copy(by_key.key.begin(), by_key.key.end(), low.begin());
     std::copy(by_key.key.begin(), by_key.key.end(), high.begin());
     const IndexRange range{low, high};
-    return CollectWriteKeys(*by_key.index, std::span<const IndexRange>(&range, 1),
+    return CollectWriteKeys(*by_key.index, std::span<const IndexRange>(&range, 1), /*tests=*/{},
                             /*ranged=*/false, /*bound=*/nullptr, first);
 }
 
@@ -15945,8 +16893,8 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::KeystoneW
     auto bounds = exec::KeystoneIndexBounds(ta, keystone, bound.lo, bound.hi);
     if (!bounds.ok()) return bounds.status();
     const IndexRange range{bounds.value().first, bounds.value().second};
-    return CollectWriteKeys(keystone, std::span<const IndexRange>(&range, 1), /*ranged=*/true,
-                            /*bound=*/nullptr, first);
+    return CollectWriteKeys(keystone, std::span<const IndexRange>(&range, 1), /*tests=*/{},
+                            /*ranged=*/true, /*bound=*/nullptr, first);
 }
 
 namespace {
@@ -15979,7 +16927,7 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::IndexArmK
     std::span<const std::byte> bounds;
     if (arm.set.has_value()) bounds = arm.set->bounds;
     return CollectWriteKeys(*arm.index, IndexRangesOf(*arm.index, arm.probe, bounds),
-                            arm.probe.ranged, bound, first);
+                            arm.probe.entry_tests, arm.probe.ranged, bound, first);
 }
 
 StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UnionArmKeys(
@@ -15995,17 +16943,19 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UnionArmK
     };
     std::array<Read, exec::kMaxUnionBranches> reads{};
     std::vector<std::uint64_t> keys;
+    std::size_t read = 0;  // over every branch, what a branch's tests rejected included
     for (std::size_t b = 0; b < branches.size(); ++b) {
         const exec::UnionBranch& branch = branches[b];
         const std::size_t before = keys.size();
         keys.insert(keys.end(), branch.keys.begin(), branch.keys.end());
+        read += branch.keys.size();
         if (branch.range.has_value()) {
             // **Live and delete-marked slots alike** `[quiet-wrong]`: a row
             // deleted since may be the version this statement's view sees, and
             // the point arm judges it as the walk would. No leaf is held
             // across two.
             const WalkBound window{branch.range->low, branch.range->high + 1};
-            Status read = VisitRelation(
+            Status walked = VisitRelation(
                 ta, storage::PageAccess::kRead,
                 [&](PageId, heap::PageView& page,
                     std::uint16_t slot) -> StatusOr<storage::VisitControl> {
@@ -16015,32 +16965,32 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UnionArmK
                     auto key = KeystoneIdOfPayload(payload.value());
                     if (!key.ok()) return key.status();
                     keys.push_back(key.value());
-                    return keys.size() > cap ? storage::VisitControl::kStop
-                                             : storage::VisitControl::kContinue;
+                    return ++read > cap ? storage::VisitControl::kStop
+                                        : storage::VisitControl::kContinue;
                 },
                 /*cursor=*/nullptr, &window);
-            if (!read.ok()) return read;
+            if (!walked.ok()) return walked;
         }
+        if (read > cap) return std::optional<std::vector<std::uint64_t>>{};
         if (branch.index.has_value()) {
             reads[b].index = IndexByOid(ta, branch.index->index_oid);
             if (reads[b].index == nullptr) return std::optional<std::vector<std::uint64_t>>{};
             const auto ranges = IndexRangesOf(*reads[b].index, *branch.index, branch.bounds);
             for (const auto& [low, high] : ranges) {
-                if (Status s = exec::AppendIndexRangeTupleKeys(page_store_, *reads[b].index, low,
-                                                               high, keys, cap);
-                    !s.ok()) {
-                    return s;
-                }
-                if (keys.size() > cap) return std::optional<std::vector<std::uint64_t>>{};
+                auto entries = exec::AppendIndexRangeTupleKeys(
+                    page_store_, *reads[b].index, low, high, keys, cap - read, /*rowids=*/nullptr,
+                    branch.index->entry_tests);
+                if (!entries.ok()) return entries.status();
+                read += entries.value();
+                reads[b].entries += entries.value();
+                if (read > cap) return std::optional<std::vector<std::uint64_t>>{};
             }
             reads[b].walks = ranges.size();
-            reads[b].entries = keys.size() - before;
         }
-        if (keys.size() > cap) return std::optional<std::vector<std::uint64_t>>{};
         // Each key carries its branch below it through the sort.
         for (std::size_t k = before; k < keys.size(); ++k) {
             if (keys[k] > kMaxKeystoneId) {
-                return Status::Corruption("an index entry names a tuple key wider than 48 bits");
+                return exec::IndexEntryPastTheIdSpace();
             }
             keys[k] = (keys[k] << exec::kUnionBranchBits) | b;
         }
@@ -16373,7 +17323,7 @@ DispatchOutcome CommandDispatcher::AnalyzedWrite(DispatchOutcome out, bool is_de
     std::string reply = "analyze rows=" + std::to_string(out.rows_affected) +
                         " class=" + (is_delete ? "Delete" : "Update");
     if (!how.folded.empty()) reply += "\\n" + how.folded;
-    reply += "\\nwrite " + how.arm + how.declined;
+    reply += "\\nwrite " + how.arm + how.declined + exec::FormatAhead(how.ahead);
     if (!how.plan.empty()) reply += "\\n" + how.plan;
     // FE-S1 (KG-336): what its row walk judged, every arm it took - a
     // declined descent's rows and the walk's after it - and the pages they
@@ -17231,6 +18181,9 @@ const char* NotAbsorbable(const parser::SelectStmt& body) {
     if (!body.order_by.empty()) return "ORDER BY";
     if (body.limit.has_value() || body.offset != 0) return "LIMIT or OFFSET";
     if (body.lock.has_value()) return "FOR UPDATE";
+    // In its list, its WHERE or under an alias: what absorbs a body reads
+    // columns alone (`StampBlock`, `Expand`).
+    if (body.distances) return "a distance to a constant";
     return nullptr;
 }
 
@@ -17496,8 +18449,8 @@ DispatchOutcome CommandDispatcher::HandleView(std::string_view line, Session& se
                         out.def.text = stmt.body.substr(0, star.byte_offset) + list +
                                        stmt.body.substr(star.byte_offset + 1);
                     } else {
-                        for (const parser::ColumnName& item : body->projection) {
-                            names.push_back(item.name);
+                        for (const parser::SelectItem& item : body->projection) {
+                            names.push_back(item.column.name);
                         }
                     }
                 } else if (chain.status().code() != StatusCode::kNotImplemented) {
@@ -18023,14 +18976,19 @@ public:
                                     });
         }
         std::uint32_t descents = 0;
+        exec::AheadWindow ahead = WindowOf(cursor);
+        const auto key_at = [&set](std::size_t k) { return set.items[k].key; };
         for (; item != set.items.end(); ++item) {
             if (PauseBeforeKey(descents++, item->key, cursor)) return false;
+            const storage::ReadWatch watch(WatchesRow(item + 1 != set.items.end()));
             const exec::BoolLeafFirst first{set.conjunct, item->leaf};
             first_leaf_ = &first;
             StatusOr<PointWrite> wrote = write_at(item->key);
             first_leaf_ = nullptr;
             if (!wrote.ok()) return wrote.status();
             if (wrote.value() == PointWrite::kOffered || wrote.value() == PointWrite::kAbsent) {
+                AskAhead(ahead, watch.waited(), static_cast<std::size_t>(item - set.items.begin()),
+                         set.items.size(), key_at, cursor);
                 continue;
             }
             if (wrote.value() == PointWrite::kScan) {
@@ -18064,11 +19022,16 @@ public:
         auto key = keys.begin();
         if (resumed) key = std::lower_bound(keys.begin(), keys.end(), cursor.tuple_key);
         std::uint32_t descents = 0;
+        exec::AheadWindow ahead = WindowOf(cursor);
+        const auto key_at = [keys](std::size_t k) { return keys[k]; };
         for (; key != keys.end(); ++key) {
             if (PauseBeforeKey(descents++, *key, cursor)) return false;
+            const storage::ReadWatch watch(WatchesRow(key + 1 != keys.end()));
             StatusOr<PointWrite> wrote = write_at(*key);
             if (!wrote.ok()) return wrote.status();
             if (wrote.value() == PointWrite::kOffered || wrote.value() == PointWrite::kAbsent) {
+                AskAhead(ahead, watch.waited(), static_cast<std::size_t>(key - keys.begin()),
+                         keys.size(), key_at, cursor);
                 continue;
             }
             if (wrote.value() == PointWrite::kScan) {
@@ -18283,12 +19246,12 @@ public:
             keys.clear();
             rowids.clear();
             // `run` entries: the reader stops one past the limit it is given.
-            if (Status s = exec::AppendIndexRangeTupleKeys(d_.page_store_, keystone,
-                                                           range.value().first,
-                                                           range.value().second, keys, run - 1,
-                                                           &rowids);
-                !s.ok()) {
-                return s;
+            if (auto read = exec::AppendIndexRangeTupleKeys(d_.page_store_, keystone,
+                                                            range.value().first,
+                                                            range.value().second, keys, run - 1,
+                                                            &rowids);
+                !read.ok()) {
+                return read.status();
             }
             const bool full = keys.size() == run;
             // `[quiet-wrong]` otherwise: the key a full run ends on may have
@@ -18414,7 +19377,7 @@ public:
         written_window_ = folded.lo > 0 && folded.hi < kIdSpaceEnd;
         if (embedded.has_value()) {
             bound.lo = std::max(bound.lo, embedded->lo);
-            bound.hi = std::min(bound.hi, embedded->hi + 1);  // inclusive; an id is 48 bits
+            bound.hi = std::min(bound.hi, embedded->hi + 1);  // `hi` <= kMaxKeystoneId
             bounded = true;
         }
         if (const auto drawn = exec::DrawnKeyRangeOf(predicates_); drawn.has_value()) {
@@ -18508,12 +19471,13 @@ public:
     // descents it holds nothing, and its place is the next key - a loop
     // resumes at the first key at or above its cursor's, so every key below
     // is done and none is offered twice (DT-R3). One descent counts as one
-    // leaf of `slice`. True when the loop is to stop here, `cursor` at `key`
+    // leaf of `slice`, and so does a page its row's vectors were read from
+    // (TYPE-AC-001, R8). True when the loop is to stop here, `cursor` at `key`
     // and `slice.paused` set; a descent whose page would wait is read where
     // it stands (§2.5).
     bool PauseBeforeKey(std::uint32_t descents_done, std::uint64_t key, WalkCursor& cursor) {
         if (slice.leaves == 0) return false;
-        if (descents_done < slice.leaves &&
+        if (descents_done + d_.write_vector_pages_ < slice.leaves &&
             !d_.write_slice_clock_.Spent(d_.clock_, descents_done)) {
             return false;
         }
@@ -18521,6 +19485,35 @@ public:
         cursor.active = true;
         slice.paused = true;
         return true;
+    }
+
+    // **A key loop's window** (IO-AF-001-S3, `page.md` §12.1): topped up between
+    // two descents, where the loop holds no page, and never inside one, which
+    // holds its leaf exclusive. A read counts as the row's own wherever its
+    // descent and its write made it. A loop resumed after a pause goes on ahead
+    // of where it stopped (`WalkCursor::reading_ahead`). It gives its core back at
+    // its slice alone (DT), not at the first asks.
+    static exec::AheadWindow WindowOf(const WalkCursor& cursor) {
+        exec::AheadWindow ahead;
+        ahead.waited = cursor.reading_ahead;
+        return ahead;
+    }
+    bool WatchesRow(bool another_follows) const noexcept {
+        return another_follows && d_.page_store_.read_ahead_pages() != 0;
+    }
+    template <typename KeyAt>
+    void AskAhead(exec::AheadWindow& ahead, bool row_waited, std::size_t at,
+                  std::size_t n, const KeyAt& key_at, WalkCursor& cursor) {
+        const std::uint32_t width = d_.page_store_.read_ahead_pages();
+        if (width == 0) return;
+        if (row_waited) ahead.waited = true;
+        const auto row_at = [&key_at](std::size_t k) {
+            return std::pair(key_at(k), std::uint64_t{0});
+        };
+        (void)ahead.TopUp(d_.page_store_, ta_, width, at, n, row_at, cursor.ahead);
+        ahead.waited = false;
+        cursor.reading_ahead = !ahead.asked.empty();
+        if (d_.write_analysis_.has_value()) d_.write_analysis_->ahead = cursor.ahead;
     }
 
     // **What the walk asks of a leaf before it takes it for writing**
@@ -18622,9 +19615,11 @@ private:
     // a >64-column relation makes a partial decode unsound
     // (step_compiler.cpp's CompileWhere).
     Status DecodeWhereColumns() {
-        return exec::DecodeAndResolve(d_.page_store_, ta_.schema, ta_.layout, payload_copy,
-                                      frame.SlotsFor(0), predicates_.filter_columns,
-                                      frame_spills);
+        Status s = exec::DecodeAndResolve(d_.page_store_, ta_.schema, ta_.layout, payload_copy,
+                                          frame.SlotsFor(0), predicates_.filter_columns,
+                                          frame_spills);
+        d_.write_vector_pages_ += exec::VectorPagesRead(ta_.schema, frame_spills);
+        return s;
     }
 
     StatusOr<bool> MatchesWhere() {
@@ -18916,7 +19911,10 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
     std::vector<exec::AssignedCell> assigned;
     assigned.reserve(compiled.size());
     for (std::size_t i = 0; i < compiled.size(); ++i) {
-        if (compiled[i].expr == nullptr) values[i] = stmt.assignments[i].val;
+        if (compiled[i].expr == nullptr) {
+            values[i] = stmt.assignments[i].val;
+            exec::SpellBoundVector(ta.schema.columns[compiled[i].column_no].type_val, values[i]);
+        }
         if (!compiled[i].key) assigned.push_back({compiled[i].column_no, &values[i]});
     }
 
@@ -18963,9 +19961,10 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
     // not allocate.
     std::vector<exec::PendingSpill> spills;
 
-    // Stage 2's decode target and what it decodes (BN-R2): every column
-    // where a Cabin or an index reads the row (an assertion is asked per
-    // row, below), otherwise the columns the SET expressions read.
+    // Stage 2's decode target and what it decodes (BN-R2): every column but
+    // a vector (`hook_mask`) where a Cabin or an index reads the row (an
+    // assertion is asked per row, below), otherwise the columns the SET
+    // expressions read.
     // `row_poisoned` says the slots outside the mask hold `kUndecoded`.
     std::vector<parser::AstValue>& row = room.row;
     row.resize(ta.schema.columns.size());
@@ -18996,6 +19995,21 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         } else {
             transition_needs_whole_row = true;
         }
+    }
+
+    // **No hook reads a vector** (TYPE-AC-001-S4): an index, a Cabin, an
+    // assertion and a Transition each refuse the column, so where they have the
+    // row decoded, a vector the SET list does not read is left where it is. A
+    // hook that comes to read one needs its bit here. A key's move decodes its
+    // row whole by itself (`move_key`).
+    std::uint64_t hook_mask = exec::kAllColumnsMask;
+    if (ta.schema.columns.size() <= 64) {
+        for (std::size_t c = 0; c < ta.schema.columns.size(); ++c) {
+            if (ta.schema.columns[c].type_val == catalog::kTypeValVector) {
+                hook_mask &= ~(std::uint64_t{1} << c);
+            }
+        }
+        hook_mask |= set_read_mask;
     }
 
     // ---- Which foreign keys this SET list touches (§2) -------------------
@@ -19432,8 +20446,9 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         //
         // **Whole only where a hook reads it.** A Cabin, an index and an
         // assertion each take the row full-width, so a relation with any of
-        // them decodes every column; one with none decodes only the columns
-        // the SET expressions read (`set_read_mask`), and every other slot
+        // them decodes every column but a vector (`hook_mask`); one with
+        // none decodes only the columns the SET expressions read
+        // (`set_read_mask`). Every other slot
         // holds `kUndecoded`, which the evaluator refuses `Corruption` rather
         // than read as a value.
         //
@@ -19447,8 +20462,13 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         const bool asserted = enforcer_->AnyOn(ta.oid);
         const bool whole_row =
             hooked || asserted || transition_needs_whole_row || key_at.has_value();
+        const std::uint64_t mask = whole_row ? hook_mask : set_read_mask;
         if (whole_row) {
             row_poisoned = false;
+            // Each row, since the SET values land in `row` below.
+            for (std::uint64_t left = ~mask; left != 0; left &= left - 1) {
+                row[static_cast<std::size_t>(std::countr_zero(left))] = exec::kUndecoded;
+            }
         } else if (!row_poisoned) {
             for (std::size_t c = 0; c < row.size(); ++c) {
                 if (c >= 64 || (set_read_mask & (std::uint64_t{1} << c)) == 0) {
@@ -19458,11 +20478,11 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
             row_poisoned = true;
         }
         if (Status s = exec::DecodeAndResolve(page_store_, ta.schema, ta.layout, payload_copy, row,
-                                              whole_row ? exec::kAllColumnsMask : set_read_mask,
-                                              spills);
+                                              mask, spills);
             !s.ok()) {
             return s;
         }
+        write_vector_pages_ += exec::VectorPagesRead(ta.schema, spills);
 
         // ---- BJ-S4: every expression is evaluated here, against the row as
         // the walk read it (BJ-R2) ------------------------------------------
@@ -19571,6 +20591,17 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
             if (!pages.ok()) return pages.status();
             spill_pages += pages.value();
         }
+        // The spilled values this row's version alone names from here on: read
+        // before the row's first write, owed after its last.
+        std::vector<exec::SpillRef> replaced;
+        if (scope.txn != nullptr) {
+            for (const exec::AssignedCell& cell : assigned) {
+                if (Status s = exec::ColumnSpills(ta, payload_copy, cell.column, replaced);
+                    !s.ok()) {
+                    return s;
+                }
+            }
+        }
         auto window = OpenRowWindow(ta, spill_pages);
         if (!window.ok()) return window.status();
         if (asserted) {
@@ -19610,7 +20641,8 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         auto encoded = exec::EncodeAssigned(
             ta.schema, ta.layout, id, payload_copy, assigned,
             exec::VarHeapSink{&page_store_, ta.varheap_page_id, /*appended=*/nullptr, ta.oid,
-                              log_spill ? &log_spill : nullptr});
+                              log_spill ? &log_spill : nullptr,
+                              /*reuse=*/scope.txn != nullptr});
         if (!encoded.ok()) return encoded.status();
 
         // ---- The index half, first (WAL-AE-001, proof §1 (iii)) -----------
@@ -19764,6 +20796,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
             reserved.reset();  // the undo page goes back once stamped
             txn_->PublishUndo(*scope.txn, head);
         }
+        OweSpills(scope, ta.oid, replaced);
 
         // ---- The Cabin witness, UPDATE half (docs/spec/cabin.md §5) -----
         //
@@ -20454,10 +21487,10 @@ DispatchOutcome CommandDispatcher::CommitLocal(Session& session) {
     // with nothing to undo - `TXN_ABORT`, never synced (EQ-Q1 (b), revised
     // from (a)): what it read is made durable by `AwaitSeenDurable`, and
     // the client is told `COMMIT`, which for a transaction that changed
-    // nothing is the same outcome. Under READ COMMITTED `view()` is the
+    // nothing is the same outcome. Under READ COMMITTED `view_lsn()` is the
     // last statement's, the highest its views reached.
     if (txn->wrote_nothing() && !enforcer_->HasPending(id)) {
-        const wal::Lsn seen = txn->view().snapshot_lsn;
+        const wal::Lsn seen = txn->view_lsn();
         const Status ended = txn_->Abort(*txn);
         // A refused end is the client's `ERR`, counted as the failed
         // writing commit's is (`RollbackLocal`'s `kAbort`).
@@ -21070,30 +22103,30 @@ void CommandDispatcher::SettleCarriedWake() {
     carried_wake_.reset();
 }
 
+// **The cap refuses the statement** (AO-S6c-c, AO-R10: a cap refuses and never
+// truncates). The ledger decides who may write, so a truncated one would leave
+// rows with no fence and no wait, silently.
+//
+// The detail is recorded rather than attached: a `Status` carries none, so
+// `DispatchOutcome::resource_detail` is how `kLockCap` reaches the session that
+// builds the wire error.
+Status CommandDispatcher::RefuseLockCap(const Status& cap) {
+    ++borrow_cap_stops_;
+    last_refusal_ = cap;
+    last_refusal_detail_ = static_cast<std::uint16_t>(wire::ResourceDetail::kLockCap);
+    if (logging(LogLevel::kWarn)) {
+        log_->Warn("lock", "core " + std::to_string(core_id_) +
+                               " refused a statement at max_locks_per_txn: " + cap.message());
+    }
+    return cap;
+}
+
 StatusOr<bool> CommandDispatcher::BorrowChain(const WriteScope& scope,
                                              const txn::LockKey& unit,
                                              std::uint64_t* blocker, txn::LockMode mode) {
     if (locks_ == nullptr || scope.txn == nullptr) return true;
     txn::LockHoldings& holdings = scope.txn->borrows();
     const std::uint64_t id = scope.txn->id();
-
-    // **The cap refuses the statement** (AO-S6c-c, AO-R10: a cap refuses
-    // and never truncates). The ledger decides who may write, so a
-    // truncated one would leave rows with no fence and no wait, silently.
-    //
-    // The detail is recorded rather than attached: a `Status` carries none,
-    // so `DispatchOutcome::resource_detail` is how `kLockCap` reaches the
-    // session that builds the wire error.
-    const auto refused = [this](const Status& cap) -> Status {
-        ++borrow_cap_stops_;
-        last_refusal_ = cap;
-        last_refusal_detail_ = static_cast<std::uint16_t>(wire::ResourceDetail::kLockCap);
-        if (logging(LogLevel::kWarn)) {
-            log_->Warn("lock", "core " + std::to_string(core_id_) +
-                                   " refused a statement at max_locks_per_txn: " + cap.message());
-        }
-        return cap;
-    };  // `Status`, not `StatusOr<bool>`: the cap has no granted arm to report.
 
     // **No unit without the intention above it.** `lock_table.hpp` states
     // the obligation and states its failure mode: a unit borrowed under a
@@ -21124,7 +22157,7 @@ StatusOr<bool> CommandDispatcher::BorrowChain(const WriteScope& scope,
     txn::LockWake wake;
     auto rel = locks_->TryAcquire(id, relation, intention, holdings, blocker, PrimedWake(wake));
     NoteCarriedWake(rel, wake);
-    if (!rel.ok()) return refused(rel.status());
+    if (!rel.ok()) return RefuseLockCap(rel.status());
     if (!rel.value()) {
         if (wake.slot != nullptr) {
             TakeLockWait(lock_wait_, DispatchOutcome::LockWait{wake.key, *blocker,
@@ -21182,7 +22215,7 @@ StatusOr<bool> CommandDispatcher::BorrowChain(const WriteScope& scope,
     txn::LockWake unit_wake;
     auto under = locks_->TryAcquire(id, unit, mode, holdings, blocker, PrimedWake(unit_wake));
     NoteCarriedWake(under, unit_wake);
-    if (!under.ok()) return refused(under.status());
+    if (!under.ok()) return RefuseLockCap(under.status());
     if (!under.value() && unit_wake.slot != nullptr) {
         TakeLockWait(blocking_wake_, DispatchOutcome::LockWait{unit_wake.key, *blocker,
                                                                std::move(unit_wake.slot), true,
@@ -21749,19 +22782,21 @@ Status CommandDispatcher::AbortOwnedScope(WriteScope& scope, const Status& repor
     txn_->Release(*scope.txn);
     scope.txn = nullptr;
 
-    // **The statement's answer is the failure it was called with**, not
-    // the compensation's: a client told "the abort's record could not be
-    // appended" would be reading about the recovery from its problem
-    // instead of the problem. What the unwind could not finish is the
-    // mount's undo phase to complete (`recovery_undo.hpp`), so it is
-    // logged here and nowhere claimed to have succeeded.
+    // **The statement's answer is the failure it was called with**, under
+    // its own code, and it names an unwind that did not complete after it:
+    // `TransactionManager::Abort` then appended no `TXN_ABORT`, stopped the
+    // log and left the id in flight, so the transaction's rows stay undecided
+    // and invisible until the next mount settles them (`txn.md` §6: undone,
+    // or kept where a failed commit's record reached the device) - the same handling a `ROLLBACK`'s
+    // failed unwind gets, and nowhere claimed to have succeeded.
     if (reported.ok()) return unwound;
-    if (!unwound.ok() && logging(LogLevel::kWarn)) {
+    if (unwound.ok()) return reported;
+    if (logging(LogLevel::kWarn)) {
         log_->Warn("txn", "transaction " + std::to_string(id) +
                               " could not commit and its unwind did not complete either: " +
                               unwound.message());
     }
-    return reported;
+    return reported.WithMessage(reported.message() + " (and " + unwound.message() + ")");
 }
 
 std::uint64_t CommandDispatcher::WriterId(const WriteScope& scope) {
@@ -22509,8 +23544,10 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
                 // What the query layer may answer is the call's, and so is a
                 // `PLAN STRICT` a placeholder's value left unmet.
                 if (chain.status().code() == StatusCode::kPlanUnmet) return false;
-                // And of a folded statement whatever the code (`SelectBody`).
-                if (chain.status().code() == StatusCode::kNotImplemented || !tests.empty()) {
+                // And of a folded statement, or one with a distance, whatever
+                // the code (`SelectBody`).
+                if (chain.status().code() == StatusCode::kNotImplemented || !tests.empty() ||
+                    stmt.distances) {
                     return left_to_the_call("the query layer");
                 }
                 return chain.status();
@@ -22998,6 +24035,11 @@ Status CommandDispatcher::WritePinAdmitted(const exec::PlanVariantSpec& spec,
             exec::PlanWho(spec) + ": BUILD pins a join's method, and a write has no join" +
             ByteSuffix(clause && !spec.builds.empty() ? spec.builds.front().binding_at
                                                       : spec.order_at));
+    }
+    // A write's collection has a bound of its own, `max_locks_per_txn`.
+    if (pin.cap != 0) {
+        return Status::NotImplemented(exec::PlanWho(spec) + ": a write's pin takes no CAP" +
+                                      ByteSuffix(spec.access.front().cap_at));
     }
     // FO-S2's forms name the read ladder's arms; a write's arms are its own.
     if (pin.form != exec::ArmPin::Form::kAny) {
@@ -24975,6 +26017,7 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
                 !s.ok()) {
                 return s;
             }
+            write_vector_pages_ += exec::VectorPagesRead(ta.schema, walk.frame_spills);
         }
 
         // `X`: the row goes. A held row answers OK with nothing marked, and

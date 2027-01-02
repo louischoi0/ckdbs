@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cassert>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -264,7 +265,8 @@ using storage::kMaxDescentRestarts;
 // refuses as before. The proof is the order's §7 (FX-S1, lemmas S1-L1 to
 // S1-L4). With no anchor the restart is today's.
 StatusOr<Descent> DescendTo(storage::PageStore& store, PageId root, std::uint64_t key,
-                            bool leaf_for_write, PageId anchor_page = kInvalidPageId) {
+                            bool leaf_for_write, PageId anchor_page = kInvalidPageId,
+                            storage::PageAccess read = storage::PageAccess::kRead) {
     // Whether the root this descent was given carried the grown-over mark
     // when the descent first started over: what the refusal below tallies
     // its cause by (EX-S4). Read from the root's hold the first restart
@@ -300,7 +302,7 @@ StatusOr<Descent> DescendTo(storage::PageStore& store, PageId root, std::uint64_
             d.path[d.depth] = current;
 
             const bool exclusive_now = leaf_for_write && child_is_leaf;
-            auto bytes = exclusive_now ? store.Get(current) : store.GetForRead(current);
+            auto bytes = exclusive_now ? store.Get(current) : store.Fetch(current, read);
             if (!bytes.ok()) return bytes.status();
             if (attempt == 1 && d.depth == 0) {
                 restarted_from_stale_root |=
@@ -848,11 +850,12 @@ std::atomic<LeafDivisionCut> g_leaf_division_cut{LeafDivisionCut::kMedian};
 // key below it, a key above it, and the gap up to that key more than
 // `kRunGapFactor` times the span from the leaf's lowest key to it. Keys
 // ascend strictly (`CollectKeyed`), so neither subtraction wraps, and a
-// key is 48 bits (invariant 7), so the product does not either.
+// gap is `kKeystoneIdBits` wide, so the product does not either.
 bool EndsRun(const std::vector<KeyedVersion>& merged, std::size_t incoming_at) {
     if (incoming_at == 0 || incoming_at + 1 >= merged.size()) return false;
     const std::uint64_t below = merged[incoming_at].key - merged.front().key;
     const std::uint64_t above = merged[incoming_at + 1].key - merged[incoming_at].key;
+    static_assert(kMaxKeystoneId <= ~std::uint64_t{0} / kRunGapFactor);
     return above > kRunGapFactor * below;
 }
 
@@ -1515,10 +1518,36 @@ StatusOr<Location> BtreeLookup(storage::PageStore& store, PageId root, std::uint
 // landing late would cost rows, and no split produces it. An unlink moves an
 // interval to the left, and that is answered in `DescendTo`: **a seek never
 // returns a removed leaf** (BTREE-AB-001 F3, L4).
-StatusOr<PageId> BtreeSeekLeaf(storage::PageStore& store, PageId root, std::uint64_t id) {
-    auto descent = DescendTo(store, root, id, /*leaf_for_write=*/false);
+StatusOr<PageId> BtreeSeekLeaf(storage::PageStore& store, PageId root, std::uint64_t id,
+                               storage::PageAccess access) {
+    auto descent =
+        DescendTo(store, root, id, /*leaf_for_write=*/false, kInvalidPageId, access);
     if (!descent.ok()) return descent.status();
     return descent.value().path[descent.value().depth];
+}
+
+ColdPage BtreeNameColdPage(storage::PageStore& store, PageId root, std::uint64_t id) {
+    ColdPage out;
+    out.end = std::numeric_limits<std::uint64_t>::max();
+    PageId current = root;
+    for (std::uint16_t level = 0; level < storage::kMaxBtreeDepth; ++level) {
+        auto held = store.GetIfResident(current);
+        if (!held.ok()) {
+            if (held.status().code() == StatusCode::kNotResident) out.page = current;
+            return out;
+        }
+        const auto bytes = held.value().bytes();
+        if (!RequireType(bytes, current, PageType::kBtreeInternal).ok()) return out;
+        const InternalView node(bytes);
+        node.NarrowToChild(id, &out.low, &out.end);
+        current = node.ChildFor(id);
+        if (node.level() == 1) {
+            out.leaf = true;
+            if (!store.IsResident(current)) out.page = current;
+            return out;
+        }
+    }
+    return out;
 }
 
 // Leftmost leaf, for an ordered scan's starting point. Public (btree.hpp)

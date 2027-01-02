@@ -14,6 +14,7 @@
 
 #include "kds/base/float64.hpp"
 #include "kds/base/interval.hpp"
+#include "kds/base/little_endian.hpp"
 #include "kds/base/uuid.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/storage/keystone.hpp"
@@ -70,12 +71,14 @@ void PutLE(std::span<std::byte> out, std::uint64_t v, int width) {
     }
 }
 
+// `width` is a column's: 1, 2, 4 or 8 (`IntWidthFor`).
 std::uint64_t GetLE(std::span<const std::byte> bytes, int width) {
-    std::uint64_t v = 0;
-    for (int i = 0; i < width; ++i) {
-        v |= static_cast<std::uint64_t>(bytes[i]) << (8 * i);
+    switch (width) {
+        case 1: return LoadLittleEndian<1>(bytes.data());
+        case 2: return LoadLittleEndian<2>(bytes.data());
+        case 4: return LoadLittleEndian<4>(bytes.data());
+        default: return LoadLittleEndian<8>(bytes.data());
     }
-    return v;
 }
 
 // Sign-extends a `width`-byte little-endian two's-complement value read
@@ -165,6 +168,18 @@ StatusOr<std::string> BytesOf(const parser::AstValue& val) {
     return ParseBytesLiteral(val.str_val);
 }
 
+// The bytes of a value a `vector(N)` column takes: its one string form, or
+// bytes already carried, admitted again. The gate and the compile-time
+// coercion both ask here.
+StatusOr<std::string> VectorOf(const catalog::SysColumnRow& col, const parser::AstValue& val) {
+    const std::uint32_t dimensions = catalog::VectorDimensionsOf(col.len);
+    if (val.type == parser::ValueType::kStr) return ParseVectorLiteral(val.str_val, dimensions);
+    if (val.type == parser::ValueType::kVector) {
+        return AdmitVector(val.str_val, dimensions);
+    }
+    return Status::InvalidArgument("a vector is written as a string, '[0.1, -2, 3e-4]'");
+}
+
 Status PastTheCap(const catalog::SysColumnRow& col, std::size_t len) {
     return Status::OutOfRange("column '" + std::string(catalog::NameView(col.name)) +
                               "': a value of " + std::to_string(len) + " bytes is past the " +
@@ -220,11 +235,11 @@ Status EncodeTaggedCell(const catalog::SysColumnRow& col, std::string_view value
 
     const auto append = [&](std::vector<std::byte> bytes) -> StatusOr<varheap::VarHeapPtr> {
         auto appended = varheap::ChainAppend(*varheap.store, varheap.root, bytes,
-                                             varheap.owner_oid);
+                                             varheap.owner_oid, varheap.reuse);
         if (!appended.ok()) return appended.status().WithContext("column '" + NameOf() + "'");
         varheap::ChainAppendResult& grew = appended.value();
         AppendedSpill spill{grew.ptr, std::move(bytes), grew.created_page_id,
-                            grew.linked_page_id};
+                            grew.linked_page_id, grew.use};
         if (varheap.on_append != nullptr) {
             // Under `grew`'s holds, which drop at this scope's end.
             if (Status s = (*varheap.on_append)(spill); !s.ok()) return s;
@@ -374,6 +389,11 @@ Status EncodeOneValue(const catalog::SysColumnRow& col, const parser::AstValue& 
                 return EncodeTaggedCell(col, val.str_val, cell, varheap);
             }
             auto bytes = BytesOf(val);
+            if (!bytes.ok()) return bytes.status().WithContext("column '" + NameOf() + "'");
+            return EncodeTaggedCell(col, bytes.value(), cell, varheap);
+        }
+        case catalog::kTypeValVector: {
+            auto bytes = VectorOf(col, val);
             if (!bytes.ok()) return bytes.status().WithContext("column '" + NameOf() + "'");
             return EncodeTaggedCell(col, bytes.value(), cell, varheap);
         }
@@ -705,15 +725,31 @@ Status DecodeOneValueInto(const catalog::SysColumnRow& col, std::span<const std:
             return Status::OK();
         }
         case kTypeValVarchar:
-        case catalog::kTypeValBytea: {
+        case catalog::kTypeValBytea:
+        case catalog::kTypeValVector: {
             // The kind is the column's here and nowhere else: `ResolveSpills`
             // knows no column and leaves it as this set it.
-            out.type = col.type_val == kTypeValVarchar ? parser::ValueType::kStr
-                                                       : parser::ValueType::kBytes;
+            out.type = col.type_val == kTypeValVarchar         ? parser::ValueType::kStr
+                       : col.type_val == catalog::kTypeValBytea ? parser::ValueType::kBytes
+                                                                : parser::ValueType::kVector;
+            // `[quiet-wrong]` A vector's length is its column's (R4): any other
+            // is a value no write made, and a distance would read past it. The
+            // cell says it before any page is read.
+            const auto wrong_length = [&](std::size_t len) {
+                return col.type_val == catalog::kTypeValVector &&
+                       len != catalog::VectorBytesOf(col.len);
+            };
+            const auto not_its_length = [&](std::size_t len) {
+                return Status::Corruption(
+                    "column '" + NameOf() + "' is vector(" +
+                    std::to_string(catalog::VectorDimensionsOf(col.len)) + ") and holds " +
+                    std::to_string(len) + " bytes");
+            };
             // The common cell first, with no Status (tagged_cell.hpp); every
             // other one - NULL-tagged, spilled, refused - takes the full
             // decode below for its answer.
             if (std::span<const std::byte> bytes; storage::InlineCellBytes(cell, bytes)) {
+                if (wrong_length(bytes.size())) return not_its_length(bytes.size());
                 AssignBytes(out.str_val, bytes);
                 out.raw_int_text.clear();
                 return Status::OK();
@@ -733,6 +769,7 @@ Status DecodeOneValueInto(const catalog::SysColumnRow& col, std::span<const std:
                     "' cell is tagged kNull while the null bitmap says present "
                     "(docs/spec/null.md §3)");
             }
+            if (wrong_length(decoded.value().len)) return not_its_length(decoded.value().len);
             if (decoded.value().tag == storage::CellTag::kSpilled) {
                 // Recorded, not fetched: R1 forbids a page fetch while the
                 // caller's span into this tuple's page is live (row_codec.hpp).
@@ -1019,6 +1056,16 @@ Status CoerceLiteralToColumn(const catalog::SysColumnRow& col, parser::AstValue&
             return Status::OK();
         }
 
+        case catalog::kTypeValVector: {
+            // Idempotent, and a value already carried has its count asked too.
+            auto bytes = VectorOf(col, val);
+            if (!bytes.ok()) return bytes.status();
+            val.type = parser::ValueType::kVector;
+            val.str_val = std::move(bytes.value());
+            val.raw_int_text.clear();
+            return Status::OK();
+        }
+
         case kTypeValFloat: {
             // `[quiet-wrong]` A computed value was folded as integers, before
             // any column was known: `f > 1/2` would ask `f > 0`, where a SET
@@ -1084,6 +1131,12 @@ Status CoerceLiteralToColumn(const catalog::SysColumnRow& col, parser::AstValue&
     }
 }
 
+void SpellBoundVector(std::uint32_t type_val, parser::AstValue& value) {
+    if (value.type != parser::ValueType::kVector || type_val == catalog::kTypeValVector) return;
+    value.type = parser::ValueType::kStr;
+    value.str_val = FormatVector(value.str_val);
+}
+
 Status CheckIntegerLiteralFits(const catalog::SysColumnRow& col, const parser::AstValue& value) {
     switch (col.type_val) {
         case kTypeValInt8:
@@ -1107,10 +1160,19 @@ Status Float64FoldNotBuilt(const std::string& label, const std::string& at) {
         "decimal(p, s), whose sum is exact");
 }
 
-Status IntervalHasNoOrder(const std::string& what, const std::string& at) {
+Status HasNoOrder(std::uint32_t type_val, const std::string& what, const std::string& at) {
+    if (type_val == catalog::kTypeValVector) {
+        return Status::Unsupported(what + " needs an order, and a vector has none" + at +
+                                   ": two vectors are equal or they are not");
+    }
     return Status::Unsupported(
         what + " needs an order, and an interval has none" + at +
         ": a month is no fixed number of days, so two intervals are equal or they are not");
+}
+
+Status VectorIsNoKey(const std::string& what, const std::string& at) {
+    return Status::Unsupported(what + " takes no vector" + at +
+                               ": a vector is compared by = and != and keys nothing");
 }
 
 TypeFamily TypeFamilyOf(std::uint32_t type_val) {
@@ -1131,6 +1193,7 @@ TypeFamily TypeFamilyOf(std::uint32_t type_val) {
         case kTypeValFloat: return TypeFamily::kFloat;
         case catalog::kTypeValInterval: return TypeFamily::kInterval;
         case catalog::kTypeValBytea: return TypeFamily::kBytes;
+        case catalog::kTypeValVector: return TypeFamily::kVector;
         default: return TypeFamily::kOther;
     }
 }
@@ -1259,7 +1322,12 @@ StatusOr<std::size_t> SpillPages(const catalog::SysColumnRow& col,
                                  const parser::AstValue& value) {
     if (!catalog::IsTaggedCellType(col.type_val)) return std::size_t{0};
     std::size_t len = value.str_val.size();
-    if (value.type == parser::ValueType::kStr) {
+    if (col.type_val == catalog::kTypeValVector) {
+        // `[quiet-wrong]` Its column's bytes, never the value's: one not yet
+        // coerced is its text, which may be shorter than what it stores.
+        if (value.type == parser::ValueType::kNull) return std::size_t{0};
+        len = catalog::VectorBytesOf(col.len);
+    } else if (value.type == parser::ValueType::kStr) {
         // A `bytea` not yet coerced is its digit pairs.
         if (col.type_val == catalog::kTypeValBytea) len /= 2;
     } else if (value.type != parser::ValueType::kBytes) {
@@ -1586,6 +1654,8 @@ std::string FormatValue(std::uint32_t type_val, const parser::AstValue& value) {
             return FormatInterval(value.dec_hi, value.int_val);
         case parser::ValueType::kBytes:
             return FormatBytes(value.str_val);
+        case parser::ValueType::kVector:
+            return FormatVector(value.str_val);
         // Rendered as written, sigil restored. No row ever holds one and
         // nothing constructs one since declared patterns were withdrawn
         // (ast.hpp); the arm stays so a plan render can never print a
@@ -1686,7 +1756,7 @@ bool CompareValues(std::uint32_t type_val, const parser::AstValue& lhs,
         return ApplyCompare(Float64Order(lhs.int_val), Float64Order(rhs.int_val), op);
     }
     if (lhs.type == parser::ValueType::kInterval && rhs.type == parser::ValueType::kInterval) {
-        // An order was refused at the compile (`IntervalHasNoOrder`); one that
+        // An order was refused at the compile (`HasNoOrder`); one that
         // reached here would answer by a field's sign, so it answers nothing.
         if (op != parser::CompareOp::kEq && op != parser::CompareOp::kNeq) return false;
         return ApplyCompare(IntervalIdentity(lhs.dec_hi, lhs.int_val),
@@ -1698,6 +1768,12 @@ bool CompareValues(std::uint32_t type_val, const parser::AstValue& lhs,
     // a timestamp one; the compiler refuses the pair (types.md §3.1a).
     if (lhs.type == parser::ValueType::kBytes && rhs.type == parser::ValueType::kBytes) {
         // `memcmp`, a prefix below what it begins.
+        return ApplyCompare<std::string_view>(lhs.str_val, rhs.str_val, op);
+    }
+    if (lhs.type == parser::ValueType::kVector && rhs.type == parser::ValueType::kVector) {
+        // Equal bytes are equal vectors (`AdmitVector`); an order answers
+        // nothing, as an interval's does.
+        if (op != parser::CompareOp::kEq && op != parser::CompareOp::kNeq) return false;
         return ApplyCompare<std::string_view>(lhs.str_val, rhs.str_val, op);
     }
     return false;  // incompatible value kinds
@@ -1721,7 +1797,7 @@ std::optional<ScanKernelTerm> CompileScanKernelTerm(const catalog::Schema& schem
     if (column == 0) {
         // The Keystone id, compared as the int64 the decoder makes of it. A
         // `uint64` tuple key compares through `ValueAsUint64` and is left to the
-        // residual; the id fits 48 bits, so taking it in later is a matter
+        // residual; the id fits an int64, so taking it in later is a matter
         // of the literal's range alone.
         if (col.type_val == kTypeValUint64 || literal.type != parser::ValueType::kInt) return {};
         term.kind = ScanKernelTerm::Kind::kKeystone;
@@ -1899,6 +1975,9 @@ StatusOr<OrderKey> OrderKeyOf(std::uint32_t type_val, const parser::AstValue& va
             return key;
         case parser::ValueType::kStr:
         case parser::ValueType::kBytes:
+        // `[quiet-wrong]` A vector as an interval above: whether two are one
+        // value, never which comes first. What sorts refuses it at its compile.
+        case parser::ValueType::kVector:
             key.is_str = true;
             key.str = value.str_val;
             return key;

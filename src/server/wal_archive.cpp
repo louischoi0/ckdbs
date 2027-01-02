@@ -75,11 +75,14 @@ std::string Substitute(std::string command, const std::string& path, const std::
 
 }  // namespace
 
-std::string ArchiveName(std::uint64_t lineage, std::uint64_t segment) {
-    char buf[64];
-    std::snprintf(buf, sizeof(buf), "kds-%016llx-%llu.log",
-                  static_cast<unsigned long long>(lineage), static_cast<unsigned long long>(segment));
+std::string LineageText(std::uint64_t lineage) {
+    char buf[17];
+    std::snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(lineage));
     return buf;
+}
+
+std::string ArchiveName(std::uint64_t lineage, std::uint64_t segment) {
+    return "kds-" + LineageText(lineage) + "-" + std::to_string(segment) + ".log";
 }
 
 WalArchiver::WalArchiver(Wiring wiring) : wiring_(std::move(wiring)), next_(wiring_.first_segment) {}
@@ -351,6 +354,7 @@ void WalArchiver::AppendMeta(std::ostream& os) const {
     os << " wal_archive_next_segment=" << next
        << " wal_archive_lag_segments=" << (sealed_end > next ? sealed_end - next : 0)
        << " wal_archived=" << archived_.load(std::memory_order_relaxed)
+       << " wal_archive_age_seals=" << age_seals_.load(std::memory_order_relaxed)
        << " wal_archive_failures=" << failures_.load(std::memory_order_relaxed)
        << " wal_archive_blocking=" << (blocking() ? 1 : 0);
     // Last in the block, and only while failing: the one free-text field,

@@ -62,8 +62,29 @@ StatusOr<const SysColumnRow*> Schema::FindColumn(std::string_view name,
     return match;
 }
 
-std::optional<std::uint32_t> EmbeddedKeyColumnBits(std::uint32_t type_val) {
+std::optional<std::uint32_t> MaxKeyBoundBits(std::uint32_t type_val) {
     switch (type_val) {
+        case kTypeValInt8:
+            return 7;
+        case kTypeValInt16:
+            return 15;
+        case kTypeValInt32:
+            return 31;
+        case kTypeValInt64:
+        case kTypeValUint64:
+            return kEmbeddedKeyMaxBits;
+        default:
+            return std::nullopt;
+    }
+}
+
+std::optional<std::uint32_t> EmbeddedKeyColumnBits(const SysColumnRow& col) {
+    if (col.key_bits != 0) {
+        const std::optional<std::uint32_t> most = MaxKeyBoundBits(col.type_val);
+        if (!most.has_value() || col.key_bits > *most) return std::nullopt;
+        return col.key_bits;
+    }
+    switch (col.type_val) {
         case kTypeValInt8:
         case kTypeValBool:
             return 8;
@@ -83,7 +104,7 @@ bool KeyEmbeds(std::span<const SysColumnRow> key_cols) {
     for (const SysColumnRow& col : key_cols) {
         // A position the catalog row's one byte cannot name does not embed.
         if (col.pos == 0 || col.pos > 0xFF) return false;
-        const std::optional<std::uint32_t> bits = EmbeddedKeyColumnBits(col.type_val);
+        const std::optional<std::uint32_t> bits = EmbeddedKeyColumnBits(col);
         if (!bits.has_value()) return false;
         total += *bits;
     }
@@ -167,6 +188,14 @@ bool SchemaCanSpill(const Schema& schema) noexcept {
     return false;
 }
 
+Status CheckVectorLen(const SysColumnRow& col) {
+    if (IsVectorLen(col.len)) return Status::OK();
+    return Status::Unsupported("column '" + std::string(NameView(col.name)) +
+                               "' is a vector whose description (" + std::to_string(col.len) +
+                               ") this build does not read: it holds 1 to " +
+                               std::to_string(kMaxVectorDimensions) + " float32 dimensions");
+}
+
 Status CheckDeclarableColumnTypes(const Schema& schema) {
     for (const auto& col : schema.columns) {
         // A declared varchar or bytea cell width, checked at the catalog's own door
@@ -186,7 +215,9 @@ Status CheckDeclarableColumnTypes(const Schema& schema) {
         // A varchar's `len` of 0 is not unset: it is "the instance's
         // width", which every pre-v2.5.0 column carries, so only a
         // *declared* width is checked.
-        if (IsTaggedCellType(col.type_val) && col.len != 0) {
+        if (col.type_val == kTypeValVector) {
+            if (Status s = CheckVectorLen(col); !s.ok()) return s;
+        } else if (IsTaggedCellType(col.type_val) && col.len != 0) {
             if (Status s = storage::CheckInlineCellWidth(col.len); !s.ok()) {
                 return s.WithContext("column '" + std::string(NameView(col.name)) + "'");
             }

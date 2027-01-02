@@ -20,6 +20,7 @@
 #include "kds/catalog/well_known.hpp"
 #include "kds/exec/row_codec.hpp"
 #include "kds/exec/type_literals.hpp"
+#include "kds/exec/vector_distance.hpp"
 #include "kds/parser/kept_parse.hpp"
 #include "kds/storage/varheap.hpp"
 
@@ -52,6 +53,7 @@ bool IsText(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kText; }
 bool IsFloat(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kFloat; }
 bool IsInterval(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kInterval; }
 bool IsBytes(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kBytes; }
+bool IsVector(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kVector; }
 bool IsDateType(const SetType& t) { return t.concrete() && t.type_val == kTypeValDate; }
 bool IsTimestampType(const SetType& t) { return t.concrete() && t.type_val == kTypeValTimestamp; }
 bool IsIntervalType(const SetType& t) { return t.concrete() && IsInterval(t.type_val); }
@@ -60,10 +62,10 @@ SetType Concrete(std::uint32_t type_val, std::uint32_t len) {
     SetType t;
     t.kind = SetType::Kind::kConcrete;
     t.type_val = type_val;
-    // Only char and decimal read `len`; anywhere else it is a stored width
-    // nothing consults, and comparing it would make two int64 columns two
-    // types.
-    t.len = (type_val == kTypeValChar || IsDecimal(type_val)) ? len : 0;
+    // Only char, decimal and vector read `len`, a vector its N and never its
+    // place; anywhere else it is a stored width nothing consults, and comparing
+    // it would make two int64 columns two types.
+    t.len = type_val == kTypeValChar ? len : catalog::TypeModOf(type_val, len);
     return t;
 }
 
@@ -74,10 +76,12 @@ SetType Untyped(SetType::Kind kind) {
 }
 
 // Exact type identity (BJ-Q2 (b)). A char's width is a per-row check, not a
-// type, so only a decimal's (precision, scale) is compared.
+// type, so only a decimal's (precision, scale) and a vector's N are compared
+// (`catalog::TypeModOf`): a scope may hand in a column's raw `len`, in which a
+// vector's place is and its type is not.
 bool SameType(const SetType& a, const SetType& b) {
-    if (a.type_val != b.type_val) return false;
-    return !IsDecimal(a.type_val) || a.len == b.len;
+    return a.type_val == b.type_val &&
+           catalog::TypeModOf(a.type_val, a.len) == catalog::TypeModOf(b.type_val, b.len);
 }
 
 // A value of `got` stands where `want` is expected: the same type, or both
@@ -149,6 +153,9 @@ std::string_view FunctionName(SetFunction f) {
         case SetFunction::kNow: return "now";
         case SetFunction::kCurrentDate: return "current_date";
         case SetFunction::kDate: return "date";
+        case SetFunction::kL2Distance: return "l2_distance";
+        case SetFunction::kCosineDistance: return "cosine_distance";
+        case SetFunction::kInnerProduct: return "inner_product";
         case SetFunction::kNone: break;
     }
     return "function";
@@ -166,12 +173,12 @@ Status CannotApply(ExprOp op, std::uint32_t at, const SetType& a, const SetType&
 }
 
 // `[quiet-wrong]` The operators and calls that put their operands in an
-// order, over intervals: refused (types.md §2e).
+// order, over a type that has none: refused (`HasNoOrder`).
 Status CheckOrdered(ExprOp op, const SetType& t, std::uint32_t at) {
     const bool orders = op == ExprOp::kLt || op == ExprOp::kLe || op == ExprOp::kGt ||
                         op == ExprOp::kGe || op == ExprOp::kGreatest || op == ExprOp::kLeast;
-    if (!orders || !IsIntervalType(t)) return Status::OK();
-    return IntervalHasNoOrder(std::string(OpText(op)), At(at));
+    if (!orders || !t.concrete() || !catalog::IsUnorderedType(t.type_val)) return Status::OK();
+    return HasNoOrder(t.type_val, std::string(OpText(op)), At(at));
 }
 
 bool IsComparison(ExprOp op) { return op >= ExprOp::kEq && op <= ExprOp::kGe; }
@@ -232,7 +239,8 @@ bool CastAdmitted(TypeFamily from, TypeFamily to) {
         case TypeFamily::kBool: return to == TypeFamily::kBool;
         case TypeFamily::kUuid:
         case TypeFamily::kInterval:
-        case TypeFamily::kBytes: return to == TypeFamily::kText || to == from;
+        case TypeFamily::kBytes:
+        case TypeFamily::kVector: return to == TypeFamily::kText || to == from;
         case TypeFamily::kOther: return false;
     }
     return false;
@@ -274,6 +282,15 @@ StatusOr<SetType> CastTarget(const parser::TypeSpec& spec) {
                 where());
         }
         return Concrete(name == "varchar" ? kTypeValVarchar : catalog::kTypeValBytea, 0);
+    }
+    if (name == "vector") {
+        if (!spec.has_width || !catalog::IsVectorDimensions(spec.width)) {
+            return Status::InvalidArgument(
+                "a vector needs its dimensions, vector(N) of 1 to " +
+                std::to_string(catalog::kMaxVectorDimensions) +
+                (spec.has_width ? At(spec.arg_byte_offset) : where()));
+        }
+        return Concrete(catalog::kTypeValVector, spec.width);
     }
     if (name == "char") {
         const std::uint32_t width = spec.has_width ? spec.width : 1;
@@ -521,11 +538,12 @@ private:
                 break;
             case SetType::Kind::kString:
                 // A string literal is what a date, a timestamp, a uuid, an
-                // interval, a bytea, a decimal or a float64 is written as
+                // interval, a bytea, a vector, a decimal or a float64 is written as
                 // (types.md TY7): the encode's own parse judges it.
                 if (want.type_val == kTypeValDate || want.type_val == kTypeValTimestamp ||
                     want.type_val == catalog::kTypeValUuid || IsInterval(want.type_val) ||
-                    IsBytes(want.type_val) || IsDecimal(want.type_val) || IsFloat(want.type_val)) {
+                    IsBytes(want.type_val) || IsVector(want.type_val) ||
+                    IsDecimal(want.type_val) || IsFloat(want.type_val)) {
                     if (Status s = CoerceLiteralToColumn(col, n.literal); !s.ok()) {
                         return DoesNotFit(s);
                     }
@@ -949,6 +967,34 @@ private:
                 n->type = Concrete(kTypeValDate, 0);
                 break;
             }
+            case SetFunction::kL2Distance:
+            case SetFunction::kCosineDistance:
+            case SetFunction::kInnerProduct: {
+                // `[quiet-wrong]` Both are of one N (R4): the first that has one
+                // gives it to the other, a literal's count being held to it.
+                const auto typed = std::find_if(
+                    n->args.begin(), n->args.end(), [](const Node& a) {
+                        return a->type.concrete() && IsVector(a->type.type_val);
+                    });
+                if (typed == n->args.end()) {
+                    for (std::size_t i = 0; i < n->args.size(); ++i) {
+                        const SetType& t = n->args[i]->type;
+                        if (t.kind != SetType::Kind::kString && t.kind != SetType::Kind::kNull) {
+                            return Wrong(i, "a vector");
+                        }
+                    }
+                    return Status::InvalidArgument(
+                        name + " takes its number of dimensions from a vector column or from "
+                               "CAST('<text>' AS vector(N)), and is given neither" +
+                        At(e.byte_offset));
+                }
+                const SetType want = (*typed)->type;
+                for (auto& a : n->args) {
+                    if (Status s = ResolveExactly(*a, want); !s.ok()) return s;
+                }
+                n->type = Concrete(catalog::kTypeValFloat, 0);
+                break;
+            }
             case SetFunction::kCurrentDate:
             case SetFunction::kNone: break;
         }
@@ -1022,7 +1068,13 @@ private:
             }
             if (!s.ok()) return s;
         }
-        if (!CastAdmitted(TypeFamilyOf(child->type.type_val), TypeFamilyOf(target.value().type_val))) {
+        // `[quiet-wrong]` One vector becomes another only as itself: nothing is
+        // cut and nothing padded, so two Ns are refused here (TYPE-AC-001, R4).
+        const bool another_n = IsVector(child->type.type_val) &&
+                               IsVector(target.value().type_val) &&
+                               !SameType(child->type, target.value());
+        if (another_n || !CastAdmitted(TypeFamilyOf(child->type.type_val),
+                                       TypeFamilyOf(target.value().type_val))) {
             return Status::InvalidArgument("CAST from " + SetTypeName(child->type) + " to " +
                                            SetTypeName(target.value()) + " is not supported" +
                                            At(e.op_byte_offset));
@@ -1603,6 +1655,8 @@ private:
                        ? 0
                        : 1;
         }
+        // Equal or not, as an interval's.
+        if (IsVector(t.type_val)) return a.str_val == b.str_val ? 0 : 1;
         auto x = NumberOf(a, t);
         if (!x.ok()) return x.status();
         auto y = NumberOf(b, t);
@@ -1721,12 +1775,14 @@ private:
             case TypeFamily::kTimestamp:
             case TypeFamily::kInterval:
             case TypeFamily::kBytes:
+            case TypeFamily::kVector:
             case TypeFamily::kUuid: {
                 if (source == target) return v;
                 parser::AstValue out;
                 if (source == TypeFamily::kText) {
                     catalog::SysColumnRow col{};
                     col.type_val = to.type_val;
+                    col.len = to.len;  // a vector's N
                     out = v;
                     out.type = ValueType::kStr;
                     if (Status s = CoerceLiteralToColumn(col, out); !s.ok()) {
@@ -2183,8 +2239,22 @@ private:
                                                                            : v[0].int_val;
                 return out;
             }
+            case SetFunction::kL2Distance: return Distance(VectorDistance::kL2, v[0], v[1], e);
+            case SetFunction::kCosineDistance:
+                return Distance(VectorDistance::kCosine, v[0], v[1], e);
+            case SetFunction::kInnerProduct:
+                return Distance(VectorDistance::kInnerProduct, v[0], v[1], e);
             default: return Status::Corruption("a function the evaluator does not know");
         }
+    }
+
+    static StatusOr<parser::AstValue> Distance(VectorDistance distance, const parser::AstValue& a,
+                                               const parser::AstValue& b, const TypedSetExpr& e) {
+        auto value = DistanceOf(distance, a.str_val, b.str_val);
+        if (!value.ok()) {
+            return value.status().WithMessage(value.status().message() + At(e.op_byte_offset));
+        }
+        return FloatValue(Float64Bits(value.value()));
     }
 
     // A decimal string as an unscaled value and its number of places, through
@@ -2570,6 +2640,8 @@ std::string SetTypeName(const SetType& t) {
         case catalog::kTypeValFloat: return "float64";
         case catalog::kTypeValInterval: return "interval";
         case catalog::kTypeValBytea: return "bytea";
+        case catalog::kTypeValVector:
+            return "vector(" + std::to_string(catalog::VectorDimensionsOf(t.len)) + ")";
         case kTypeValDecimal:
         case kTypeValDecimalWide:
             // Both spell `decimal(p,s)`: the wide type is not a name a

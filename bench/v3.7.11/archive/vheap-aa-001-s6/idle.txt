@@ -1,0 +1,5 @@
+Fri Jan  1 02:04:54 AM EST 2027
+Fri Jan  1 02:05:32 AM EST 2027
+idle A: CPU us a second, median 25,176, 22,519 to 26,495
+idle A2: CPU us a second, median 24,646, 21,931 to 25,656
+idle B: CPU us a second, median 26,594, 26,210 to 28,346

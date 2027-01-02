@@ -125,7 +125,8 @@ std::string Workload::NextName() {
     const bool chained = long_values_ && rng_.Below(12) == 0;
     const std::size_t len = chained ? 8145 + rng_.Below(30000)
                             : rng_.Chance(35)
-                                ? 80 + rng_.Below(240)   // spilled
+                                ? 80 + rng_.Below(240) / 120 * 120  // spilled, one of two
+                                                                    // lengths, so a slot meets its next value
                                 : rng_.Below(45);        // inline, empty included
     std::string out;
     out.reserve(len);
@@ -133,6 +134,30 @@ std::string Workload::NextName() {
         out.push_back(static_cast<char>('a' + rng_.Below(26)));
     }
     return out;
+}
+
+// Each element from a hash of `letters` and its place, in quarters, so a float32
+// holds it and the text is the one the engine renders.
+std::string Workload::Named(std::string letters) const {
+    if (!vectors_) return letters;
+    std::uint64_t h = 0xCBF29CE484222325ULL;
+    const auto mix = [&](std::uint64_t byte) { h = (h ^ byte) * 0x100000001B3ULL; };
+    for (const char c : letters) mix(static_cast<unsigned char>(c));
+    std::string out = "[";
+    for (std::size_t i = 0; i < kVectorNameDimensions; ++i) {
+        mix(i & 0xFF);
+        const std::uint64_t quarters = (h >> 32) % 8000;
+        static constexpr const char* kFraction[] = {"", ".25", ".5", ".75"};
+        if (i != 0) out += ',';
+        if (quarters != 0 && (h >> 31 & 1) != 0) out += '-';
+        out += std::to_string(quarters / 4) + kFraction[quarters % 4];
+    }
+    return out + "]";
+}
+
+std::string Workload::NameType(bool in_row) const {
+    if (!vectors_) return "varchar";
+    return "vector(" + std::to_string(kVectorNameDimensions) + (in_row ? ") IN ROW" : ") OUT OF ROW");
 }
 
 Workload::Table& Workload::PickTableMutable() {
@@ -202,7 +227,7 @@ Op Workload::Insert(Table& table) {
     op.kind = Op::Kind::kInsert;
     op.table = table.name;
     op.v = NextValue();
-    op.name = NextName();
+    op.name = Named(NextName());
     // Named columns, so a column cycle (`AlterColumn`) never shifts them.
     op.sql = "INSERT INTO " + table.name + " (v, name) VALUES (" + std::to_string(op.v) + ", '" +
              op.name + "')";
@@ -249,7 +274,7 @@ Op Workload::InsertNamed(Table& table) {
     op.table = table.name;
     op.key = key;
     op.v = NextValue();
-    op.name = NextName();
+    op.name = Named(NextName());
     op.sql = "INSERT INTO " + table.name + " (id, v, name) VALUES (" + std::to_string(key) +
              ", " + std::to_string(op.v) + ", '" + op.name + "')";
     return op;
@@ -263,7 +288,7 @@ Op Workload::Update(const Table& table) {
     op.set_name = rng_.Chance(40);
     op.sql = "UPDATE " + table.name + " SET ";
     if (op.set_name) {
-        op.name = NextName();
+        op.name = Named(NextName());
         op.sql += "name = '" + op.name + "'";
     } else {
         op.v = NextValue();
@@ -361,7 +386,7 @@ std::optional<Op> Workload::HotOp() {
             return op;
         case 2:
             op.kind = Op::Kind::kInsertNamed;
-            op.name = "hot" + key;
+            op.name = Named("hot" + key);
             op.sql = "INSERT INTO " + table + " (id, v, name) VALUES (" + key + ", " +
                      std::to_string(op.v) + ", '" + op.name + "')";
             return op;
@@ -421,7 +446,7 @@ Op Workload::DataOp() {
     op.table = table.name;
     op.v = NextValue();
     op.sql = std::string("SELECT ") + kReadColumns + " FROM " + table.name + " WHERE v = " + std::to_string(op.v);
-    if (heap_ && query_rng_.Chance(50)) {
+    if (heap_ && query_rng_.Chance(50) && !vectors_) {
         op.sql += " ORDER BY name";
         return op;  // a locking read takes no such order (I11a)
     }
@@ -451,10 +476,12 @@ Op Workload::AlterColumn() {
     op.table = table.name;
     op.key = column_rng_.Below(4);
     switch (op.key) {
-        case kStepAdd: op.sql = "ALTER TABLE " + table.name + " ADD COLUMN x varchar(16) NULL"; break;
+        case kStepAdd: op.sql = "ALTER TABLE " + table.name + " ADD COLUMN x " +
+                                 (vectors_ ? NameType(false) : "varchar(16)") + " NULL"; break;
         case kStepFill:
-            op.sql = "UPDATE " + table.name + " SET x = 'a-value-longer-than-thirteen-" +
-                     std::to_string(column_rng_.Below(1000)) + "'";
+            op.sql = "UPDATE " + table.name + " SET x = '" +
+                     Named("a-value-longer-than-thirteen-" +
+                           std::to_string(column_rng_.Below(1000))) + "'";
             break;
         case kStepDrop: op.sql = "ALTER TABLE " + table.name + " DROP COLUMN x"; break;
         default: op.sql = "PURGE DROPPED COLUMNS FROM " + table.name; break;
@@ -468,8 +495,13 @@ Op Workload::ConvertColumn() {
     Op op;
     op.kind = Op::Kind::kConvertColumn;
     op.table = table.name;
-    op.sql = "ALTER TABLE " + table.name + " ALTER COLUMN v TYPE " +
-             (column_rng_.Chance(50) ? "int32" : "int64");
+    // With `vectors_`, `name` out of the row and a text in turn: the text is the
+    // vector's own, so the oracle holds one value for both.
+    const bool name = vectors_ && column_rng_.Chance(50);
+    const bool first = column_rng_.Chance(50);
+    op.sql = "ALTER TABLE " + table.name + " ALTER COLUMN " +
+             (name ? "name TYPE " + (first ? std::string("varchar(16)") : NameType(false))
+                   : std::string("v TYPE ") + (first ? "int32" : "int64"));
     return op;
 }
 
@@ -490,11 +522,13 @@ Op Workload::Next() {
         // so a few hundred rows make the run of leaves a queue empties
         // (BTREE-AB-001-S5; at the default width a relation of these runs
         // stays within two leaves). Those seeds' btree names never spill.
+        const std::string type = vectors_ ? NameType((&table - tables_.data()) % 2 == 0)
+                                 : queue_deletes_ && !table.heap ? "varchar(512)"
+                                                                 : "varchar";
         const std::string spare = conversions_ ? ") SPARE 3" : ") SPARE 1";
         op.sql = table.heap ? "CREATE TABLE " + table.name +
-                                  " (id int64 PRIMARY KEY, v int64, name varchar" + spare + " HEAP"
-                            : "CREATE TABLE " + table.name + " (id int64, v int64, name varchar" +
-                                  (queue_deletes_ ? "(512)" : "") + spare;
+                                  " (id int64 PRIMARY KEY, v int64, name " + type + spare + " HEAP"
+                            : "CREATE TABLE " + table.name + " (id int64, v int64, name " + type + spare;
         return op;
     }
     if (shapes_ && constrained_ddl_ < kConstrainedDdl && !in_txn_) return ConstrainedDdl();
@@ -630,7 +664,7 @@ Op Workload::Query(bool ddl) {
     if (index && indexed_.insert(a.name).second) {
         op.kind = Op::Kind::kCreateIndex;
         op.sql = "CREATE INDEX " + a.name + "_v ON " + a.name +
-                 (heap_ && query_rng_.Chance(50) ? " (v, name)" : " (v)");
+                 (heap_ && query_rng_.Chance(50) && !vectors_ ? " (v, name)" : " (v)");
         return op;
     }
     if (index) {
@@ -695,15 +729,15 @@ Op Workload::ConstrainedDdl() {
             // A declared-Keystone heap is a parent as a btree is (DN-Q5 (a)).
             op.sql = std::string("CREATE TABLE ") + kFkParent +
                      (heap_ || storage_rng_.Below(2) == 1
-                          ? " (id int64 PRIMARY KEY, v int64, name varchar) SPARE 1 HEAP"
-                          : " (id int64, v int64, name varchar) SPARE 1");
+                          ? " (id int64 PRIMARY KEY, v int64, name " + NameType(true) + ") SPARE 1 HEAP"
+                          : " (id int64, v int64, name " + NameType(true) + ") SPARE 1");
             return op;
         case 2:
             op.kind = Op::Kind::kCreateTable;
             op.table = kAsserted;
             op.sql = std::string("CREATE TABLE ") + kAsserted +
-                     (heap_ ? " (id int64 PRIMARY KEY, v int64, name varchar) SPARE 1 HEAP"
-                            : " (id int64, v int64, name varchar) SPARE 1");
+                     (heap_ ? " (id int64 PRIMARY KEY, v int64, name " + NameType(true) + ") SPARE 1 HEAP"
+                            : " (id int64, v int64, name " + NameType(true) + ") SPARE 1");
             return op;
         case 1:
             op.kind = Op::Kind::kCreateTable;
@@ -711,7 +745,7 @@ Op Workload::ConstrainedDdl() {
             op.sql = std::string("CREATE TABLE ") + kFkChild +
                      (heap_ ? " (id int64 PRIMARY KEY, v int64 REFERENCES "
                             : " (id int64, v int64 REFERENCES ") +
-                     kFkParent + ", name varchar) SPARE 1" + (heap_ ? " HEAP" : "");
+                     kFkParent + ", name " + NameType(false) + ") SPARE 1" + (heap_ ? " HEAP" : "");
             return op;
         case 3:
             op.kind = Op::Kind::kCreateAssertion;
@@ -721,15 +755,15 @@ Op Workload::ConstrainedDdl() {
             return op;
         default:
             // The keyed relation (DR-S2): a composite primary key over a
-            // hidden Keystone - a unique index beside it, on a heap or, one
-            // time in two, on a btree (DR-S3d), where the key does not
-            // embed and the relation keeps its delete-marked rows. The
-            // oracle's rule is one for both: the key is a value.
+            // hidden Keystone - a unique index beside it on a heap or, one
+            // time in two, the row's id on a btree (KEY-AB-001), where `g`
+            // takes 32 of its 52 bits and `id` 20. The oracle's rule is one
+            // for both: the key is a value.
             op.kind = Op::Kind::kCreateTable;
             op.table = kKeyed;
             op.sql = std::string("CREATE TABLE ") + kKeyed +
-                     " (g int32, id int64, v int64, name varchar, PRIMARY KEY (g, id))" +
-                     (keyed_rng_.Chance(50) || heap_ ? " HEAP" : " BTREE");
+                     " (g int32, id int64, v int64, name " + NameType(false) + ", PRIMARY KEY (g, id" +
+                     (keyed_rng_.Chance(50) || heap_ ? ")) HEAP" : " BITS 20)) BTREE");
             return op;
     }
 }
@@ -740,7 +774,7 @@ Op Workload::KeyedOp() {
     // Short, and one in eight long enough to spill (`NextName`'s reason).
     const auto name = [&] {
         const bool spilled = r.Chance(12);
-        const std::size_t len = spilled ? 200 + r.Below(200) : 1 + r.Below(6);
+        const std::size_t len = spilled ? 200 + r.Below(200) / 100 * 100 : 1 + r.Below(6);
         return std::string(len, static_cast<char>('a' + r.Below(26)));
     };
     const std::string group = std::to_string(kKeyedGroup);
@@ -754,7 +788,7 @@ Op Workload::KeyedOp() {
         op.kind = Op::Kind::kInsertKeyed;
         op.key = key();
         op.v = r.Range(0, 9);
-        op.name = name();
+        op.name = Named(name());
         op.sql = std::string("INSERT INTO ") + kKeyed + " (g, id, v, name) VALUES (" + group +
                  ", " + std::to_string(op.key) + ", " + std::to_string(op.v) + ", '" + op.name +
                  "')";
@@ -780,7 +814,7 @@ Op Workload::KeyedOp() {
         // By value: the walk, beside the keyed writes.
         op.kind = Op::Kind::kUpdate;
         op.set_name = true;
-        op.name = name();
+        op.name = Named(name());
         op.pred_v = r.Range(0, 9);
         op.sql = std::string("UPDATE ") + kKeyed + " SET name = '" + op.name + "' WHERE v = " +
                  std::to_string(op.pred_v);
@@ -808,7 +842,7 @@ Op Workload::AssertedTxnWrite() {
     if (roll < 50) {
         op.kind = Op::Kind::kInsert;
         op.v = r.Range(0, 4);
-        op.name = std::string(1, static_cast<char>('a' + r.Below(26)));
+        op.name = Named(std::string(1, static_cast<char>('a' + r.Below(26))));
         op.sql = "INSERT INTO " + asserted.name + " (v, name) VALUES (" + std::to_string(op.v) +
                  ", '" + op.name + "')";
         ++asserted.inserted;
@@ -846,7 +880,7 @@ Op Workload::ConstrainedOp() {
         op.kind = Op::Kind::kInsert;
         op.table = t.name;
         op.v = v;
-        op.name = name();
+        op.name = Named(name());
         op.sql = "INSERT INTO " + t.name + " (v, name) VALUES (" + std::to_string(op.v) + ", '" +
                  op.name + "')";
         ++t.inserted;

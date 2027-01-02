@@ -1,10 +1,8 @@
 #include "kds/wal/redo.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
-#include <optional>
-#include <map>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -23,25 +21,6 @@
 
 namespace kds::wal {
 namespace {
-
-// Pages the store could not load because their checksum failed. Their
-// records are skipped until an FPI restores them; one still here when the
-// scan ends is the failure the FPI was supposed to prevent.
-using PoisonedPages = std::set<PageId>;
-
-bool IsAssertionRecord(RecordType type) noexcept {
-    switch (type) {
-        case RecordType::kAssertReserve:
-        case RecordType::kAssertCommit:
-        case RecordType::kAssertRollback:
-        case RecordType::kAssertBuild:
-        case RecordType::kAssertDrop:
-        case RecordType::kAssertPending:
-            return true;
-        default:
-            return false;
-    }
-}
 
 // A record with no page target changes no page: transaction boundaries and
 // checkpoint control. Analysis read them; redo has nothing to apply.
@@ -230,6 +209,20 @@ Status ApplyVarHeapAppend(std::span<std::byte, kPageSize> page, const DecodedRec
     return varheap::PageWriteAt(page, decoded.value().fields.slot, decoded.value().value);
 }
 
+Status ApplyVarHeapRefill(std::span<std::byte, kPageSize> page, const DecodedRecord& record) {
+    auto decoded = DecodeVarHeapAppend(record.payload);
+    if (!decoded.ok()) return decoded.status();
+    const std::uint16_t slot = decoded.value().fields.slot;
+    // Re-application, reachable as ApplyVarHeapAppend's is: the value is there
+    // and the page's LSN is not. The same bytes, or the record is refused.
+    if (auto held = varheap::PageRead(page, slot);
+        held.ok() && std::ranges::equal(held.value(), decoded.value().value)) {
+        return Status::OK();
+    }
+    return varheap::PageRefill(page, slot, decoded.value().value,
+                               /*superseded=*/record.type() == RecordType::kVarHeapReplace);
+}
+
 Status ApplyVarHeapRelease(std::span<std::byte, kPageSize> page, const DecodedRecord& record) {
     auto decoded = DecodeVarHeapRelease(record.payload);
     if (!decoded.ok()) {
@@ -373,6 +366,8 @@ Applier ApplierFor(RecordType type) noexcept {
         case RecordType::kUndoWrite: return ApplyUndoWrite;
         case RecordType::kVarHeapAppend: return ApplyVarHeapAppend;
         case RecordType::kVarHeapRelease: return ApplyVarHeapRelease;
+        case RecordType::kVarHeapRefill:
+        case RecordType::kVarHeapReplace: return ApplyVarHeapRefill;
         case RecordType::kIndexInsert: return ApplyIndexInsert;
         case RecordType::kAnchorUpdate: return ApplyAnchorUpdate;
         case RecordType::kAnchorSlotRemove: return ApplyAnchorSlotRemove;
@@ -431,7 +426,79 @@ Status CheckUpdateRowPages(const UpdateRowPair& pair, const std::byte* undo,
     return Status::OK();
 }
 
+// The four `ASSERT_*` kinds that change the page they name. A pending
+// record names an entry it does not touch, and a drop names a root.
+bool WritesAssertionPage(RecordType type) noexcept {
+    return IsAssertionRecord(type) && type != RecordType::kAssertPending &&
+           type != RecordType::kAssertDrop;
+}
+
+auto CopyImage(std::span<const std::byte> image) {
+    return [image](std::span<std::byte, kPageSize> page) {
+        std::memcpy(page.data(), image.data(), kPageSize);
+        return Status::OK();
+    };
+}
+
 }  // namespace
+
+Status ApplyAssertionPage(std::span<std::byte, kPageSize> page, const DecodedRecord& record) {
+    using storage::cabin::BoundCabinEntry;
+    using storage::cabin::kEntryBytes;
+    auto opened = storage::cabin::BoundCabinPage::Open(page);
+    if (!opened.ok()) return opened.status().WithContext("assert replay: opening the entry page");
+    storage::cabin::BoundCabinPage& view = opened.value();
+
+    switch (record.type()) {
+        case RecordType::kAssertReserve:
+        case RecordType::kAssertBuild: {
+            auto decoded = DecodeAssertEntry(record.payload);
+            if (!decoded.ok()) return decoded.status();
+            const DecodedAssertEntry& d = decoded.value();
+            if (d.fields.entry_len != kEntryBytes) {
+                return Status::Corruption("assert replay: entry is " +
+                                          std::to_string(d.fields.entry_len) +
+                                          " bytes, the format is " + std::to_string(kEntryBytes));
+            }
+            const BoundCabinEntry entry = storage::cabin::DecodeEntry(
+                std::span<const std::byte, kEntryBytes>(d.entry.data(), kEntryBytes));
+            const std::uint16_t count = view.entry_count();
+            if (d.fields.index > count) {
+                return Status::Corruption("assert replay: entry index " +
+                                          std::to_string(d.fields.index) +
+                                          " is past the append point " + std::to_string(count));
+            }
+            if (d.fields.index == count) {
+                auto at = view.Append(entry);
+                return at.status().WithContext("assert replay: appending the entry");
+            }
+            // Already on the page: a fold that restores the directory over a
+            // page flushed after the write. The bytes are the same bytes.
+            return view.Write(d.fields.index, entry)
+                .WithContext("assert replay: rewriting the entry");
+        }
+        case RecordType::kAssertCommit: {
+            auto decoded = DecodeAssertCommit(record.payload);
+            if (!decoded.ok()) return decoded.status();
+            for (std::uint16_t i = 0; i < decoded.value().fields.count; ++i) {
+                if (Status s = view.ClearReserved(decoded.value().index_at(i)); !s.ok()) {
+                    return s.WithContext("assert replay: clearing the reserved flag");
+                }
+            }
+            return Status::OK();
+        }
+        case RecordType::kAssertRollback: {
+            auto decoded = DecodeAssertRollback(record.payload);
+            if (!decoded.ok()) return decoded.status();
+            return view.MarkOrphaned(decoded.value().fields.index)
+                .WithContext("assert replay: marking the entry orphaned");
+        }
+        default:
+            return Status::InvalidArgument(std::string("assert replay: ") +
+                                           RecordTypeName(record.type()) +
+                                           " changes no assertion page");
+    }
+}
 
 StatusOr<UpdateRowPair> SplitUpdateRow(const DecodedRecord& record, std::vector<std::byte>& undo_buf,
                                        std::vector<std::byte>& row_buf, bool rebuilt) {
@@ -506,301 +573,290 @@ StatusOr<UpdateRowPair> SplitUpdateRow(const DecodedRecord& record, std::vector<
     return pair;
 }
 
+// One page's share of one record: the load (or the creation a
+// whole-page record may make), the poison and `page_lsn` gates, `apply`,
+// and the stamp. **No record is skipped before the load**: every record
+// read here is at or above its page's entry in `analysis.dirty_pages`
+// (redo.hpp, "What the caller owes"), so `page_lsn` is the one gate. A
+// record names one page in its envelope, except BTREE_SPLIT, whose
+// payload names every page it writes and which runs this once per page
+// (BD-R12).
+Status RedoPass::ApplyPage(const DecodedRecord& record, PageId page_id, bool is_image,
+                           FunctionRef<Status(std::span<std::byte, kPageSize>)> apply) {
+    // A page the log names may not exist in the store at all - the
+    // crash can have lost the allocation that created it. PAGE_INIT and
+    // an image both describe a whole page, so either can create one;
+    // anything else needs the page to be there already.
+    // Dynamic extent while the branches below decide *which* page this
+    // is, narrowed to the fixed extent once past them. A
+    // `span<byte, kPageSize>` cannot be declared here and assigned
+    // there: a fixed-extent span has no default constructor.
+    std::span<std::byte> page_bytes;
+    // The pin outlives the branch that took it. A `PageRef` local
+    // declared inside one of the `CreateAt` arms below would unpin at
+    // that arm's closing brace, leaving `page_bytes` pointing into a
+    // frame nothing holds (page.md §3's pin model).
+    storage::PageRef created_ref;
+    bool healing = false;  // this record is laid over a torn page
+    // **A whole-page record heals a tear** (page.md §10): an image, and a
+    // PAGE_INIT (DB), which formats a zeroed page as its creation did.
+    // A page created and never copied owes no image (the store's
+    // `Frame::owes_image`), and its PAGE_INIT is in this replay range:
+    // the last anchor's publish either wrote and synced it or left it,
+    // and it leaves a created frame only once a whole-page record's
+    // stamp cleared its creation mark (`DevicePageStore::Frame::
+    // never_landed`, WAL-AF-002-S2) with recLSN at or above the run's
+    // begin record - so that record, at or above the recLSN, is at or
+    // above the redo start. The PAGE_INIT and every record after it
+    // rebuild it. **Every
+    // PAGE_INIT applier is a whole-page format** - `FormatPage` zeroes the
+    // page, and the heap, var-heap and Bound Cabin formats go through it -
+    // so a PAGE_INIT laid over a torn page yields what replaying it over
+    // an untorn one does, a re-format in place (the undo recycle)
+    // included.
+    const bool heals = is_image || record.type() == RecordType::kPageInit;
+    auto got = store_.Get(page_id);
+    if (got.ok()) {
+        page_bytes = got.value().bytes();
+    } else if (got.status().code() == StatusCode::kCorruption) {
+        // Checksum failure. Held, not failed: a whole-page record later
+        // in the stream is exactly what heals this (page.md §10). The id
+        // is allocated and its bytes are not zeros, which `CreateAt`
+        // refuses as in use; `CreateOverTorn` takes it.
+        if (!heals) {
+            poisoned_.insert(page_id);
+            return Status::OK();
+        }
+        auto created = store_.CreateOverTorn(page_id);
+        if (!created.ok()) {
+            return created.status();
+        }
+        created_ref = std::move(created.value());
+        page_bytes = created_ref.bytes();
+        healing = true;
+    } else if (record.type() == RecordType::kPageInit || is_image) {
+        auto created = store_.CreateAt(page_id);
+        if (!created.ok()) {
+            return created.status();
+        }
+        created_ref = std::move(created.value());
+        page_bytes = created_ref.bytes();
+        ++stats_.pages_created;
+    } else {
+        // Named, because "page id not found" alone says nothing about
+        // which record described a page nobody has. Every logged
+        // creation's first record is a PAGE_INIT or a page image (BF-S1's
+        // Census A, CREATE TABLE's three pages included), so this is
+        // reached by a page whose bit a reclaim cleared while the log
+        // still named it - which BF-R4's gate exists to rule out - or by
+        // damage.
+        return got.status().WithContext(
+            std::string("redo: ") + RecordTypeName(record.type()) + " at lsn " +
+            std::to_string(record.header.lsn) + " names page " + std::to_string(page_id) +
+            ", which the store does not hold and no PAGE_INIT or full page image in the "
+            "replay range creates");
+    }
+
+    // Every path that reaches here assigned a whole page.
+    const std::span<std::byte, kPageSize> page(page_bytes.data(), kPageSize);
+
+    // A page still poisoned is one no image has healed yet; its
+    // ordinary records cannot be applied to bytes nobody trusts.
+    if (poisoned_.count(page_id) != 0 && !heals) {
+        return Status::OK();
+    }
+
+    // No stream-stamp check: there is one log for the instance, and no
+    // branch reads the page's old stream stamp (BP-H5, `page_header.hpp`).
+    //
+    // RV5, the whole of idempotence. An image is gated too: a page
+    // already at or past this LSN does not need its image restored.
+    if (storage::GetPageLsn(page) >= record.header.lsn) {
+        ++stats_.skipped_by_lsn;
+        return Status::OK();
+    }
+
+    if (Status applied = apply(page); !applied.ok()) {
+        return applied.WithContext("redo of " + std::string(RecordTypeName(record.type())) +
+                                   " at lsn " + std::to_string(record.header.lsn) +
+                                   " on page " + std::to_string(page_id));
+    }
+    if (is_image) ++stats_.page_images;
+    if (heals) {
+        // Counted by what this record did - it was laid over a page that
+        // failed its checksum - and not by whether an earlier record had
+        // met the tear first (the audit's G33): a torn page whose first
+        // record in range is its image is healed all the same, and used
+        // to count as nothing. One heal either way: a poisoned page is
+        // never created, so its whole-page record arrives through the
+        // same arm.
+        poisoned_.erase(page_id);
+        if (healing) {
+            ++stats_.pages_healed;
+        }
+    }
+
+    // The page_lsn is what makes the next pass skip this record, and it
+    // must follow the mutation: a stamp written first would mark the
+    // page done for a change that then failed.
+    storage::SetPageLsn(page, record.header.lsn);
+    ++stats_.applied;
+    return Status::OK();
+}
+
+// **An UPDATE_ROW** (WAL-AE-001, proof §4): split into the UNDO_WRITE
+// and HEAP_OVERWRITE it stands for (R5's payload checks), then a
+// pre-pass reads each page through `apply_page`'s own gates without
+// laying it - a page torn, poisoned or at or past the record is not
+// admitted and not read - and checks the admitted ones (R5's page check,
+// Q3 (a)). Only then is each part laid through `apply_page`, the undo
+// page first, so a refusal changes neither page. The pre-pass's pins
+// are held across both parts.
+StatusOr<const std::byte*> RedoPass::Admit(PageId page_id, Lsn lsn, storage::PageRef& ref) {
+    auto got = store_.Get(page_id);
+    if (!got.ok()) {
+        // A torn page is poisoned by `apply_page` and its part skipped;
+        // any other failure is the refusal `apply_page` would give, given
+        // here before the other page is laid.
+        if (got.status().code() == StatusCode::kCorruption) return nullptr;
+        return got.status().WithContext("redo: UPDATE_ROW at lsn " + std::to_string(lsn) +
+                                        " names page " + std::to_string(page_id));
+    }
+    ref = std::move(got.value());
+    const std::span<std::byte, kPageSize> page(ref.bytes().data(), kPageSize);
+    if (poisoned_.count(page_id) != 0 || storage::GetPageLsn(page) >= lsn) return nullptr;
+    return page.data();
+}
+
+Status RedoPass::RedoUpdateRow(const DecodedRecord& record, bool rebuilt) {
+    auto pair = SplitUpdateRow(record, update_undo_payload_, update_row_payload_, rebuilt);
+    if (!pair.ok()) return pair.status();
+    const UpdateRowPair& p = pair.value();
+    storage::PageRef undo_ref;
+    storage::PageRef data_ref;
+    auto undo = Admit(p.undo.header.page_id, record.header.lsn, undo_ref);
+    if (!undo.ok()) return undo.status();
+    auto data = Admit(p.row.header.page_id, record.header.lsn, data_ref);
+    if (!data.ok()) return data.status();
+    if (Status s = CheckUpdateRowPages(p, undo.value(), data.value()); !s.ok()) {
+        return s.WithContext("redo: UPDATE_ROW at lsn " + std::to_string(record.header.lsn));
+    }
+    if (Status s = ApplyPage(p.undo, p.undo.header.page_id, /*is_image=*/false,
+                              [&](std::span<std::byte, kPageSize> page) {
+                                  return ApplyUndoWrite(page, p.undo);
+                              });
+        !s.ok()) {
+        return s;
+    }
+    return ApplyPage(p.row, p.row.header.page_id, /*is_image=*/false,
+                      [&](std::span<std::byte, kPageSize> page) {
+                          return ApplyHeapWrite(page, p.row);
+                      });
+}
+
+Status RedoPass::Visit(const DecodedRecord& record) {
+    ++stats_.records;
+    // Analysis refuses a retired kind first; redo refuses it too, so no
+    // caller that runs redo alone replays one (BP-R4).
+    if (IsRetiredRecordType(record.type())) {
+        return RetiredRecordRefusal("redo", record.type(), record.header.lsn);
+    }
+
+    if (TouchesNoPage(record.type())) {
+        ++stats_.no_page;
+        return Status::OK();
+    }
+    if (IsAssertionRecord(record.type())) {
+        // Not a mount's redo: `ASSERT_*` records are folded by assertion
+        // recovery (`exec/assertion_recover.hpp`, RC07).
+        if (!assertion_pages_ || !WritesAssertionPage(record.type())) return Status::OK();
+        return ApplyPage(record, record.header.page_id, /*is_image=*/false,
+                         [&](std::span<std::byte, kPageSize> page) {
+                             return ApplyAssertionPage(page, record);
+                         });
+    }
+    if (record.header.page_id == kInvalidPageId) {
+        ++stats_.no_page;
+        return Status::OK();
+    }
+
+    const PageId page_id = record.header.page_id;
+    if (record.type() == RecordType::kFullPageImage) {
+        auto image = DecodeFullPageImage(record.payload);
+        if (!image.ok()) {
+            return image.status();
+        }
+        return ApplyPage(record, page_id, /*is_image=*/true, CopyImage(image.value()));
+    }
+    if (record.type() == RecordType::kPackedPageImage) {
+        // Unpacked whole, into a buffer of this frame, before the page
+        // is touched: a refusal leaves the page as it was (DH-R2), and
+        // what is laid is an image like any other, a tear's heal
+        // included.
+        std::array<std::byte, kPageSize> unpacked;
+        if (Status s = DecodePackedPageImage(record.payload, unpacked); !s.ok()) {
+            return s.WithContext("redo: page " + std::to_string(page_id) + " at lsn " +
+                                 std::to_string(record.header.lsn));
+        }
+        return ApplyPage(record, page_id, /*is_image=*/true, CopyImage(unpacked));
+    }
+    if (IsPageListRecord(record.type())) {
+        // Whole or not at all is the record's CRC's to give (a torn
+        // record ends the log before it); here each page it names is
+        // applied through its own gates, as if it were an image of its
+        // own. A packed split's pages are all unpacked, into buffers of
+        // their own, before the first is laid (FY-R2): a refusal changes
+        // no page.
+        std::vector<std::byte> unpacked;
+        auto images = DecodeSplitPages(record.type(), record.payload, unpacked);
+        if (!images.ok()) {
+            return images.status();
+        }
+        for (const BtreeSplitImage& image : images.value()) {
+            if (Status s = ApplyPage(record, image.page_id, /*is_image=*/true,
+                                      CopyImage(image.image));
+                !s.ok()) {
+                return s;
+            }
+        }
+        return Status::OK();
+    }
+    // **A packed row record is read as its row kind** (GA-R6): its
+    // payload is rebuilt whole, into a buffer of this pass, before the
+    // page is touched, so a record that is not one encoding of one
+    // payload ends recovery by name and changes no page (GA-R5), and the
+    // row kind's applier is the one that runs, on the payload it would
+    // have been handed verbatim (GA-R3).
+    auto row = AsRowRecord(record, row_payload_);
+    if (!row.ok()) {
+        return row.status().WithContext("redo: " +
+                                        std::string(RecordTypeName(record.type())) +
+                                        " at lsn " + std::to_string(record.header.lsn) +
+                                        " on page " + std::to_string(page_id));
+    }
+    if (row.value().type() == RecordType::kUpdateRow) {
+        return RedoUpdateRow(row.value(), record.type() != RecordType::kUpdateRow);
+    }
+    const Applier applier = ApplierFor(row.value().type());
+    if (applier == nullptr) {
+        // wal.md §5.2: an unknown type during replay is a hard error,
+        // never skipped. ALLOC/FREE land here too - both are reserved and
+        // emitted by nothing, a page being freed without a record (BF-R4)
+        // - so one in a stream means the stream was written by something
+        // this build does not know.
+        return Status::Corruption("redo: no applier for record type " +
+                                  std::string(RecordTypeName(record.type())) + " at lsn " +
+                                  std::to_string(record.header.lsn));
+    }
+    return ApplyPage(record, page_id, /*is_image=*/false,
+                      [&](std::span<std::byte, kPageSize> page) {
+                          return applier(page, row.value());
+                      });
+}
+
 StatusOr<RedoStats> Redo(LogDevice& device, std::uint32_t core_id, storage::PageStore& store,
                          const AnalysisResult& analysis) {
-    RedoStats stats;
-    PoisonedPages poisoned;
-
-    // One page's share of one record: the load (or the creation a
-    // whole-page record may make), the poison and `page_lsn` gates, `apply`,
-    // and the stamp. **No record is skipped before the load**: every record
-    // read here is at or above its page's entry in `analysis.dirty_pages`
-    // (redo.hpp, "What the caller owes"), so `page_lsn` is the one gate. A
-    // record names one page in its envelope, except BTREE_SPLIT, whose
-    // payload names every page it writes and which runs this once per page
-    // (BD-R12).
-    const auto apply_page =
-        [&](const DecodedRecord& record, PageId page_id, bool is_image,
-            FunctionRef<Status(std::span<std::byte, kPageSize>)> apply) -> Status {
-
-        // A page the log names may not exist in the store at all - the
-        // crash can have lost the allocation that created it. PAGE_INIT and
-        // an image both describe a whole page, so either can create one;
-        // anything else needs the page to be there already.
-        // Dynamic extent while the branches below decide *which* page this
-        // is, narrowed to the fixed extent once past them. A
-        // `span<byte, kPageSize>` cannot be declared here and assigned
-        // there: a fixed-extent span has no default constructor.
-        std::span<std::byte> page_bytes;
-        // The pin outlives the branch that took it. A `PageRef` local
-        // declared inside one of the `CreateAt` arms below would unpin at
-        // that arm's closing brace, leaving `page_bytes` pointing into a
-        // frame nothing holds (page.md §3's pin model).
-        storage::PageRef created_ref;
-        bool healing = false;  // this record is laid over a torn page
-        // **A whole-page record heals a tear** (page.md §10): an image, and a
-        // PAGE_INIT (DB), which formats a zeroed page as its creation did.
-        // A page created and never copied owes no image (the store's
-        // `Frame::owes_image`), and its PAGE_INIT is in this replay range:
-        // the last anchor's publish either wrote and synced it or left it,
-        // and it leaves a created frame only once a whole-page record's
-        // stamp cleared its creation mark (`DevicePageStore::Frame::
-        // never_landed`, WAL-AF-002-S2) with recLSN at or above the run's
-        // begin record - so that record, at or above the recLSN, is at or
-        // above the redo start. The PAGE_INIT and every record after it
-        // rebuild it. **Every
-        // PAGE_INIT applier is a whole-page format** - `FormatPage` zeroes the
-        // page, and the heap, var-heap and Bound Cabin formats go through it -
-        // so a PAGE_INIT laid over a torn page yields what replaying it over
-        // an untorn one does, a re-format in place (the undo recycle)
-        // included.
-        const bool heals = is_image || record.type() == RecordType::kPageInit;
-        auto got = store.Get(page_id);
-        if (got.ok()) {
-            page_bytes = got.value().bytes();
-        } else if (got.status().code() == StatusCode::kCorruption) {
-            // Checksum failure. Held, not failed: a whole-page record later
-            // in the stream is exactly what heals this (page.md §10). The id
-            // is allocated and its bytes are not zeros, which `CreateAt`
-            // refuses as in use; `CreateOverTorn` takes it.
-            if (!heals) {
-                poisoned.insert(page_id);
-                return Status::OK();
-            }
-            auto created = store.CreateOverTorn(page_id);
-            if (!created.ok()) {
-                return created.status();
-            }
-            created_ref = std::move(created.value());
-            page_bytes = created_ref.bytes();
-            healing = true;
-        } else if (record.type() == RecordType::kPageInit || is_image) {
-            auto created = store.CreateAt(page_id);
-            if (!created.ok()) {
-                return created.status();
-            }
-            created_ref = std::move(created.value());
-            page_bytes = created_ref.bytes();
-            ++stats.pages_created;
-        } else {
-            // Named, because "page id not found" alone says nothing about
-            // which record described a page nobody has. Every logged
-            // creation's first record is a PAGE_INIT or a page image (BF-S1's
-            // Census A, CREATE TABLE's three pages included), so this is
-            // reached by a page whose bit a reclaim cleared while the log
-            // still named it - which BF-R4's gate exists to rule out - or by
-            // damage.
-            return got.status().WithContext(
-                std::string("redo: ") + RecordTypeName(record.type()) + " at lsn " +
-                std::to_string(record.header.lsn) + " names page " + std::to_string(page_id) +
-                ", which the store does not hold and no PAGE_INIT or full page image in the "
-                "replay range creates");
-        }
-
-        // Every path that reaches here assigned a whole page.
-        const std::span<std::byte, kPageSize> page(page_bytes.data(), kPageSize);
-
-        // A page still poisoned is one no image has healed yet; its
-        // ordinary records cannot be applied to bytes nobody trusts.
-        if (poisoned.count(page_id) != 0 && !heals) {
-            return Status::OK();
-        }
-
-        // No stream-stamp check: there is one log for the instance, and no
-        // branch reads the page's old stream stamp (BP-H5, `page_header.hpp`).
-        //
-        // RV5, the whole of idempotence. An image is gated too: a page
-        // already at or past this LSN does not need its image restored.
-        if (storage::GetPageLsn(page) >= record.header.lsn) {
-            ++stats.skipped_by_lsn;
-            return Status::OK();
-        }
-
-        if (Status applied = apply(page); !applied.ok()) {
-            return applied.WithContext("redo of " + std::string(RecordTypeName(record.type())) +
-                                       " at lsn " + std::to_string(record.header.lsn) +
-                                       " on page " + std::to_string(page_id));
-        }
-        if (is_image) ++stats.page_images;
-        if (heals) {
-            // Counted by what this record did - it was laid over a page that
-            // failed its checksum - and not by whether an earlier record had
-            // met the tear first (the audit's G33): a torn page whose first
-            // record in range is its image is healed all the same, and used
-            // to count as nothing. One heal either way: a poisoned page is
-            // never created, so its whole-page record arrives through the
-            // same arm.
-            poisoned.erase(page_id);
-            if (healing) {
-                ++stats.pages_healed;
-            }
-        }
-
-        // The page_lsn is what makes the next pass skip this record, and it
-        // must follow the mutation: a stamp written first would mark the
-        // page done for a change that then failed.
-        storage::SetPageLsn(page, record.header.lsn);
-        ++stats.applied;
-        return Status::OK();
-    };
-
-    const auto copy_image = [](std::span<const std::byte> image) {
-        return [image](std::span<std::byte, kPageSize> page) {
-            std::memcpy(page.data(), image.data(), kPageSize);
-            return Status::OK();
-        };
-    };
-
-    // A packed row record's rebuilt payload: one buffer for the pass.
-    std::vector<std::byte> row_payload;
-
-    // **An UPDATE_ROW** (WAL-AE-001, proof §4): split into the UNDO_WRITE
-    // and HEAP_OVERWRITE it stands for (R5's payload checks), then a
-    // pre-pass reads each page through `apply_page`'s own gates without
-    // laying it - a page torn, poisoned or at or past the record is not
-    // admitted and not read - and checks the admitted ones (R5's page check,
-    // Q3 (a)). Only then is each part laid through `apply_page`, the undo
-    // page first, so a refusal changes neither page. The pre-pass's pins
-    // are held across both parts.
-    std::vector<std::byte> update_undo_payload;
-    std::vector<std::byte> update_row_payload;
-    const auto admit = [&](PageId page_id, Lsn lsn,
-                           storage::PageRef& ref) -> StatusOr<const std::byte*> {
-        auto got = store.Get(page_id);
-        if (!got.ok()) {
-            // A torn page is poisoned by `apply_page` and its part skipped;
-            // any other failure is the refusal `apply_page` would give, given
-            // here before the other page is laid.
-            if (got.status().code() == StatusCode::kCorruption) return nullptr;
-            return got.status().WithContext("redo: UPDATE_ROW at lsn " + std::to_string(lsn) +
-                                            " names page " + std::to_string(page_id));
-        }
-        ref = std::move(got.value());
-        const std::span<std::byte, kPageSize> page(ref.bytes().data(), kPageSize);
-        if (poisoned.count(page_id) != 0 || storage::GetPageLsn(page) >= lsn) return nullptr;
-        return page.data();
-    };
-    const auto redo_update_row = [&](const DecodedRecord& record, bool rebuilt) -> Status {
-        auto pair = SplitUpdateRow(record, update_undo_payload, update_row_payload, rebuilt);
-        if (!pair.ok()) return pair.status();
-        const UpdateRowPair& p = pair.value();
-        storage::PageRef undo_ref;
-        storage::PageRef data_ref;
-        auto undo = admit(p.undo.header.page_id, record.header.lsn, undo_ref);
-        if (!undo.ok()) return undo.status();
-        auto data = admit(p.row.header.page_id, record.header.lsn, data_ref);
-        if (!data.ok()) return data.status();
-        if (Status s = CheckUpdateRowPages(p, undo.value(), data.value()); !s.ok()) {
-            return s.WithContext("redo: UPDATE_ROW at lsn " + std::to_string(record.header.lsn));
-        }
-        if (Status s = apply_page(p.undo, p.undo.header.page_id, /*is_image=*/false,
-                                  [&](std::span<std::byte, kPageSize> page) {
-                                      return ApplyUndoWrite(page, p.undo);
-                                  });
-            !s.ok()) {
-            return s;
-        }
-        return apply_page(p.row, p.row.header.page_id, /*is_image=*/false,
-                          [&](std::span<std::byte, kPageSize> page) {
-                              return ApplyHeapWrite(page, p.row);
-                          });
-    };
-
-    const auto visit = [&](const DecodedRecord& record) -> Status {
-        ++stats.records;
-        // Analysis refuses a retired kind first; redo refuses it too, so no
-        // caller that runs redo alone replays one (BP-R4).
-        if (IsRetiredRecordType(record.type())) {
-            return RetiredRecordRefusal("redo", record.type(), record.header.lsn);
-        }
-
-        if (TouchesNoPage(record.type())) {
-            ++stats.no_page;
-            return Status::OK();
-        }
-        if (IsAssertionRecord(record.type())) {
-            // Not redo's: `ASSERT_*` records are folded by assertion
-            // recovery (`exec/assertion_recover.hpp`, RC07).
-            return Status::OK();
-        }
-        if (record.header.page_id == kInvalidPageId) {
-            ++stats.no_page;
-            return Status::OK();
-        }
-
-        const PageId page_id = record.header.page_id;
-        if (record.type() == RecordType::kFullPageImage) {
-            auto image = DecodeFullPageImage(record.payload);
-            if (!image.ok()) {
-                return image.status();
-            }
-            return apply_page(record, page_id, /*is_image=*/true, copy_image(image.value()));
-        }
-        if (record.type() == RecordType::kPackedPageImage) {
-            // Unpacked whole, into a buffer of this frame, before the page
-            // is touched: a refusal leaves the page as it was (DH-R2), and
-            // what is laid is an image like any other, a tear's heal
-            // included.
-            std::array<std::byte, kPageSize> unpacked;
-            if (Status s = DecodePackedPageImage(record.payload, unpacked); !s.ok()) {
-                return s.WithContext("redo: page " + std::to_string(page_id) + " at lsn " +
-                                     std::to_string(record.header.lsn));
-            }
-            return apply_page(record, page_id, /*is_image=*/true, copy_image(unpacked));
-        }
-        if (IsPageListRecord(record.type())) {
-            // Whole or not at all is the record's CRC's to give (a torn
-            // record ends the log before it); here each page it names is
-            // applied through its own gates, as if it were an image of its
-            // own. A packed split's pages are all unpacked, into buffers of
-            // their own, before the first is laid (FY-R2): a refusal changes
-            // no page.
-            std::vector<std::byte> unpacked;
-            auto images = DecodeSplitPages(record.type(), record.payload, unpacked);
-            if (!images.ok()) {
-                return images.status();
-            }
-            for (const BtreeSplitImage& image : images.value()) {
-                if (Status s = apply_page(record, image.page_id, /*is_image=*/true,
-                                          copy_image(image.image));
-                    !s.ok()) {
-                    return s;
-                }
-            }
-            return Status::OK();
-        }
-        // **A packed row record is read as its row kind** (GA-R6): its
-        // payload is rebuilt whole, into a buffer of this pass, before the
-        // page is touched, so a record that is not one encoding of one
-        // payload ends recovery by name and changes no page (GA-R5), and the
-        // row kind's applier is the one that runs, on the payload it would
-        // have been handed verbatim (GA-R3).
-        auto row = AsRowRecord(record, row_payload);
-        if (!row.ok()) {
-            return row.status().WithContext("redo: " +
-                                            std::string(RecordTypeName(record.type())) +
-                                            " at lsn " + std::to_string(record.header.lsn) +
-                                            " on page " + std::to_string(page_id));
-        }
-        if (row.value().type() == RecordType::kUpdateRow) {
-            return redo_update_row(row.value(), record.type() != RecordType::kUpdateRow);
-        }
-        const Applier applier = ApplierFor(row.value().type());
-        if (applier == nullptr) {
-            // wal.md §5.2: an unknown type during replay is a hard error,
-            // never skipped. ALLOC/FREE land here too - both are reserved and
-            // emitted by nothing, a page being freed without a record (BF-R4)
-            // - so one in a stream means the stream was written by something
-            // this build does not know.
-            return Status::Corruption("redo: no applier for record type " +
-                                      std::string(RecordTypeName(record.type())) + " at lsn " +
-                                      std::to_string(record.header.lsn));
-        }
-        return apply_page(record, page_id, /*is_image=*/false,
-                          [&](std::span<std::byte, kPageSize> page) {
-                              return applier(page, row.value());
-                          });
-    };
+    RedoPass pass(store, /*assertion_pages=*/false);
 
     // **Nothing at or past the scan's end is redo's**: with no page dirtied in
     // the window, analysis puts the redo start at the end it reached, and a
@@ -808,19 +864,25 @@ StatusOr<RedoStats> Redo(LogDevice& device, std::uint32_t core_id, storage::Page
     // first LSN of a segment that does not exist, which a scan refuses. A
     // backup whose window wrote no page ends so (BR), and so does a crash
     // between a roll's seal and the next segment's creation.
-    if (analysis.redo_start_lsn >= analysis.end_lsn) return stats;
-    auto scan = ScanLog(device, core_id, analysis.redo_start_lsn, visit);
+    if (analysis.redo_start_lsn >= analysis.end_lsn) return pass.stats();
+    auto scan = ScanLog(device, core_id, analysis.redo_start_lsn,
+                        [&pass](const DecodedRecord& record) { return pass.Visit(record); });
     if (!scan.ok()) {
         return scan.status();
     }
 
-    if (!poisoned.empty()) {
+    if (Status s = pass.CheckHealed(); !s.ok()) return s;
+    return pass.stats();
+}
+
+Status RedoPass::CheckHealed() const {
+    if (!poisoned_.empty()) {
         return Status::Corruption(
-            "redo: page " + std::to_string(*poisoned.begin()) +
+            "redo: page " + std::to_string(*poisoned_.begin()) +
             " failed its checksum and no full page image restored it; the log cannot heal this "
             "page (docs/spec/page.md §10)");
     }
-    return stats;
+    return Status::OK();
 }
 
 }  // namespace kds::wal

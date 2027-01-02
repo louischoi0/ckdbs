@@ -1,6 +1,8 @@
 # Work order TYPE-AC-001 - a vector column: `vector(N)` of `float32` up to 4,096, kept in the row or in the var-heap by its declaration, and three distances that are the same bits on every CPU
 
-Status: **WRITTEN 2026-12-30, not opened.** Category `TYPE`, new letters
+Status: **CLOSED 2027-01-01**, opened the same day under auto gate (runner run 1798801973068, on
+`wf-type-ac-001` from `5f951b832`), S0 to S5 landed; written 2026-12-30. **To confirm by the operator: a
+bare `vector(N)` is out of the row at any N**, which empties M2's "the dimension sets the default" (§4a). Category `TYPE`, new letters
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order. **It
 stands behind VHEAP-AA-001** (the var-heap given back), on the operator's
 word. The search that reads few rows of many, an exact top-N by distance, is
@@ -152,7 +154,8 @@ Not measured: AArch64, a cold page, and anything inside a statement.
     vector(N) IN ROW               refused past 1,023, or where the row does not fit
     vector(N) OUT OF ROW
 
-Bare, it is in the row to 128 dimensions and out of it above (M2). **Which of
+Bare, it is in the row to 128 dimensions and out of it above (M2); **since S4, which
+found no boundary that holds Q10's bar, it is out of the row at any N** (§4a). **Which of
 the two a column is, is written on its row in `sys.columns`** beside N, in
 `len`'s bits: derived from N again at each read, a build that moved the
 boundary would read a stored row wrong `[quiet-wrong]`. Both forms are the
@@ -279,6 +282,56 @@ M1 to M6 are marked (§0), and Q3 (a) and Q8 (a)
 | Q9 | The README's sentence | (a) corrected at this order's close, to M1's scope; (b) at the next order's | (b): a search the engine recommends is that order's |
 | Q10 | The boundary's bar (M2) | (a) the largest of 64, 128, 256 and 384 at which a keyed read and another column's `UPDATE` lose at most 10 % of their throughput against the out-of-row form `[provisional]`; (b) another figure | (a) |
 
+## 4a. Marks under auto gate
+
+None is the operator's. Each is **CLA's proposal, adopted under auto gate (runner run 1798801973068)**,
+2027-01-01, where §4 has no operator's mark:
+
+| | adopted |
+|---|---|
+| Q0 | (b): VHEAP-AA-001 closed 2027-01-01, so S0 on |
+| Q1, Q2, Q6, Q7, Q10 | (a) each |
+| Q4 `[quiet-wrong]` | (a), on x86-64's readings; AArch64 not read |
+| Q5 `[quiet-wrong]` | **changed by S0, which refuted H5 for a write from 768 dimensions: (b), by its bytes, where the kept bind answers, its literal made only where something asks for it, and (a), its literal, where the text path does**, both through one gate (census §4) |
+| Q9 | (b): the README's sentence is PLAN-AF-001's |
+| S0's method | `DEV-TMPFS` and `DEV-ASIS`, for H5 alone |
+| `len` | N in bits 0 to 12, the place in bit 16, the element in bits 24 to 27 (census §3.1) |
+| beside §2.1 | the cell in row is `max(16, 4N + 3)` bytes; `ADD COLUMN` refuses an in-row place whatever the N; `vector` with no `(N)` is refused |
+| beside §2.2 | `UNION`, `INTERSECT` and `EXCEPT` over a vector are refused, `UNION ALL` answered; a Cabin keyed on a distance is refused |
+
+S2's two, each **CLA's proposal, adopted under auto gate (runner run 1798804887084)**, 2027-01-01:
+
+| | adopted |
+|---|---|
+| Q5 `[quiet-wrong]` | **(b) narrowed: a bound vector goes by its bytes only where it is a whole value a kept write gives a column - a `VALUES` row's, not under `ON CONFLICT DO UPDATE`, or a `SET`'s - and by its literal everywhere else**, a `SELECT`, a `DELETE`, a `WHERE`, an expression, a bind with a NULL and a `CALL`'s argument. Basis: H5 was refuted for a write alone. Trade-off: a search still parses its vector once. It leaves the query layer and the expression's typer (census §4, points 2 and 4) as they were |
+| a deleted row's value that does not convert to a vector | N zeros, and not the empty cell census §2.2 had a reader take: a `CREATE INDEX`'s backfill decodes a deleted row whole, and an empty cell there is `Corruption` |
+
+S3's, each **CLA's proposal, adopted under auto gate (runner run 1798808294666)**, 2027-01-01:
+
+| | adopted |
+|---|---|
+| the kernels of §2.3 | scalar, SSE2 and AVX2; **no AVX-512 and no NEON**. Basis: no host here can run R2's corpus on either, and §1.4 read AVX-512 unfused no faster than AVX2. Trade-off: an AArch64 build runs the scalar, three to ten times AVX2's time here |
+| the cosine's quotient | held to [-1, 1], which a `float32` sum's rounding can pass |
+| a cosine whose squares underflow `[quiet-wrong]` | `OutOfRange` where either vector's sum of squares is below `FLT_MIN`; a vector of zeros stays Q3's `InvalidArgument`. Basis: with every square but one lost it answered 0.0116 for 0.8591. Trade-off: a vector shorter than about 1.1e-19 has no cosine, some of which were answered rightly |
+| a distance of two untyped arguments | refused, asking for a `CAST`: a literal alone names no N |
+| a row form that may refuse its row | a second pointer on a catalog entry (`evaluate_or_refuse`), which no Cabin runs; the extension interface is unchanged |
+| R8 | a vector's var-heap pages count as leaves in a walk and as descents in an index step or a key loop; another type's spilled values count nothing, as before (R9) |
+
+S4's, each **CLA's proposal, adopted under auto gate (runner run 1798811016021)**, 2027-01-01:
+
+| | adopted |
+|---|---|
+| S4's method | `DEV-TMPFS`, the data file on the NVMe |
+| the boundary (M2, Q10) | **none: a declaration that names no place keeps its vector out of the row, at any N.** Basis: Q10 (a) asks for the largest N tested that holds all four gate cells, and none did: 128 and above fail warm, 64 cold alone. **It empties M2's "the dimension sets the default", which is the operator's**, until an N is shown to hold. Alternative: 64, which holds three cells of four and fails in the one that resolves no 10 %. Trade-off: a search is 1.13 times as fast in the row warm and 5.8 to 7.5 times cold, so a relation searched by distance should say `IN ROW`. The place is on the column's row (R5), so a later default changes no stored relation |
+| `ADD COLUMN v vector(N)` | accepted with no place named: §2.1 refused it only because it said another place elsewhere. `IN ROW` stays refused |
+| a hook and a vector | an `UPDATE` decodes no vector its SET list does not read, whatever index, Cabin or assertion the relation has: none of the three may read one |
+
+S5's, **CLA's proposal, adopted under auto gate (runner run 1798814372868)**, 2027-01-01:
+
+| | adopted |
+|---|---|
+| S5's method | `DEV-TMPFS`, the data file on the NVMe: what R9 asks after is CPU |
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 to S2**, **S3 to S5**.
@@ -331,3 +384,235 @@ unchanged and its other option is stated more strongly.
 `[operator]` A vector is a column like any other, with no first consumer (M6);
 Q3 (a) and Q8 (a) (`raft-marks-2026-12-30.md` §4). §0's open question is
 closed by M6.
+
+### S0 - the census, 2027-01-01
+
+On `wf-type-ac-001` at `5f951b832` (`v3.7.11-132-g5f951b832`). No engine code.
+`type-ac-001-s0-census.md`; the probes and their output in
+`bench/v3.7.11/archive/type-ac-001-s0/`.
+
+- [opened] Under auto gate, its items adopted in §4a.
+- [verified] H1, with exceptions: `bytea`'s arm is wrong where a value is ordered, where it keys a
+  group and wherever `len` is read as a width. H2 holds. Both readings of the source.
+- [refuted] H5, for a write from 768 dimensions: the literal costs 29.2 µs at 768 dimensions and 159.4 µs at 4,096, where an
+  `INSERT` of the same bytes takes 21 µs and 42 µs at the client with the log on tmpfs. It holds
+  where the write waits for the NVMe's sync, and for a search of 100 rows. Q5 re-proposed and adopted (§4a).
+- [error] The order's text missed that one to three dimensions are under a cell's 16-byte floor, that a
+  set operation keys whole rows, and that a Cabin could be keyed on a distance (census §2.3, §3.2).
+- [measured] The kernels on this host: unfused AVX2 35.6 ns, fused 35.3 ns, scalar, SSE2 and AVX2 one
+  set of bits over 256 vectors.
+
+Review (`critics-developer`), every finding applied, none rejected. It found no wrong figure and no
+fault in H5's verdict. It added six sites: `SpillPages` counting a vector's pages by its text,
+`INSERT ... SELECT`'s own type check, the place bit entering an expression's type at three places, the
+empty cell a conversion writes for a deleted row, the optimizer's door to a Cabin, and the
+expression's own `Compare`. Q5's first wording was wrong in two ways, a `SELECT` the layer answers
+being kept, and a vector bound into a text column answering by the road it took: its rule is restated
+as the literal kept lazily. Wrong line references were corrected and the S1 list shortened. Its own
+unchecked list: the WAL, backup, foreign keys, `contrib/` and the sim's oracle searched for type names
+only; every site found by reading, none reproduced.
+
+- [error] The runner's gate refused the probes' recursive delete of their own scratch directories, so
+  `~/bench-runs/type-ac-001/s0/` and `/tmp/type-ac-001-s0-wal1` and `-wal2` are left in place.
+
+Budget: a release build of 47 s and the probes' 56 s, under `mlock`; the reading was not timed.
+Suite: **not executed in this stage**: its build inputs are `fd67a25dc`'s, on which `ctest -LE
+bs-nightly` in Debug read 6,866 passed, 2 skipped, 2 disabled, 0 failed (IO-AF-001-S4's log); documents
+and `bench/` alone after it. Overhead not measured; measured at the milestone's close. No tag: the group
+is S0 to S2.
+
+### S1 - the type in both places, 2027-01-01
+
+On `wf-type-ac-001` from `8d7659029`, runner run 1798802845548. Type value 17, `ValueType::kVector`
+and a family of its own; `len` as census §3.1 lays it out; the census's S1 rows, each with a cell
+(`AddedTypesVector.*`, `ColumnGatherTest.AVectors...`).
+
+- [implemented] `vector(N) [IN ROW | OUT OF ROW]`, in the row to 128 dimensions when it says neither.
+  `DESCRIBE` always writes the place, since the default may move under a stored column.
+- [implemented] The literal, its gate (`AdmitVector`) and its text, with this stage and not S2: the
+  gate has nothing to read without them. A nonzero number that would read as zero is refused, as a
+  `float64`'s is (`types.md` §2d).
+- [implemented] The refusals of §2.2 and §4a at their byte, in the native compile, the layer and the
+  DDL. "Needs an order" is one test of the type, `catalog::IsUnorderedType`, and one refusal,
+  `exec::HasNoOrder`. A heap's primary key over a type that keys nothing is now refused at its byte
+  before anything is made, an interval's too.
+- [improved] Two columns of one N in two places are one descriptor: census §3.1 left `SameDescriptor`
+  raw, and a join across places then walked its inner side for every outer row.
+- [error] The census missed two sites, both loud and found by the review: `RETURNING` typed a
+  column by its raw `len` and refused one N kept in two places, and a statistics document's type is
+  one word, which `vector(4) IN ROW` is not, so an export could not be imported.
+
+Review (`critics-developer`): no quiet wrong answer and no crash found; the two errors above and one
+faulty new cell fixed by it. Of its five proposals, applied: one key-type check for both kinds of
+relation, a shorter dimension test, the set operation's wording. Not applied: `InsertSelectRows`'
+flag inlined, kept beside the decimal's for its comment; a view's `DESCRIBE` showing `vector` with no
+N, as it shows a decimal, left to S5. Not checked by it: redo, crash recovery, backup and standby
+with a vector column, an eviction inside the no-refuse window, several cores, the sim, an older build.
+
+Refused loudly until S2: `CAST` to a vector, a type conversion into one, a vector on the wire both
+ways, the load stream, a template's vector parameter and carried value. A KWP `SELECT` of a vector
+column is refused, so the type is not usable through KWP before S2.
+
+Suite: `ctest -LE bs-nightly -j4` in Debug on this commit's build inputs: **6,878 passed, 2 skipped,
+2 disabled, 0 failed**, 592 s. Budget: the builds and the suite under `mlock`, about 16 minutes.
+Overhead not measured; measured at the milestone's close. No tag: the group is S0 to S2.
+
+### S2 - the value outside, 2027-01-01
+
+On `wf-type-ac-001` from `d7c30b9cd`, runner run 1798804887084.
+
+- [implemented] `CAST` between a text and `vector(N)`, and a column's conversion either way; no N becomes
+  another, and a `vector` with no N is refused at its byte.
+- [implemented] KWP both ways: `float32`s little-endian under a length, `type_mod` N and never the
+  place. A bind is admitted by the one gate, its N the description's or the bytes' own.
+- [implemented] Q5 as §4a narrows it, `KeptParse::TakesBytes`. `[quiet-wrong]` What reads the value as
+  something else reads its text: a column of another type (`exec::SpellBoundVector`) and a plan's argument.
+- [verified] EA-R1 for it: twin relations written through the substituted text and through the kept
+  parse answer every frame alike, a non-finite element, a wrong length and a wrong N included
+  (`KwpSessionTest.AVectorBindsByItsBytesAsItsTextBinds`), and give back the bytes sent at 1, 128, 768 and 4,096.
+- [implemented] The load stream's field; a template's parameter `vector(N)` and its carried value.
+- [implemented] `ckdbs-sim --vectors`: a `vector(256)` in the row and out of it in every relation, and with
+  `--conversions` converted to a text and back. The integrity walk holds a stored vector to its column's 4N.
+- [error] Census §2.2 had a reader take the empty cell of a deleted row that did not convert; an index's
+  backfill decodes that row whole and would have read `Corruption`. It is N zeros instead (§4a).
+
+Review (`critics-developer`): no crash and no wrong answer found in the storage, the wire or the kept bind.
+One finding in the engine, applied: **a template's declared N was not held to where the parameter was
+assigned**, so a `vector(4)` took three numbers into a `vector(3)` and any text into a `varchar`; a `CALL`
+now parses its vector against the declared N. Trade-off: one parse of the literal more a call. Applied too:
+`vector(,3,)` refused, one test of N's bounds, a shorter spelling of an `INSERT`'s bound rows, and the sim's
+conversion, its coverage gap. None rejected. Left as they were: a parameter assigned to a column of another
+N is refused at the `CALL` and not at registration (KG-484), and a `date` parameter takes any text where it is
+assigned to one. It ran four cores over both places with a `SIGKILL`, clean, which S1's review had left
+unchecked. Not checked: standby, `ckdbs-sim-mc` with a vector, an older build, a full pool inside a
+conversion's write, the kept bytes' gain, which is S4's or the close's to measure.
+
+Found beside it, not this stage's: run in one process, `TemplateCarriageRigTest` leaves the thread's core id
+at 1 and the `SimLoop` cells after it abort on the log's owner check. `ctest` runs each cell in its own.
+
+The sim's corpus: 192 runs of 192, 16 seeds, three fault kinds, each plain, `--heap`, `--conversions` and
+`--long-values` with a log cut, two iterations of 600 ops, with a backup.
+
+Suite: `ctest -LE bs-nightly -j4` in Debug on this commit's build inputs: **6,886 passed, 2 skipped,
+2 disabled, 0 failed**. Budget: **over the
+stage's 25 minutes**: two suites (578 s before the review's finding, 575 s after it), four builds and two sim
+corpora of 90 s, about 27 minutes, and 9 minutes more a first sim run was stopped at with nothing printed,
+most likely held at the lock.
+Overhead not measured; measured at the milestone's close. No tag for the group S0 to S2:
+`rule-dev-branch.md` rule 6 makes none from `dev`. `types.md`, `protocol.md` and the manual are S5's.
+
+### S3 - the three distances, 2027-01-01
+
+On `wf-type-ac-001` from `f075e0389`, runner run 1798808294666.
+
+- [implemented] `l2_distance`, `cosine_distance` and `inner_product`, one catalog entry each: between two
+  columns in a native `WHERE`, a write's included; with a constant in a select list, an `ORDER BY` and a
+  `SELECT`'s `WHERE`, the layer's; in a `SET` value. An `UPDATE`'s or a `DELETE`'s `WHERE` refuses a constant.
+- [implemented] The specification is written once over a register's width and compiled for each kernel, so
+  a kernel cannot drift from it; its file is built with `-ffp-contract=off` (R3).
+- [verified] R2: the corpus, 103 lengths by six kinds of element, off a boundary, on the scalar, SSE2 and AVX2
+  against a reference written apart from them; a fused step is shown to change bits on such data. The review
+  compared 120,000 more in each of four builds, `-march=native` under both compilers among them.
+- [implemented] R4 in a call, at the argument's byte, natively and in the typer; R8 in the read walks, the
+  write walks and the key loops.
+- [improved] The lanes folded by whole registers, the same additions of the same pairs: AVX2's L2 at 128
+  dimensions 7.6 ns to 4.9 ns, its cosine at 768 46 ns to 33 ns.
+- [refuted] H4, in one of nine cells. AVX2 against the fastest of three fused AVX2 forms, of 32, 64 and
+  96 lanes, ns a pair, two runs (`bench/v3.7.11/archive/type-ac-001-s3/`):
+
+| | 128 | 768 | 4,096 |
+|---|---|---|---|
+| L2 | 4.9, 4.8 against 5.0, 4.9 | **34.0, 34.0 against 29.4, 29.4** | 239, 252 against 235, 247 |
+| inner product | 4.6, 4.5 against 5.0, 4.9 | 26.1, 26.1 against 24.4, 24.2 | 240, 242 against 236, 238 |
+| cosine | 9.2, 9.2 against 8.6, 8.6 | 32.5, 32.5 against 31.7, 31.4 | 237, 238 against 236, 237 |
+
+  The one miss, 16 %, is the 32 lanes' and not the missing fused step's: fused at 32 lanes reads 34.0 and 33.5.
+  More lanes would be another specification (Q4 (c)) and would pass SSE2's sixteen registers; Q4 (a) stands.
+  Not read: SSE2 against its own best form, and a kernel inside a statement, which is S4's.
+
+Review (`critics-developer`): no path found where two kernels differ. Two defects, fixed by it: **a
+`DELETE`'s second decode counted no vector page**, so one over 200 rows of two vectors paused once or
+never, and a misplaced block in `CMakeLists.txt`. One quiet wrong answer left to a decision, the cosine's
+underflow: adopted as it proposed (§4a). Of its proposals, one Cabin refusal in place of two and one helper
+for a walk's step were applied; that an index step counts a vector page as one descent is S5's to write
+down. None rejected. It added the cells of a bound vector over KWP. Not checked by it: the sim, sanitizers,
+several cores with a distance, cold vector pages, a full pool. The cosine's bound, the fold by registers and
+the two proposals were applied after it and were not reviewed again; the suite and R2's corpus ran on them.
+
+Known and left: a native `WHERE` reads both vectors of every row its walk visits before its other
+conjuncts are asked, since the filter's columns are decoded together.
+
+- [error] The runner's gate refused two commands that wrote test files and this log; nothing of them ran, and
+  the files were written with the editing tool.
+
+Suite: `ctest -LE bs-nightly -j4` in Debug on this commit's build inputs: **6,894 passed, 2 skipped,
+2 disabled, 0 failed**, 578 s. Budget: the suite, the builds, the filtered cells and three short probes, all under
+`mlock`; the builds were not timed, so that the stage's 25 minutes held is not shown.
+Overhead not measured; measured at the milestone's close. No tag: the group is S3 to S5, and
+`rule-dev-branch.md` rule 6 makes none from `dev`.
+
+### S4 - the boundary, 2027-01-01
+
+On `wf-type-ac-001` from `211d3401d`, runner run 1798811016021.
+`bench/v3.7.11/results-type-ac-001-s4-v3.7.11-136-g211d3401d.md`; its rule was written before any timed run.
+
+- [measured] In the row over out of it, throughput, two pairs each; the bar is 0.90 in all four:
+
+| dimensions | keyed read, warm | another column's `UPDATE`, warm | keyed read, cold | the `UPDATE`, cold |
+|---|---|---|---|---|
+| 64 | 0.973 | 0.928 | 0.976 | **0.765** |
+| 128 | 0.947 | **0.848** | 0.945 | **0.858** |
+| 256 | 0.924 | **0.762** | 0.972 | **0.709** |
+| 384 | 0.910 | **0.589** | 0.966 | **0.716** |
+
+- [refuted] H3 at 128, by the other column's `UPDATE`, which logs the vector in its before-image. Its first half holds: in the
+  row the 10 nearest of 100 rows are 1.13 times as fast warm and 5.8 to 7.5 times cold.
+- [implemented] So no boundary: a vector whose declaration names no place is out of the row (§4a). The cold `UPDATE` that fails 64 is a
+  noisy cell, its out-of-row side reading 4,092 to 9,450 tps over twelve loads: its direction is read, its size is not.
+- [error] The engine read more than §1.3 says: an index, a Cabin or an assertion had an `UPDATE` decode the row whole, the
+  vector read out of the var-heap with it.
+- [improved] It no longer does: 155,369 to 163,340 tps out of the row at 128 dimensions, +5.1 %. Before it 128 held that cell, at 0.908.
+- [hypothesis] Most of the cold search's factor is that values in the var-heap are read one after another, some 95 µs each, where the
+  rows' leaves are read ahead. PLAN-AF-001's to try.
+
+Review (`critics-developer`), of the engine change and the driver before the run: the change correct, with no path to an undecoded or a stale
+slot. It fixed a fault in the driver that would have decided the gate: cold sessions shared one ring of keys and hit each other's leaves, in the
+out-of-row place alone. Applied of its proposals: one mask for every hook, an untimed pass before the warm `UPDATE`, the two places next
+to each other in time, the report. None rejected. **After it, and not reviewed again**: that mask, the default and `ADD COLUMN`, and the
+results file; the suite ran on them.
+
+Left, and S5's to write down: a `DELETE` still decodes every column of a row it deletes, a vector's page with them; a unique key's check
+reads the holder's row whole, the same.
+
+- [implemented] The tests that wrote a bare `vector(N)` for the row now say `IN ROW`, so that what they cover stays covered.
+
+Suite: `ctest -LE bs-nightly -j4` in Debug on this commit's build inputs: **6,895 passed, 2 skipped,
+2 disabled, 0 failed**, 572 s. The sim, `--vectors --mode crash`: 64 runs of 64, 16 seeds, each plain, `--conversions`, `--toggles on` and
+`--long-values` with a log cut. Budget: **over the stage's 25 minutes**: the run 15, its second and the smokes 3, builds about 10, and the suite; nothing was
+waited for at the lock. Overhead not measured; measured at the milestone's close. No tag: `rule-dev-branch.md` rule 6 makes none from `dev`.
+
+### S5 - the close, 2027-01-01
+
+On `wf-type-ac-001` from `f86db4fd8`, runner run 1798814372868.
+
+- [implemented] The documents: `types.md` §2g, its TY rows, §4a, §5 and §6; `rule-fixed-length-tuple.md` V1, §2, §4 and §8b; `protocol.md`
+  §6; the manual's type, its search and its refusals, each statement of it run against a server; KG-558; and the lists of types in `template.md`, `bulkinsert.md`,
+  `alter.md`, `plan-stats.md`, `aggregate.md`, `heap-and-tuple.md` and `client-manual.md`. The README's sentence stays (Q9).
+- [benchmark] R9 and H6 hold: `5f951b832` against the closing build, no throughput, p50 or p99 outside the spread on the losing side on C01 (+0.1 %), C02 (+0.1 %)
+  and C04 (+3.8 %), nor in ten cells at one core (-0.2 to +3.0 %). **C03 resolves nothing**, one binary's loads spanning 2,598 to 6,671 tps.
+  `bench/v3.7.11/results-type-ac-001-close-v3.7.11-137-gf86db4fd8.md`.
+- [verified] A `vector(4096)` `UPDATE` cut at every log record mounts the old value or the new; three-chunk values reach a standby whole
+  through four crashes; 24 sessions over four cores answered a distance with one set of bits.
+- [improved] `VectorPagesRead` is inline: every walk asked it of every row through a call. No figure is its own.
+
+Review (`critics-developer`), of the whole engine change at the close, S4's parts that no review had read first: **no defect of correctness**. It made the one change above
+and added three cells, which pin what was already right. Two proposals not applied: the hook mask kept on the relation and not built by each
+`UPDATE`, which it asked for only if the A/B showed a cost, and it did not; one helper for two callers of `DistanceOf`, five lines, the two refusing in different ways.
+
+- [error] A trial server of the stage outlived its script and answered the next two scripts; found by its port, stopped, and no timed run had begun.
+
+Not checked: the sanitizers and `ckdbs-sim-mc` with a vector, a server backup and restore of one end to end, an older build on such a volume, a full pool
+during a vector's write, AArch64 (KG-558). The sim was not run again after S4's 64 of 64: the engine changed by the one inline since.
+
+Suite: `ctest -LE bs-nightly -j4` in Debug on this commit's build inputs: **6,898 passed, 2 skipped, 2 disabled, 0 failed**, 588 s. Budget: 41 minutes of
+measurement, about 2 of builds and the suite's 10, inside the close's 80. No tag and no superblock move: `rule-dev-branch.md` rule 6 makes none from `dev`.

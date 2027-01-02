@@ -12,6 +12,7 @@
 
 #include "kds/base/common.hpp"
 #include "kds/exec/functions.hpp"
+#include "kds/exec/read_ahead.hpp"
 #include "kds/exec/set_expr.hpp"
 #include "kds/exec/template_catalog.hpp"
 #include "kds/exec/template_table.hpp"
@@ -139,6 +140,10 @@ struct WalkCursor {
         std::string declined;
     };
     std::shared_ptr<const CollectedKeys> collected;
+    // **The key loop's window** (`exec::AheadWindow`): pages were asked for past
+    // the place it stopped at, so the resume goes on asking; and what it asked for so far.
+    bool reading_ahead = false;
+    exec::AheadCounts ahead;
 };
 
 class Session {
@@ -273,8 +278,10 @@ public:
     }
 
     // **The acknowledged-commit bound** (BA-R1c, `instance_visibility.hpp`'s
-    // note): this session's last commit LSN until a snapshot covers it, then
-    // `wal::kNoLsn` again. Survives `Finish()`: the next statement reads it.
+    // note): this session's last commit LSN - or, after an advisory lock's
+    // grant, the commits its earlier holders made (`txn.md` §5a) - until a
+    // snapshot covers it, then `wal::kNoLsn` again. Survives `Finish()`: the
+    // next statement reads it.
     wal::Lsn acknowledged_commit_lsn() const noexcept { return acknowledged_commit_lsn_; }
     void set_acknowledged_commit_lsn(wal::Lsn lsn) noexcept { acknowledged_commit_lsn_ = lsn; }
 
@@ -314,9 +321,9 @@ public:
     // core - a cancel connection's, through `CancelRegistry`, or this
     // connection's own teardown - and taken by whoever observes it first:
     // a `SELECT`'s walk or a build's at its slice boundary, a walked
-    // `UPDATE` or `DELETE` where it gives its core back (DT), or the KWP
-    // session at its next frame. Taken, so one cancel cancels one statement. Shared so a
-    // cancel racing this session's close sets a flag that is still there.
+    // `UPDATE` or `DELETE` where it gives its core back (DT), an advisory
+    // lock's wait, or the KWP session at its next frame. Taken, so one
+    // cancel cancels one statement. Shared so a cancel racing this session's close sets a flag that is still there.
     const std::shared_ptr<std::atomic<bool>>& cancel_flag() const noexcept { return cancel_; }
     void RequestCancel() noexcept { cancel_->store(true, std::memory_order_release); }
     bool TakeCancel() noexcept { return cancel_->exchange(false, std::memory_order_acq_rel); }
@@ -352,6 +359,7 @@ public:
     // Called by BEGIN once the manager has started one.
     void Adopt(txn::Transaction* txn) noexcept {
         txn_ = txn;
+        txn->NoteAdopted();
         state_ = State::kInTxn;
         ++txn_seq_;
     }

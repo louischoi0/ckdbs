@@ -9,7 +9,12 @@ nothing here is taken from a spec alone.
 
 The server speaks a newline text protocol: one statement per line, one reply
 per line (multi-row replies are a single response with embedded newlines).
-Statements are case-insensitive. A trailing `;` is accepted and ignored.
+Statements are case-insensitive. A trailing `;` is accepted and ignored on a statement the parser
+reads. **Send these without one**, since the server reads it as part of the word
+and refuses the statement: `BEGIN`, `START`, `COMMIT`, `ROLLBACK`, `ABORT`,
+`PING`, `SYNC`, `STOP`, `SHOW`, `DESCRIBE`, `SET ISOLATION LEVEL`,
+`SET DURABILITY` and `SET PRIORITY`. (`tools/ckdbs_cli.py -f` splits a script at
+each `;` and sends none.)
 
 The full statement list (the `Statement` variant in `ast.hpp`, plus the
 dispatcher's own commands):
@@ -20,8 +25,9 @@ dispatcher's own commands):
 | DDL | `CREATE TABLE`, `CREATE NAMESPACE` / `DROP NAMESPACE`, `CREATE INDEX` / `DROP INDEX` / `REINDEX INDEX`, `CREATE ASSERTION` / `DROP ASSERTION`, `CREATE CABIN` / `DROP CABIN` |
 | DML | `INSERT`, `UPDATE`, `DELETE` |
 | Query | `SELECT` (joins, subqueries, `GROUP BY`, aggregates), `ANALYZE <select>`, `ANALYZE <update | delete>` |
+| Hint | `WARM <relation> WHERE <keys>` |
 | Waystone | `WAYSTONE ON <select>`, `WAYSTONE OFF <select>`, `WAYSTONE OFF <fetch_id>` |
-| Transactions | `BEGIN`/`START`, `COMMIT`, `ROLLBACK`/`ABORT`, `SET ISOLATION LEVEL` |
+| Transactions | `BEGIN`/`START`, `COMMIT`, `ROLLBACK`/`ABORT`, `SET ISOLATION LEVEL`, `LOCK ADVISORY` |
 | Introspection | `SELECT ... FROM sys.<view>`; `SHOW META/TABLES/NAMESPACES/PAGE/PATTERNS/ACCESS/BUDGET/CABINS/INDEXES/FKEYS/ASSERTIONS/TRANSITIONS/CABIN_OPTIMIZER` and `DESCRIBE` as its shorter spellings |
 | Session | `PING`, `SYNC`, `STOP` |
 
@@ -145,7 +151,7 @@ Grammar (verified):
 CREATE TABLE [<namespace>.]<name>
                     ( <col> <type> [NULL | NOT NULL] [PRIMARY KEY] [REFERENCES <parent>]
                      [CABIN | CABIN AUTO | NO CABIN]
-                     [, ...] [, PRIMARY KEY (<col>, ...)] ) [HEAP | BTREE] [EXPLICIT] [SPARE <n>];
+                     [, ...] [, PRIMARY KEY (<col> [BITS <n>], ...)] ) [HEAP | BTREE] [EXPLICIT] [SPARE <n>];
 ```
 
 - **Column names are unique ignoring case.** `(id int64, a int64, A int64)`
@@ -175,73 +181,84 @@ CREATE TABLE [<namespace>.]<name>
   which must be an integer type.
 - **`PRIMARY KEY` declares the relation's key, on either kind** - on one
   column (`<col> <type> PRIMARY KEY`) or as a list (`PRIMARY KEY (<col>,
-  ...)`), of up to four columns, none `NULL`. What the engine makes of it
+  ...)`), of up to eight columns, none `NULL`. What the engine makes of it
   is decided once, from the declaration, and never changes:
 
   | the declared key | on a `BTREE` | on a `HEAP` |
   |---|---|---|
   | one `int64`, the first column | **the tuple key itself** - the relation exactly as without the keyword | **the tuple key itself**, visible and named by an `INSERT` or issued |
-  | `int8`, `int16`, `int32`, `date` and `bool` columns of 48 bits or less together (`int32`; `(int32, int16)`; `(date, int8)`) | **embedded**: the key is the row's identity, with no index. Rows are stored in key order | a unique index beside a hidden tuple key |
-  | anything else - wider, or a string, an `int64` beside another column, a decimal | a unique index beside a hidden tuple key, **each row placed by a hash of its key** | a unique index beside a hidden tuple key |
+  | `int8`, `int16`, `int32`, `date` and `bool` columns, and any integer column with `BITS`, of 52 bits or less together (`int32`; `(int32, int16)`; `(w_id BITS 12, o_id BITS 26)`) | **embedded**: the key is the row's identity, with no index. Rows are stored in key order | a unique index beside a hidden tuple key |
+  | anything else - wider, or a string, an `int64` without `BITS` beside another column, a decimal | **refused** | a unique index beside a hidden tuple key |
 
   - **Recommended: one `int64` first column.** It is the only form with no
-    second structure and none of the limits below.
-  - **For a key that is neither the tuple key nor embedded, declare the
-    table `HEAP`** - one wider than 48 bits together, or holding a string, a
-    decimal or an `int64` beside another column:
+    second structure and none of the limits below. Where the key is several
+    columns or another type, see Choosing a primary key, below.
+  - **A key that is neither the tuple key nor embedded needs a `HEAP`** -
+    one wider than 52 bits together, or holding a string, a decimal or an
+    `int64` that `BITS` cannot bound:
 
     ```
     CREATE TABLE shipment (carrier varchar(16), tracking int64, state int32,
                            PRIMARY KEY (carrier, tracking)) HEAP;
     ```
 
-    A `BTREE` is worth choosing for the order it stores rows in, and it
-    stores them in the key's order only where the key is the tuple key or
-    embedded. A wider key is accepted on a `BTREE`, its rows scattered by a
-    hash: a range of the key then reads a page a row, and an insert lands
-    anywhere in the relation. **`BTREE` is what a table with no storage
-    clause is**, so write `HEAP` out. Where a narrower type holds the
-    values (`int32` or `int16` for `int64`), a key may embed after all.
-  - **A key that is a unique index** may change: `UPDATE t SET <key
+    A `BTREE` stores its rows in the key's order, so it refuses such a key.
+    **`BTREE` is what a table with no storage clause is**, so write `HEAP`
+    out. The refusal says which it is, at the key's byte: `this key takes 64:
+    give an integer column fewer in the key's list (a BITS <n> holds 0 to 2^n
+    - 1), or declare the table HEAP`. Where a narrower type holds the values
+    (`int32` or `int16` for `int64`), or `BITS` does (below), the key embeds.
+    A key's columns are among the table's first 255.
+  - **A `HEAP`'s key that is a unique index** may change: `UPDATE t SET <key
     column> = ...` moves the key and the row stays the same row. A value
     is free the moment no live row holds it - after a `DELETE`, or a move
     off it. A string column of the key is ordered by its first 32 bytes
     and compared in full, so keys that share those bytes cost each read
     and each insert a lookup per such key: make keys differ inside them.
-    **On a `BTREE` a row is placed by a hash of its key**, so `WHERE`
-    every key column `=` a value finds it in one descent, where a `HEAP`
-    reads its index and then the row. The price is the insert: rows land
-    across the whole relation instead of at its end. A row keeps its place
-    when its key changes, and a key inserted again before its deleted row
-    is retired takes another place; such rows are found through the index,
-    one descent more. `ANALYZE` shows `home=` on a read whose `WHERE`
-    names the whole key. The place is tried first by an autocommit
-    `SELECT` and inside a `READ ONLY` transaction; inside a read-write
-    transaction the same plan reads the index.
-    **Where rows are deleted often, prefer `HEAP`**: a deleted row's space
-    and its key's dead index entries are reclaimed in the background
-    there. A `BTREE`'s deleted rows are retired in the background too
-    (DELETE, below), but a retired row's room is taken back only when an
-    insert next fills its leaf, and the entries stay until `PURGE INDEX
-    $pkey_<oid>` (the name `sys.indexes` shows). The entries of key values
-    a row moved off stay on either kind until a `PURGE INDEX`. A server
-    started with `index_purge_driver = on` purges the index entries of
-    both kinds by itself (`manual/server/server.md`).
+    A deleted row's space and its key's dead index entries are reclaimed in
+    the background. The entries of key values a row moved off stay until a
+    `PURGE INDEX $pkey_<oid>` (the name `sys.indexes` shows); a server
+    started with `index_purge_driver = on` purges them by itself
+    (`manual/server/server.md`).
   - **An embedded key** is the row's id: an `UPDATE` that assigns a key
     column moves the row to its new key (UPDATE, below: one row, named by
     the whole key with `=`), the column cannot be dropped, and a deleted
     key can be inserted again. In return a row is found by its key in one descent,
     and a range of the key (`a = 1 AND b BETWEEN 10 AND 20`, or `a = 1`
     alone) reads rows stored side by side. Its largest key - the largest
-    value of every column together, where the key fills all 48 bits - is
+    value of every column together, where the key fills all 52 bits - is
     refused. `ON CONFLICT` arbitrates by it - no target, or `(a, b)` in any
     order - and a join on every key column descends to the row by it.
+  - **`BITS <n>` after a key column's name makes room for a wider key.** The
+    column then holds 0 to 2^n - 1 and takes `n` of the key's 52 bits, where
+    without it the column takes its type's whole width (`int8` and `bool` 8,
+    `int16` 16, `int32` and `date` 32):
+
+    ```
+    CREATE TABLE order_line (
+      w_id int32, d_id int32, o_id int64, ol_number int32, qty int64,
+      PRIMARY KEY (w_id BITS 12, d_id BITS 4, o_id BITS 26, ol_number BITS 6)
+    ) BTREE;                                               -- 48 of 52 bits
+    ```
+
+    - It takes `int8` (up to 7), `int16` (15), `int32` (31), `int64` and
+      `uint64` (52), and no negative value. It is written in the list only,
+      and not for a `HEAP` or for a single `int64` key, which need none.
+    - **A value outside the bound is refused**, by an `INSERT`, a load, a
+      template or an `UPDATE` of the key: `ERR primary key column 'd_id'
+      is BITS 4, 0 to 15, and cannot hold 16 (byte <n>)`.
+    - **In a `WHERE` it is an ordinary value that no row has**: `d_id = 16`
+      finds nothing, `d_id BETWEEN 5 AND 999` finds 5 to 15, `d_id != 16`
+      finds every row.
+    - **The bound never changes.** A table that outgrows one is made again
+      with a wider one, so leave room (Choosing a primary key, below).
   - **A statement that names the whole key is found by it**, a write as
     well as a read: `UPDATE`, `DELETE` and `SELECT ... FOR UPDATE ...
     WHERE a = 1 AND b = 2` go to the row, as they do for every unique
     index.
   - `DESCRIBE` and `sys.columns` show the key: `primary_key` is a column's
-    place in it, from 1, or 0.
+    place in it, from 1, or 0, and `key_bits` the bits it takes in an
+    embedded key, `NULL` for any other column.
 - **`HEAP` declares a relation stored as data pages in no key order**, each
   row at a fixed place for its life, and every key access goes through an
   index that names that place. A full scan reads the pages, in no promised
@@ -263,16 +280,18 @@ CREATE TABLE [<namespace>.]<name>
   **`keyidentity` reads any relation's key by name** - the hidden one
   included - in a select list, a `WHERE`, an `ORDER BY`, `RETURNING` and an
   `INSERT` column list; it is reserved and names no table, column, index,
-  namespace or alias. A deleted row's space is reused once no index names
+  namespace or alias. A statement the query layer answers (SELECT, below)
+  cannot read it, and neither can an `INSERT ... SELECT`'s source. A deleted row's space is reused once no index names
   it, by a background release. A `HEAP` relation may carry secondary
   indexes, Cabins, assertions and Transitions and be an FK child and an FK
   parent. A heap's deleted rows are retired, and their space taken back,
   by that background release; no statement retires them.
   `sys.tables.clustered_type` reads `HEAP`, `BTREE`, or `CHAIN` for a system
-  relation. **A volume made before superblock 41 does not mount** here: a
-  `BTREE` could not then declare a key that is not its first column.
-- **There is no key mode.** Every relation takes a caller-named tuple key
-  or issues one when `INSERT` omits it, so nothing about keys is declared
+  relation. **A volume made before superblock 45 does not mount** here: a
+  row's key was then 48 bits. `manual/server/server.md` §7 says how to move
+  its tables.
+- **There is no key mode.** A relation whose tuple key is a column takes a
+  caller-named one or issues one when `INSERT` omits it, so nothing about keys is declared
   here. `EXPLICIT` is still accepted and **does nothing** — it states what is
   true of every relation, so old scripts keep working. `ASSIGNED` is refused:
   `ERR the ASSIGNED key mode no longer exists (byte <n>) - every relation
@@ -302,14 +321,17 @@ CREATE TABLE [<namespace>.]<name>
   column costs its relation a tail bitmap byte per 8 nullable columns,
   and a relation with none costs nothing.
 
-**The Keystone contract (tuple key).** On every relation not created
-`HEAP`, the first column *is* the tuple key (a `HEAP`'s is its declared `int64` `PRIMARY KEY` or a hidden one, above):
+**The Keystone contract (tuple key).** On a `BTREE` with no
+`PRIMARY KEY`, or with a single `int64` one, the first column *is* the tuple
+key; so is a `HEAP`'s declared `int64` `PRIMARY KEY`. Every other table's is
+hidden (above): it is `keyidentity`, and what follows about naming or omitting
+a key is not said of it.
 
 - It must be declared with an integer type (`catalog::CheckKeystoneColumn`,
   checked at CREATE TABLE).
 - **Where its values come from is decided per `INSERT`, not per relation.**
   Supply a value in the tuple key's position and that value *is* the key; omit it
-  and the engine issues one. Both work on every relation, and one statement
+  and the engine issues one. Both work on every such relation, and one statement
   may mix the two across its rows.
 - **An issued key clears every key you named before it.** The relation
   keeps a high-water mark, `DESCRIBE`'s `next_id`, which every named key at
@@ -330,9 +352,9 @@ CREATE TABLE [<namespace>.]<name>
     duplicate tuple key <k>: held by a deleted row whose key is not free
     yet (page <p> slot <s>) (byte <n>)`; see below). A key named twice in
     one statement is a duplicate at its second row;
-  - **exhausted**, `OutOfRange`: the key is outside `[1, 2^48 - 1]`
+  - **exhausted**, `OutOfRange`: the key is outside `[1, 2^52 - 1]`
     (`ERR tuple key <k> is outside the Keystone id space [1,
-    281474976710655] (byte <n>)`) — zero, negative, too large, or a literal
+    4503599627370495] (byte <n>)`) — zero, negative, too large, or a literal
     too long for 64 bits.
 
   **A key whose insert rolled back is free**, and naming it again places
@@ -354,14 +376,12 @@ CREATE TABLE [<namespace>.]<name>
   key order however keys arrive, so `ORDER BY <tuple key>` costs nothing (see
   ORDER BY). No relation refuses a named key for being below the keys it
   already holds.
-- It cannot be `UPDATE`d: it is the tuple's identity, not a field of it.
-  Naming a key at insert and changing one afterwards are unrelated
-  permissions; only the first is granted.
+- **An `UPDATE` that assigns it moves the row to the new key**, one row at a
+  time, named by its key with `=` (UPDATE, below). A `HEAP`'s tuple key and
+  a hidden one are never updated.
 - It cannot carry a Cabin — a cabin on the tuple key is refused with the
   position of the `CABIN` keyword.
-- Ids are unique, never gapless. A supplied id that is already in use — 
-  including one belonging to a row that has been `DELETE`d, whose slot is
-  not reclaimed — is refused as a duplicate.
+- Ids are unique, never gapless.
 
 **Per-column cabin policy** (verified in `ParseCreateTable`):
 
@@ -413,6 +433,100 @@ CREATE TABLE orders (id int64, account_id int64 REFERENCES accounts, amount int6
   and so does a wait that runs out of time.
 - `SHOW FKEYS` lists declarations. CASCADE / SET NULL do not exist (FK-M6,
   out of v1 by decision F2).
+
+### Choosing a primary key: `BTREE`, `HEAP` and `BITS`
+
+A `BTREE` table stores its rows in the order of its primary key, and has 52
+bits to do it in. A `HEAP` stores them in no order and finds them through an
+index, so its key may be of any type and width an index takes. The kind and
+the bounds are fixed when the table is made.
+
+| your key | declare | what you get |
+|---|---|---|
+| one integer from 1 to 2^52 - 1, yours or issued by the engine | `id int64 PRIMARY KEY`, first, `BTREE` | the fastest form: one descent, no index |
+| several integers, dates or flags, the largest value of each known | `BTREE`, with `BITS` where they do not fit | one descent, no index, and rows that share leading columns stored side by side |
+| a string, a `uuid`, a `timestamp`, a decimal, or several columns with an integer whose largest value you cannot name | `HEAP` | any such key; a read by it goes through its unique index |
+| one `int64` that may be 0, negative or above 2^52 - 1, such as another system's 64-bit id | `HEAP` with no `PRIMARY KEY`, and `CREATE UNIQUE INDEX` on it | the value whole: a single `int64 PRIMARY KEY` is held to 1 to 2^52 - 1 on a `HEAP` too |
+| a key of either row above, on a table read mostly by ranges of an `int64` | `id int64 PRIMARY KEY` first, `BTREE`, and `CREATE UNIQUE INDEX` on the other columns | rows in `id` order, the other key enforced by its index |
+
+- **Choose a `BTREE` when you read rows by the key's leading columns** - an
+  order's lines, an account's days. Those rows are on neighbouring pages, where
+  a `HEAP` fetches each from wherever it was put.
+- **Choose a `HEAP` when the key's values change**, or when you cannot say how
+  large they will get. A `BTREE` changes one row's key a statement and
+  refuses it for a row a foreign key references; a `HEAP`'s key that is a
+  unique index changes like any column, and the rows that reference it are
+  untouched.
+
+**How to choose `BITS`.** `BITS n` holds 0 to 2^n - 1:
+
+| n | largest value | n | largest value |
+|---|---|---|---|
+| 1 | 1 | 20 | 1,048,575 |
+| 4 | 15 | 24 | 16,777,215 |
+| 7 | 127 | 26 | 67,108,863 |
+| 8 | 255 | 30 | 1,073,741,823 |
+| 10 | 1,023 | 32 | 4,294,967,295 |
+| 12 | 4,095 | 36 | 68,719,476,735 |
+| 16 | 65,535 | 40 | 1,099,511,627,775 |
+
+1. Put the columns in the order you read by: those you pin with `=` first,
+   the one you range over after them.
+2. For each, write the largest value it will **ever** hold, not today's, and
+   take the smallest `n` that holds it.
+3. Add the bits up, a column without `BITS` at its type's width. Past 52, the
+   key is a `HEAP`'s.
+4. **Give the bits left over to the column that grows with time**, here `o_id`.
+   `(w_id BITS 12, d_id BITS 4, o_id BITS 26, ol_number BITS 6)` leaves 4. At
+   one order a second in a district, 26 bits last two years, and `o_id BITS 30`
+   lasts 34.
+
+`BITS` changes what the key admits, not the column's type or the row's size. A
+column that must hold a negative value takes no `BITS` and counts its type's
+width; an `int64` that must cannot be in a `BTREE`'s key beside another
+column.
+
+**When a bound is outgrown**, the rows there stay and every statement about
+them works; only a row past the bound is refused, `OutOfRange`: `ERR primary
+key column 'd_id' is BITS 4, 0 to 15, and cannot hold 16 (byte <n>)`. Nothing
+warns before that, and `SHOW BUDGET` does not measure it: compare `SELECT
+MAX(<column>)` with the column's `key_bits` in `sys.columns`. To widen it,
+with the table's writers stopped:
+
+1. Make a second table. Its bounds together still take at most 52 bits; where
+   they cannot, make it a `HEAP`:
+
+   ```sql
+   CREATE TABLE order_line_new (
+     w_id int32, d_id int32, o_id int64, ol_number int32, qty int64,
+     PRIMARY KEY (w_id BITS 12, d_id BITS 8, o_id BITS 26, ol_number BITS 6)
+   ) BTREE;                                                  -- 52 of 52 bits
+   ```
+2. Copy the rows: `INSERT INTO order_line_new SELECT w_id, d_id, o_id,
+   ol_number, qty FROM order_line`. One statement places at most
+   `max_insert_rows` rows (1,024 by default), so copy a larger table by ranges
+   of its key.
+3. **Make each table that references it again too.** A child holds its parent's
+   `keyidentity`, and **a row's `keyidentity` is another number under other
+   bounds** (only a wider `BITS` on the key's first column alone leaves it).
+   Read `SELECT keyidentity, <key columns>` from both parents, match them on
+   the key, and write each child row into a new child table with the new
+   number in place of the old. A number copied unchanged may be another
+   parent's, and nothing would refuse it. Do this in a client: `INSERT ...
+   SELECT` does not read `keyidentity`.
+4. **Keep the child's own ids**, for the tables that reference it in turn. Where
+   its tuple key is hidden and it is a `HEAP`, read its `keyidentity` too and
+   name it in the `INSERT`, in ascending order; left out, each row is issued a
+   new one. Where it is a `BTREE` whose primary key includes the reference, its
+   ids change with its parent's: treat it as a parent, and go on down.
+5. Compare `SELECT COUNT(*)` of each table and its copy.
+6. Drop what refuses the old tables' `DROP`, keeping its text: their
+   assertions, and the views, templates and enabled plans that name them.
+   Then, outside a transaction, `DROP TABLE` the old children, the old parent
+   after them, and `ALTER TABLE ... RENAME TO` the old names.
+7. **After the renames**, create again those, and the indexes, Cabins and
+   transitions, which went with the old tables. An assertion, a view or a
+   template made on a new table before its rename refuses the rename.
 
 ### DROP TABLE (built 2026-08-10, DT1-DT7 / DT01-DT05)
 
@@ -502,7 +616,7 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
     `char(N)` with N ≤ 16. A string column is `varchar(16)` and a byte column
     `bytea(16)`, which
     hold a value of any length: up to 13 bytes are stored in the row and a
-    longer value spills to the var-heap. A wider `varchar(N)` or `char(N)`
+    longer value spills to the var-heap. A `vector(N)` of any N fits, outside the row; `IN ROW` is refused here. A wider `varchar(N)` or `char(N)`
     is refused, naming the slot, and so is a bare `varchar` unless the
     instance's `kds.inline_cell_width` is 16 (it is 64 by default).
   - `REFERENCES` and a cabin clause are refused (declare a foreign key at
@@ -540,7 +654,7 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
   the relation, refuse the statement; drop it first.
 - **`ALTER COLUMN ... TYPE` converts to any other type `CAST` allows, through a
   free `SPARE` slot**, when the new type's cell is at most 16 bytes
-  (`varchar(16)` and `bytea(16)` hold a value of any length). Every value
+  (`varchar(16)`, `bytea(16)` and a `vector(N)` outside the row hold a value of any length). Every value
   becomes `CAST` of itself: a decimal's scale is rounded, not refused.
   - **The column moves to its slot's place, usually last**, and the reply says
     where: `ALTERED COLUMN t.c TYPE int64: 900 row(s) converted, now column 3 of
@@ -598,10 +712,10 @@ CREATE INDEX ix_owner ON accounts(owner) COVERING (balance);
 DROP INDEX ix_owner;
 ```
 
-- Multi-column keys: up to `kMaxIndexKeyColumns` (4) key columns and
+- Multi-column keys: up to `kMaxIndexKeyColumns` (8) key columns and
   `kMaxIndexCoveredColumns` (8) covered columns. The caps refuse, never
   truncate, and the parser names the byte of the offending column.
-- Only a `BTREE` relation may carry an index (an entry's payload is the tuple key).
+- A `BTREE` relation and a `HEAP` may each carry one; a system relation may not.
 - **`CREATE UNIQUE INDEX`** (BX) refuses any write that would give two live
   rows the same key value, with `ERR unique index '<name>' on (<columns>):
   (<values>) is already held by tuple key <n> (byte <n>)`. It is the one
@@ -627,6 +741,13 @@ DROP INDEX ix_owner;
 - Maintenance is append-only; DELETE does not touch an index; there is no
   index-only scan (no visibility witness exists outside the tuple), so
   `COVERING` buys avoided base descents, nothing more.
+- **A key column past the ones a query enters by still filters.** On
+  `(a, b, c)`, `WHERE a = 1 AND c = 3` reads the entries of `a = 1` and fetches
+  only the rows whose entry holds `c = 3`; any of `=`, `!=`, `<`, `<=`, `>`, `>=`
+  with a literal does, in a `SELECT`, an `UPDATE` and a `DELETE`. `ANALYZE`
+  counts the entries dropped so, or by a covered column of a `SELECT`, as
+  `index_filtered`. A string key is indexed by its first 32 bytes, so a value
+  equal in those is fetched and compared there.
 - **A plain `CREATE INDEX` outside a transaction builds online** (CI):
   writes to the relation keep running while it fills, on any core,
   and each maintains the new index itself. It first waits for the writes
@@ -696,8 +817,8 @@ other statements on its core run between two batches.
   `skipped_rows=`; running it again later takes them.
 - **A primary key's index is named as `sys.indexes` shows it**: `PURGE
   INDEX $pkey_4012`. The engine made it and no other statement names it.
-  It is what takes out the entries of key values a row moved off, and on a
-  `BTREE` those of deleted rows too; a `HEAP` purges its deleted rows' own.
+  It is what takes out the entries of key values a row moved off; those of
+  deleted rows the `HEAP` takes out itself.
 - **A server started with `index_purge_driver = on` runs the same purge by
   itself** over a relation's indexes once enough of its rows were deleted,
   or updated in a value an index carries (`manual/server/server.md`); the
@@ -769,7 +890,13 @@ CREATE ASSERTION <name> ON <table> GROUP BY (<col> [, ...])
   at a time in the order the statement meets them, so a multi-row `DELETE`
   removing values of both signs can be refused although the group would
   fit once all were gone; delete the positive values first. Every other
-  `DELETE` is unchecked. CREATE scans the relation synchronously and fails on
+  `DELETE` is unchecked. **Room an open transaction made is not room for
+  another until it commits**: while a transaction that deleted a row,
+  moved it to another group, inserted a negative `SUM` value or lowered one
+  is undecided, another transaction's write into that group is checked as
+  if it had not (refused, or waiting for its decide where the statement can
+  wait), since its `ROLLBACK` would put the amount back. The transaction
+  itself may use the room it made. CREATE scans the relation synchronously and fails on
   already-violating data; an unsettled (in-flight-written) relation is
   refused retryably. ~~The one caveat: after a restart the surviving catalog
   row honestly reports `enforcing=0` until recovery (which does not exist)
@@ -790,7 +917,7 @@ CREATE ASSERTION <name> ON <table> GROUP BY (<col> [, ...])
   core - so the new constraint counts every row.
 - **A volume mounted by an older server that lacks a column's type** loses
   the assertions of that column's relation. A server from before `uuid`,
-  `float64`, `interval` or `bytea` mounts a volume that holds one and refuses the relation's statements by
+  `float64`, `interval`, `bytea` or `vector` mounts a volume that holds one and refuses the relation's statements by
   name; back on this server, an assertion on that relation reports
   `enforcing=0` and the relation refuses writes until `DROP ASSERTION` and
   `CREATE ASSERTION`. No row is changed.
@@ -960,7 +1087,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   The name is unique in the instance; the template belongs to the namespace
   it was created in and is called from that namespace.
 - At most 16 parameters, typed `int8`/`int16`/`int32`/`int64`, `decimal`,
-  `decimal128`, `char`, `varchar`, `date`, `timestamp`, `uuid`, `float64`, `interval`, `bytea` or `bool`, named in
+  `decimal128`, `char`, `varchar`, `date`, `timestamp`, `uuid`, `float64`, `interval`, `bytea`, `vector(N)` or `bool`, named in
   the body as `$name`.
 - The body is 1 to 64 `INSERT`, `UPDATE`, `DELETE`, `SELECT` and `CHECK`
   statements, each ended by `;`, then `END`. A `SELECT` that carries nothing
@@ -987,7 +1114,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   name one row - its `WHERE` pins the tuple key or a whole unique key by
   equality - and a carrying `SELECT` must be `FOR UPDATE`, so the row is
   held until the call ends. A carried column is `NOT NULL` and an integer,
-  a decimal, a string, a date, a timestamp, a `uuid`, a `float64`, an `interval` or a `bytea`. A carrying statement that
+  a decimal, a string, a date, a timestamp, a `uuid`, a `float64`, an `interval`, a `bytea` or a `vector`. A carrying statement that
   finds no row refuses the call (`ERR ... the statement found no row`); its
   row is not sent to the client.
 - **The first row of a key range** is carried by `SELECT ... INTO $a FROM
@@ -1176,6 +1303,7 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
 | `float64` | 8 bytes, IEEE 754 binary64 | literal: `12.5`, `'12.5'`, `3`, or with an exponent in quotes, `'1e-3'`; finite values only, `-0` stored as `0`; `SUM` and `AVG` refused; any key but a tuple key, a foreign key's or a transition's |
 | `interval` | 16 bytes: months, and microseconds | literal: `'1 day'`, `'-1 month 2 hours'`, `'2.5 seconds'`; equal or not, never ordered, so no key of any kind, no `ORDER BY`, `MIN` or `MAX` |
 | `bytea`, `bytea(N)` | one tagged cell, as `varchar`'s | any bytes; literal: hexadecimal digit pairs in quotes, `'00ff'`, shown in lower case; ordered by its bytes; any key but a tuple key, a foreign key's or a transition's |
+| `vector(N)`, `vector(N) OUT OF ROW`, `vector(N) IN ROW` | N `float32`, 1 ≤ N ≤ 4096, outside the row or in it | literal: `'[0.1, -2, 3e-4]'`, exactly N finite numbers; equal or not, never ordered, and no key of any kind; three distances are functions |
 | `decimal(p,s)`, p ≤ 18 | int64 unscaled + scale | TY01-TY11; both arguments **mandatory** |
 | `decimal(p,s)`, 19 ≤ p ≤ 38 (DESCRIBE shows it as `decimal128(p,s)`, a name only: declare it as `decimal(p,s)`) | int128 | a separate type, never a widening of the 8-byte one |
 
@@ -1206,9 +1334,15 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
   `varchar` and `bytea` alike, up to 1 MiB.
   - Reading a row's long value reads a page for each 8 KB of it, and writing
     one logs about twice its bytes: name the columns a query needs, not `*`.
-  - **An `UPDATE` that assigns a long value keeps the old one's space** until
-    the table is dropped; one that assigns other columns copies nothing,
-    except a tuple key's `UPDATE`, which writes the row again.
+  - **An `UPDATE` that assigns a value stored outside the row gives the old
+    one's space back** once no transaction can read it, and the table's next
+    values use it: a value of the same length its place, any value a page on
+    which nothing else is left. The file does not shrink, and an open
+    transaction holds every value superseded since it began. Kept until the
+    table is dropped: the values superseded before the server had this, those
+    still waiting when it stops, and all of them under `varheap_reuse = off`.
+    An `UPDATE` that assigns other columns copies no long value, except a
+    tuple key's, which writes the row again.
   - A result row must fit one 16 MiB frame: a longer one is refused
     (`RESOURCE_EXHAUSTED`).
   - `sort_max_rows` and `join_build_max_rows` count rows, not bytes: an
@@ -1262,6 +1396,51 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
     `SELECT`, an `UPDATE` and a `DELETE`. The other side is the column alone:
     an `UPDATE` or a `DELETE` refuses `ts + CAST(...) > NOW()`, and a `SELECT`
     answers it without the index.
+- **`vector(N)` holds N `float32` numbers.** `N` is always written. Its literal is
+  `'[0.1, -2, 3e-4]'`; each number is rounded to the nearest `float32` and shown in the fewest
+  digits that read back to it, so `3e-4` is shown as `3e-04`. Another count of numbers, a NaN, an infinity and a number past the type's range are
+  refused. A client binds the 4N bytes as a parameter.
+  - **Say `IN ROW` for a table you search by distance, and nothing otherwise.** Without it
+    the vector is stored outside the row: an `UPDATE` of another column then costs nothing for it. In
+    the row that `UPDATE` ran at 0.93 of its throughput at 64 dimensions, 0.85 at 128 and 0.59 at 384, since the vector is logged with the row, and
+    the table takes more pages in memory. But a search of 100 scattered rows was 1.1 to 1.2 times as fast with its pages in memory and about twice as
+    fast (1.9 to 2.2) with them on the drive, at 128 and 384 dimensions. `IN ROW` takes at most 1,023 dimensions, and the whole row must fit
+    a page. The place cannot be changed later; `DESCRIBE` shows it.
+  - **Two vectors are equal or they are not**: `<`, `ORDER BY` the column, `MIN` and `MAX` are refused (`UNSUPPORTED`), and
+    so are an index, a key, a Cabin, a Transition, an assertion's column, `GROUP BY`, `DISTINCT` and every set operation but `UNION ALL` over one.
+    `=`, `!=`, `IN`, `IS NULL` and `COUNT` answer. Vectors of two dimension counts are never compared.
+  - **The distances**: `l2_distance(a, b)`; `cosine_distance(a, b)`, from 0 for one direction to 2 for
+    opposite ones; `inner_product(a, b)`, where larger is nearer, so order by it `DESC`. Each answers a `float64`, the same bits on every CPU.
+    Both arguments have one `N`; where neither is a column, write one as `CAST('[1, 2]' AS vector(2))`.
+
+    ```sql
+    SELECT id, l2_distance(v, '[0.1, -2, 3e-4]') AS dist
+      FROM doc WHERE tenant_id = 7 ORDER BY dist LIMIT 10;
+    ```
+
+  - **Narrow such a search by an indexed column.** No index finds a near vector: every row the `WHERE` keeps is
+    read and its distance computed. Written as above, a column beside a vector as text with a `LIMIT`, it holds the rows the `LIMIT` asks for and
+    gives its core back as any long read does. Rows at one distance then come in the order of their tuple key, which
+    any other form leaves open: write it after the distance there. `ANALYZE` shows such a search's
+    `examined=` rows, `distances=` computed, `vector_pages=` read and `sorted=` rows held. Any other form - a `CAST`, two columns in the list or the `ORDER BY`, a distance inside an
+    expression - holds all of them in memory (at most `sort_max_rows` rows, whatever their size) and its core until it ends, so other sessions on that core wait.
+  - **How many rows such a search can read in a given time**, vectors outside the row, one session on one core with nobody beside it: the largest
+    number the `WHERE` may keep with 99 of 100 searches under the time, on one desktop machine (2027-01). Measure on yours.
+
+    | dimensions | 1 ms, in memory | 5 ms | 10 ms | 1 ms, on the drive | 5 ms | 10 ms |
+    |---|---|---|---|---|---|---|
+    | 384 | 900 | 5,000 | 11,000 | 20 | 160 | 360 |
+    | 768 | 700 | 4,000 | 6,000 | 10 | 100 | 290 |
+    | 1,536 | 400 | 3,000 | 7,000 | 10 | 100 | 310 |
+
+    Past that a row in memory costs some 0.6 to 1.1 µs more: 100,000 rows of 768 dimensions took 63 ms.
+  - **A NULL vector sorts as any NULL, largest**: last under an ascending distance, and **first** under `ORDER BY inner_product(...) DESC`. Add
+    `AND v IS NOT NULL` where the column is nullable.
+  - In an `UPDATE`'s or a `DELETE`'s `WHERE` a distance is between two columns, or a column and a vector written as text (`'[1, 2]'`, not a `CAST`).
+  - `cosine_distance` of a vector of zeros is refused (`InvalidArgument`) and ends the statement, since zeros have no direction: keep them out of the table or out of the `WHERE`.
+    So is one of elements so small that their squares vanish, under about 1e-19 (`OutOfRange`), and any distance whose sum passes `float32`'s range.
+  - `CAST` takes a vector to text and text to `vector(N)`. Nothing else converts to one or from one, and no vector is cut or padded to another `N`.
+  - Reading a row whole, and deleting it, reads its vector's page: name the columns a query needs, not `*`.
 - No cross-scale or cross-width decimal
   comparison (refused at compile, never rescaled — rescaling either drops
   digits or invents them).
@@ -1312,13 +1491,14 @@ INSERT INTO trades (sym, id, qty) VALUES ('IBM', 8000, 2);
   positional form's.
 - **The arity is per row, and there are two of them.** Supply `n` values on
   an `n`-column relation and the first is the tuple key; supply `n - 1` and
-  the engine issues one. Both are legal on every relation and a statement may
+  the engine issues one. Both are legal on every relation whose tuple key is a column, and a statement may
   mix them. The two counts cannot be confused — a positional `INSERT` omits
   no body column individually — so a wrong
   length is refused naming both:
   `ERR expected 3 value(s) including tuple key column 'id', or 2 to have it issued; got 4 (byte <n>)`.
-- **A `HEAP` relation with a hidden key has one arity**: one value per
-  declared column, and the key is always issued. Any other length is refused:
+- **A relation with a hidden key has one arity**: one value per
+  declared column. A `HEAP`'s is issued; a `BTREE`'s, its primary key
+  embedded, is made from the row's key columns. Any other length is refused:
   `ERR expected 2 value(s), one per column; got 3 (byte <n>)`.
 - **A `NULL` tuple key asks for an issued one** (as a KWP load row's
   does): `INSERT INTO trades VALUES (NULL, 'AMD', 1)` is the issued-key row
@@ -1335,7 +1515,7 @@ INSERT INTO trades (sym, id, qty) VALUES ('IBM', 8000, 2);
   length and is admitted with its first value as the key. Re-read a
   positional `INSERT` written before an `ALTER` - or write it with a column
   list, which no column change can shift.
-- **A named tuple key must be an integer literal** in `[1, 2^48 - 1]` — 0 is
+- **A named tuple key must be an integer literal** in `[1, 2^52 - 1]` — 0 is
   reserved for "unset". A non-integer is `InvalidArgument`; an integer
   outside the range is `OutOfRange` (exhausted). Both carry the offending
   token's byte and are checked before anything is placed, so a refused row
@@ -1402,7 +1582,7 @@ UPDATE accounts SET balance = 99.00 WHERE id = 42;
     lexed.
   - **Forms**: `CASE` (simple and searched), `COALESCE`, `NULLIF`,
     `GREATEST`, `LEAST`, `CAST(x AS t)` and `x::t`.
-  - **Functions**: `ABS SIGN CEIL FLOOR ROUND TRUNC MOD`, `UPPER LOWER LENGTH
+  - **Functions**: `L2_DISTANCE COSINE_DISTANCE INNER_PRODUCT`, `ABS SIGN CEIL FLOOR ROUND TRUNC MOD`, `UPPER LOWER LENGTH
     SUBSTRING TRIM LTRIM RTRIM POSITION(a IN b) REPLACE LPAD RPAD CONCAT`,
     `NOW()`, `CURRENT_DATE`, `DATE(ts)`. Strings are bytes.
   - **A scalar subquery**, `SET v = v + (SELECT SUM(v) FROM t)`: run once,
@@ -1854,6 +2034,54 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
     under every variant and every pin. `ANALYZE` marks a pinned step
     `arm=plan`. An index or a Cabin a plan pins by name cannot be dropped
     while the plan is enabled.
+  - **`CAP <n>` after an index pin says when to give the index up**: at most
+    `n` rows are looked up through it, and where it names more the table is
+    walked instead, with the same rows in the reply. It is for a statement
+    that wants all its rows and whose values are sometimes rare and sometimes
+    common:
+
+    ```
+    CREATE PLAN p_status FOR SELECT * FROM orders WHERE status = 'open'
+    VARIANT v ELSE ORDER (orders) ACCESS orders INDEX orders_status CAP 5000;
+
+    SELECT * FROM orders WHERE status = ? PLAN (ACCESS orders INDEX orders_status CAP 5000);
+    ```
+
+    What a wrong bound costs is what was read of the index before it was
+    passed. The number is written in the plan, from 1 to 4,294,967,295, never
+    a `?`; after a form it follows the form, `INDEX orders_status (PROBE) CAP
+    5000`. `ANALYZE` shows `cap=5000` on the step and `cap_declined=1` where
+    the table was walked, and `sys.statement_stats` counts those runs in
+    `cap_declined`, a row for each bound you try, so you can tell a good
+    bound from a bad one. Index entries your other conditions rule out are
+    not counted by the bound, and are still read. It applies to the first
+    table read, not to an inner one of a join; not on a `HEAP` table under a
+    `LIMIT` or an `OFFSET`; and not beside `ORDERED`. A plan asking for it there is
+    not applied, as any pin nothing can satisfy, and a statement that stops at
+    its `LIMIT` anyway ignores it. A write takes none.
+  - **`INDEX <name> (SKIP)` uses an index whose first column your statement
+    says nothing about.** With an index on `(status, created_at)`, a condition on
+    `created_at` alone cannot enter it and the table is walked. Where you know
+    that `status` holds few values, ask for one short read for each of them:
+
+    ```
+    CREATE INDEX orders_status_created ON orders (status, created_at);
+
+    SELECT * FROM orders WHERE created_at BETWEEN 5000 AND 5099
+    PLAN (ACCESS orders INDEX orders_status_created (SKIP));
+    ```
+
+    The values are read from the index as the statement runs, so a sixth status
+    added tomorrow is found; `status IN (<every value>)`, the other way to
+    enter this index, would leave its rows out. The condition may be an equality
+    or a range on the columns right after the first, with one end or two. It is
+    worth it while the values are few: past 1,024 of them the table is walked
+    instead, with the same rows. `(SKIP) CAP <n>` sets that bound yourself, each value
+    found and each row looked up counting one. `ANALYZE` shows `skip_values=`, how
+    many values were found, and `cap_declined=1` where the table was walked.
+    The engine never does this by itself. It applies where `CAP` does, and
+    not where the statement does bind the first column: there the index is
+    entered as it is, and the plan is not applied.
   - A plan may also choose **how a join reads its inner table**. After
     `ACCESS` (or right after `ORDER`), `BUILD <table> ON` reads the inner
     table once and keeps its rows in memory for the rest of the statement,
@@ -2069,8 +2297,9 @@ is one of (verified — the `PredicateKind` enum):
   `PLAN_UNMET`. `ANALYZE` prints the plan a statement ran as a
   `plan_clause=PLAN (...)` line you can paste back onto it. A pin may name
   the arm too: `TUPLE_KEY (POINT | SET | RANGE)`, `INDEX [name] (PROBE |
-  RANGE | ORDERED)` (the last, the ordered walk that answers `ORDER BY ...
-  LIMIT` with no sort); `ORDER (o, *)` fixes only the first table; `TRAIL
+  RANGE | ORDERED | SKIP) [CAP n]` (`ORDERED`, the walk in index order that a `LIMIT` stops,
+  with no sort where there is an `ORDER BY`; `SKIP`, an index entered without its first
+  column); `ORDER (o, *)` fixes only the first table; `TRAIL
   ON | OFF` lets an opted-in statement use its Waystone trail, which a
   statement with a clause otherwise does not.
 
@@ -2209,14 +2438,14 @@ is one of (verified — the `PredicateKind` enum):
     conversions;
   - a `uuid` takes its 36-character string and nothing else;
   - a `float64` takes a number, or a string that spells one;
-  - an `interval` takes its string, and a `bytea` its hexadecimal one.
+  - an `interval` takes its string, a `bytea` its hexadecimal one, and a `vector(N)` its N numbers in brackets.
 
   Two columns - in a `WHERE`, an `ON`, or an outer column against the value
   of `IN (SELECT ...)` or a scalar subquery - compare only inside one
   family: integers of any width and signedness, compared by value (an
   `int32` -1 is less than a `uint64` 5); decimals of the same width and
   scale; `char` and `varchar`, as the text they hold; a date with a date;
-  a timestamp with a timestamp; a `uuid` with a `uuid`; a `float64` with a `float64`; an `interval` with an `interval`, under `=` and `!=` only; a `bytea` with a `bytea`. Any other pair is refused: `date = timestamp`
+  a timestamp with a timestamp; a `uuid` with a `uuid`; a `float64` with a `float64`; an `interval` with an `interval`, under `=` and `!=` only; a `bytea` with a `bytea`; a `vector` with a `vector` of the same N, under `=` and `!=` only. Any other pair is refused: `date = timestamp`
   would compare epoch days with epoch microseconds.
 - **Comparisons are three-valued** (null.md §4): a relational operator
   with a NULL operand is unknown, and `WHERE` keeps only true — so
@@ -2391,6 +2620,15 @@ some `n` rows of the reply. Write `ORDER BY` for a defined slice.
   `order=index_asc`) on the step and no `sort` line. An index the `WHERE`
   fixes only in part, a range on the index and an `IN` list are not served
   this way.
+- **A `LIMIT` with no `ORDER BY` stops the read too, when your `WHERE` fixes
+  every column of a non-unique index by equality**: `SELECT * FROM orders
+  WHERE status = 1 LIMIT 10` reads about ten index entries, however many
+  orders hold that status. It returns the rows it returned before, and
+  `ANALYZE` shows `order=index_asc` on the step. A template registered before
+  this version stored the form `(PROBE)` for such a statement and still reads
+  every entry until `ALTER TEMPLATE ... REPLAN`. `EXISTS`, `NOT EXISTS`, `IN`
+  and `NOT IN` over a subquery stop in the same way, over an index fixed in
+  part or by a range as well.
 - Every other order is an output sort, which is not free; see the two
   notes below.
 - **That order holds on every `BTREE` page, at any number of cores.** A
@@ -2840,6 +3078,69 @@ IMPORT STATISTICS ON loans_copy (status) FROM 'KDS-STATISTICS 1 COLUMN type=varc
 
 ---
 
+### WARM - a row's pages asked for ahead of its statement (IO-AE-001; an option, off by default)
+
+```sql
+WARM stock WHERE id = 42
+WARM stock WHERE id IN (42, 97, 1310)        -- a list of keys, up to 128
+WARM line WHERE order_no = 7 AND line_no = 3 -- an embedded primary key, whole
+```
+
+`WARM <relation> WHERE <keys>` asks the server to have the pages of these rows
+in its buffer pool, **on a best effort**, and is answered `WARM` before any page is
+read. The statement that uses the rows is sent after it, on any connection.
+
+**It does nothing until the server's `warm_keys_per_second` is set above 0**
+(`manual/server/server.md`; `0` by default): a `WARM` is then still checked and
+answered, and every key of it is let go.
+
+Verified in `HandleWarm` / `RunWarm`, `tests/warm_test.cpp`,
+`tests/warm_rig_test.cpp` and the simulator's `--warm`; the contract is
+`docs/spec/page.md` §12.3.
+
+- **No answer depends on it.** It locks nothing, reads no row and writes nothing,
+  and a later statement answers the same with it or without.
+- **The reply says nothing of the outcome**: not whether the keys exist, not whether
+  a page was read. A key may be let go at any time - the server's keys a second
+  spent, the table being altered or dropped, more than 128 keys - and that is never an error. `SHOW META`'s `warm`
+  block counts what was brought in, what was used and what was let go, by cause.
+- **Keys only**: the tuple key with `=` or `IN`, or every column of a `BTREE`'s embedded
+  primary key with `=`. Any other condition, a subquery, a view and a `HEAP` table are
+  `NOT_IMPLEMENTED`. An index's entries, a value stored outside its row and a row's older
+  versions are not warmed.
+- **Who and where**: any user who may `SELECT`, in autocommit or in any transaction
+  but a failed one; not in a template's body. Keys may be bound (`?`).
+
+**When to use it, and what was measured.** On the development host, one NVMe drive, 4
+cores, 900,000 rows of 1 GiB over a 128 MiB pool, `relaxed` durability, keys drawn at random so that nearly
+every page came from the device (`bench/v3.7.11/`, `results-io-ae-001-s1-*` and `-s4-*`; the last two rows from `-s6-*`, its own shape):
+
+| what was read | figure |
+|---|---|
+| a writer of 64 cold keys, asked 0.46 ms ahead: its p50 after one `WARM`, over its p50 after one `SELECT` of the same keys | 0.30, 0.34 and 0.34 in three rounds (1.2 to 1.6 ms against 4.0 to 4.7) |
+| the same with 8.9 ms ahead | 0.89 to 1.03 in five rounds of six: **one `SELECT` sent early enough does as well** |
+| page reads left on a core by that `WARM`, over those one `SELECT` leaves | 0.49, 0.59 and 0.68 |
+| a writer's p50 at 1 and at 8 keys, back to back, asked ahead over not asked | 0.14 to 0.41 |
+| the same asked by `SELECT`s over eight connections, 100 device reads ahead: the writer's p50, medians of three | 829 to 347 µs at 8 keys, 5,216 to 1,294 at 64 |
+| and the point reads beside it, 8 keys back to back, their p50 | 2.0 and 5.3 ms against 0.7 |
+| throughput, asked ahead over not asked, back to back | **no gain shown**: 0.80 to 21 at 8 keys and 0.88 to 3.1 at 1, a round under 1 at each |
+| **point reads of other sessions on the writer's core, p50, asked ahead over not asked, 8 keys back to back** | **worse in every valid round: 1.1, 13 and 36 times** |
+| the same with a `WARM` and a write of 8 keys 255 times a second | 0.97 and 2.5 in two valid rounds; 0.69 to 0.95 in six of a run whose drive was not rested |
+| **what asks for keys nobody uses cost the others, at `warm_keys_per_second = 1000`**: the C02 order-entry load, one session sending 64 keys every 2 ms | throughput +0.07 % in the last and longest of three readings, no loss repeated across them; New-Order's p50 about 1 % worse |
+| the same with no rate, before the setting was one | **-14 %, and -22 % on the C01 load**, which is why the rate has a ceiling |
+
+**The figures but the last two were read before the setting existed, with nothing holding the rate.** The server
+now lets through at most 1,000 keys a second for all sessions together (`warm_keys_per_second`'s
+ceiling), less than the cell of 8 keys 255 times a second asked for and less than keys sent back to back
+can: under the setting a part of their keys would be let go, so neither their gains nor their losses are to be
+expected whole. They were not read again with it.
+
+So: send it where the keys are known at least a device read (some 50 µs here) before the statement, and
+more for a long list; where the table does not fit the pool; and not back to back beside sessions whose
+point reads matter. Where a page is in the pool already, or in the operating
+system's cache, there is little to gain. Measure it on the workload with `SHOW META`:
+`warm_pages_used` near `warm_pages_read` says the asks were right.
+
 ## 5. Transactions
 
 ```
@@ -2909,7 +3210,7 @@ Verified in `HandleBegin` / `HandleCommit` / `HandleRollback` /
   sync at `COMMIT`; it replies `BEGIN trx_id=none isolation=<level>
   access=read only`, then `COMMIT trx_id=none` / `ROLLBACK trx_id=none`. A
   `DURABILITY` clause is accepted and binds nothing. Inside it, `SELECT`,
-  `WITH`, `ANALYZE SELECT`, `SHOW`, `DESCRIBE`, `USE`, `SET`, `PING`, `SYNC`,
+  `WITH`, `ANALYZE SELECT`, `WARM`, `SHOW`, `DESCRIBE`, `USE`, `SET`, `PING`, `SYNC`,
   `STOP`, `BACKUP STATUS` and transaction control run, and every other
   statement is refused `ERR READ_ONLY_TRANSACTION retryable=0 <verb> is not
   admitted in a READ ONLY transaction (byte <n>); ...` **without poisoning
@@ -2943,6 +3244,7 @@ Verified in `HandleBegin` / `HandleCommit` / `HandleRollback` /
   lock**: a `TXN_CONFLICT` refusing `CREATE ASSERTION`, `CREATE TRANSITION`
   or an `ALTER TABLE` rename its relation fails nothing; when the session's
   own transaction holds that relation, end the transaction, then re-issue.
+  So does a `LOCK ADVISORY` refused before it asks for its key (below).
 - Closing a connection with a transaction open rolls it back.
 - **`CREATE TABLE`, `DROP TABLE` and `CREATE INDEX` are transactional**
   (2026-08-16): inside an explicit transaction they are rolled back by
@@ -2976,6 +3278,65 @@ Verified in `HandleBegin` / `HandleCommit` / `HandleRollback` /
   (above). Other DDL (`ALTER TABLE`'s renames, cabins, patterns,
   assertions) is **not** transactional and is not rolled back.
 
+### LOCK ADVISORY - a lock on a key the application names (TXN-AC-001, v3.7)
+
+```sql
+BEGIN
+LOCK ADVISORY 1001, 42                      -- exclusive; waits the default bound
+-- LOCK ADVISORY 1001, 42 SHARED
+-- LOCK ADVISORY 1001, 42 WAIT 3000 MS      -- waits 3 s at most
+-- LOCK ADVISORY 1001, 42 IF AVAILABLE      -- does not wait for the key; answers busy
+...
+COMMIT
+```
+
+`LOCK ADVISORY <class>, <id> [SHARED | EXCLUSIVE] [WAIT <n> MS | IF AVAILABLE]`
+
+Verified in `HandleAdvisoryLock` / `AwaitAdvisoryLock`,
+`tests/advisory_lock_test.cpp` and `tests/advisory_lock_rig_test.cpp`; the
+contract is `docs/spec/txn.md` §5a, and what an application owes for the lock to
+mean anything is `manual/client/client.md` §5.
+
+**The key names no row, and nothing stored is protected by it**: a write made
+without the lock is not refused. The engine promises that two transactions never
+hold one key at once unless both hold it `SHARED`, and that the statement after a
+grant sees what every earlier holder of the key committed.
+
+- **The key** is a class (`int32`, the kind of work) and an id (`int64`, the thing
+  locked), each an integer literal with its sign or a bound `?`. Two keys are one
+  lock only if both numbers are equal. **Keys belong to the instance, not to a
+  namespace**: applications that share a server divide the classes between them.
+- **It is held until the transaction ends** - `COMMIT`, `ROLLBACK`, the
+  connection's close, or the server's rollback at `txn_lifetime_ceiling_ms`. There
+  is no unlock, and a failed transaction keeps its locks until its `ROLLBACK`.
+  Asking again for a key the transaction already covers is granted and changes
+  nothing. A `SHARED` holder may ask for `EXCLUSIVE`; two that both do are a
+  deadlock, and one is refused.
+- **What it answers**: `LOCK ADVISORY`, one row affected, once granted. **`IF
+  AVAILABLE` on a key another transaction holds answers `LOCK ADVISORY BUSY`,
+  zero rows affected: a success, not an error, and the lock is not held.** The
+  transaction goes on.
+- **How long it waits**: `WAIT <n> MS`, from 1 to `txn_lifetime_ceiling_ms`
+  (60,000 by default), else the server's `advisory_lock_wait_ms` (1,000 by
+  default). The unit is written. A key asked for by more sessions than the bound
+  has room for, or held `SHARED` without a break, leaves some asks refused time after time: `manual/client/client.md`
+  §5. The bound reached, or a deadlock, is
+  `TXN_CONFLICT retryable=1`; a cancel is `CANCELLED`; the transaction's
+  `max_locks_per_txn` (65,536 locks of every kind) reached is
+  `RESOURCE_EXHAUSTED`. Each **fails the transaction**.
+- **Where**: inside a `READ WRITE` transaction, by the `readwrite` role. In
+  autocommit it is `NOT_IMPLEMENTED`, in a `READ ONLY` transaction
+  `READ_ONLY_TRANSACTION`, and a template's body does not take it. These refusals,
+  and a malformed statement's, leave the transaction as it was.
+- **Under `REPEATABLE READ` it comes before the transaction's first read or
+  write.** The grant takes the transaction's view again, so that it is not older
+  than the lock; once a statement has used the view, a new key, or `EXCLUSIVE`
+  on a key held `SHARED`, is refused `InvalidArgument`, the transaction
+  unchanged. That grant, `IF AVAILABLE`'s too, can wait for commits in progress,
+  which `WAIT` does not bound.
+- It writes nothing, and no restart keeps one. `sys.advisory_locks` shows who
+  holds a key now, and `sys.lock_waits` the waits that ended (§6).
+
 ### Write skew: what both levels admit, and what closes it today
 
 **Neither level is serializable.** `REPEATABLE READ` is a snapshot with
@@ -2994,10 +3355,16 @@ reported. Four shapes of it, each shape run on the engine at both levels
 | A check on absence | "No booking overlaps mine, so insert one": both see none, both insert. Both commit; the bookings overlap | **`FOR UPDATE` over the predicate does not close it**: the clause claims the rows it returns, and it returned none. Three things do: a unique index, where the condition is an equality on its columns (`docs/spec/index.md` §10.2; not run by the census); a window on the tuple key (`WHERE id BETWEEN a AND b FOR UPDATE` claims every key of the window, present or absent); or a row that stands for the condition - the room's row - read `FOR UPDATE` by both, as in the row above |
 | A row read and not written | Each transaction reads the other's row and writes its own | The read asks `FOR UPDATE`: the other transaction's write of that row waits, and where the two would wait for each other one is refused naming the deadlock. **Its cost**: `FOR UPDATE` is the only strength, so two transactions that only read the row also wait for each other; `FOR SHARE` is refused by name |
 
-A statement that waits here runs on at the holder's decide; at
+**An advisory lock closes all four, at both levels**, where every transaction
+that reads the condition to decide a write, or writes a row the condition
+depends on, first takes the same key `EXCLUSIVE` (`LOCK ADVISORY`, above; not
+run by the census). `SHARED` does not close them: two sharers run side by side.
+A path that does not take the key is not held by it.
+
+A statement that waits for a row runs on at the holder's decide; at
 `REPEATABLE READ` it is then refused if the holder wrote the row it waited
 for (first-updater-wins). The transaction that would close a wait cycle is
-refused `TXN_CONFLICT` naming the deadlock, and a wait that reaches the lock
+refused `TXN_CONFLICT` naming the deadlock, and a row wait that reaches the lock
 family's 1 s fault net is refused `TXN_CONFLICT` as a stuck holder, not a
 busy row (`docs/spec/txn.md` §5); each is retryable.
 
@@ -3066,7 +3433,7 @@ newline protocol.
   `total_us`, `max_us`, `first_seen`, `last_seen`, where its join order
   came from, and the first statement seen; and what the shape cost:
   `conflicts` (the calls refused `TXN_CONFLICT`), `rows` (answered or
-  affected), `rows_examined` and `pages` (what a `SELECT`'s own step chain,
+  affected), `rows_examined`, `pages` and `cap_declined` (what a `SELECT`'s own step chain,
   or a write's or a locking read's row walk, read), `compile_us`, and - over `timed_calls`, the calls a connection
   ran - `cpu_us`, the wait time by class (`sched_us`, `commit_us`, `io_us`,
   `net_us`, `app_us`, `other_us`), `page_reads` (the statement's own
@@ -3120,7 +3487,7 @@ newline protocol.
   transaction later rolls back stay counted), `purged` being the deleted
   rows the engine retired on a `BTREE` - with `key_rebinds`, the
   rows inserted at a deleted row's key on a `BTREE`, and `rebind_spills`,
-  the long values of those deleted rows, whose space is not given back -
+  the long values of those deleted rows, released as a superseded value is -
   and its lock columns:
   `lock_waits`, `lock_wait_us`, `lock_deadlocks`, `lock_fault_nets`, the
   lock waits on the relation since the instance started, which keep
@@ -3144,7 +3511,9 @@ newline protocol.
   index's counts again.
 - `sys.lock_waits`: one row per lock wait, with what waited on what, for
   how long, and how it ended (`granted`, `deadlock`, `fault_net`,
-  `cancelled`).
+  `cancelled`, `timeout`).
+- `sys.advisory_locks`: one row per holder of an advisory key, now - `class`,
+  `id`, `mode`, `holder_trx`, and how many statements wait on the key.
 - `sys.checkpoints`: one row per checkpoint run - `duration_us`, `steps`,
   `pages_flushed`, the waits on the log and on the data file, `resumed`,
   `outcome` (`completed`, `failed`), and what the instance's log did over
@@ -3162,7 +3531,8 @@ newline protocol.
   one `allocated` row where nothing is unreached. It is the count taken at
   startup, not at the read.
 
-The first seven are kept in memory: a restart or a restore empties them. Each is
+All of these but `sys.advisory_locks`, which is read live, and
+`sys.volume_census` are kept in memory: a restart or a restore empties them. Each is
 bounded per core, and the rows it gives up are counted in `sys.meta`
 (`statement_stats_dropped`, `relation_stats_dropped`, `index_stats_dropped`,
 `leaf_stats_dropped`, `lock_waits_*`,
@@ -3195,7 +3565,7 @@ To find the session holding the horizon, read `sys.session_state`:
 `view_age_us` how old the read view it holds is - NULL when it holds none.
 Under READ COMMITTED a transaction takes a new view at each statement, so
 an idle one holds its last statement's; under REPEATABLE READ it holds the
-view its `BEGIN` took.
+view its `BEGIN` took, or the one its last `LOCK ADVISORY` grant took.
 
 `SELECT ... FROM sys.<view>` admits a projection, `*`, a qualified column,
 `WHERE column op literal` and `column BETWEEN literal AND literal`,
@@ -3203,10 +3573,12 @@ view its `BEGIN` took.
 aggregatable (AG12) and not joinable, and a subquery predicate, `OR`/
 `IN`/`LIKE`, a `NOT` that does not come to plain comparisons (`NOT (name !=
 't')` does), a function call and a column-to-column comparison over one are
-refused. Each column is typed (`uint64`, `varchar` or `timestamp`), and a
-`WHERE` literal must fit it: `name = 5`, `oid = 'x'`, a negative integer
-and one past 2^64 - 1 are refused with the literal's byte, before any row is
-read. Integers compare unsigned. NULL is a value a row does not have - an
+refused. Each column is typed (`uint64`, `varchar`, `timestamp`, or `int64`
+for `sys.lock_waits`' `key` and `advisory_class` and `sys.advisory_locks`'
+`class` and `id`), and a `WHERE` literal must
+fit it: `name = 5`, `oid = 'x'`, and against a `uint64` a negative integer and
+one past 2^64 - 1 are refused with the literal's byte, before any row is
+read. A `uint64` compares unsigned. NULL is a value a row does not have - an
 unreadable index's height, a counter where nothing runs - never a 0.
 
 **The schema-object views read under your transaction's view**:
@@ -3365,9 +3737,13 @@ in §7 below now carries and which both used to reach a client as a bare
 | A write (`INSERT`, `UPDATE`, `DELETE`, `PURGE`, any DDL, `WAYSTONE`, ...) inside `BEGIN READ ONLY` | `ERR READ_ONLY_TRANSACTION retryable=0 <verb> is not admitted in a READ ONLY transaction (byte <n>); the transaction is unchanged - ...`; the transaction stays open and usable |
 | `SELECT ... FOR UPDATE` outside a transaction | `ERR NOT_IMPLEMENTED retryable=0 SELECT ... FOR UPDATE outside a transaction is not supported (byte <n of FOR>): ...; BEGIN first` |
 | `SELECT ... FOR UPDATE` of a row whose newest version the statement's snapshot does not see | `ERR TXN_CONFLICT retryable=1 row id=<k> was written by transaction <id>`; the transaction is failed - `ROLLBACK` and run it again |
+| `LOCK ADVISORY` not granted within its bound | `ERR TXN_CONFLICT retryable=1 advisory lock <class>, <id> was not granted within <n> ms; it is held by transaction <id>`; the transaction is failed |
+| `LOCK ADVISORY` whose wait closes a cycle | `ERR TXN_CONFLICT retryable=1 deadlock: this transaction waited for advisory lock <class>, <id>, ...`; the transaction is failed |
+| `LOCK ADVISORY` for a new key, or for `EXCLUSIVE` on a key held `SHARED`, after a read or write under `REPEATABLE READ` | `InvalidArgument` — `ERR under REPEATABLE READ an advisory lock is taken before the transaction's first read or write, and this transaction has run one (byte 0): ...`; the transaction is unchanged |
+| `LOCK ADVISORY` outside a transaction; `UNLOCK ADVISORY` | `ERR NOT_IMPLEMENTED retryable=0 LOCK ADVISORY outside a transaction is not supported (byte 0): ...; BEGIN first`; `... UNLOCK ADVISORY is not supported (byte 0): ...` |
 | `BEGIN` inside a transaction | `ERR a transaction is already open; COMMIT or ROLLBACK first` |
 | `COMMIT`/`ROLLBACK` with none open | `ERR no transaction is open` |
-| A row that is neither `n` nor `n - 1` values long | `ERR expected <n> value(s) including tuple key column '<name>', or <n-1> to have it issued; got <k> (byte <b>)` |
+| A row that is neither `n` nor `n - 1` values long, on a relation whose tuple key is a column (a hidden key's takes `n` alone) | `ERR expected <n> value(s) including tuple key column '<name>', or <n-1> to have it issued; got <k> (byte <b>)` |
 | A row that is not `n` values long, on a relation `ALTER TABLE ... ADD`/`DROP COLUMN` or a type conversion changed | `ERR expected <n> value(s), one per column, with tuple key column '<name>' NULL to have it issued; got <k> (byte <b>). The relation's columns were changed by ALTER TABLE, ...` |
 | An `INSERT` column list naming no live column (unknown or dropped; matched ignoring case) | `InvalidArgument` — `ERR unknown column '<name>' at byte <n>` |
 | A column name in `CREATE TABLE` equal, ignoring case, to an earlier one | `InvalidArgument` — `ERR column '<name>' repeats column '<earlier>' (names are unique ignoring case) (byte <n>)` (the later name's byte; nothing is created) |
@@ -3379,7 +3755,7 @@ in §7 below now carries and which both used to reach a client as a bare
 | An `INSERT` column list that leaves out a `NOT NULL` column | `InvalidArgument` — `ERR column '<name>' is NOT NULL and the column list leaves it out (byte <n>); there is no DEFAULT` (the list's `(`; nothing is written) |
 | A row whose length is not the `INSERT` column list's | `InvalidArgument` — `ERR expected <n> value(s), one per listed column; got <k> at byte <b>`, with ` (row <r>)` on a multi-row statement |
 | A non-integer supplied tuple key | `InvalidArgument` — `ERR tuple key column '<name>' needs an integer literal (byte <n>)` |
-| A supplied tuple key outside `[1, 2^48 - 1]` (zero, negative, too large, or past 64 bits) — *exhausted* | `OutOfRange` — `ERR tuple key <k> is outside the Keystone id space [1, 281474976710655] (byte <n>)` |
+| A supplied tuple key outside `[1, 2^52 - 1]` (zero, negative, too large, or past 64 bits) — *exhausted* | `OutOfRange` — `ERR tuple key <k> is outside the Keystone id space [1, 4503599627370495] (byte <n>)` |
 | A supplied tuple key already bound — *duplicate* | `AlreadyExists` — `ERR duplicate tuple key <k> already present at page <p> slot <s> (byte <n>)`, or for a deleted row's key that is not free yet, `ERR duplicate tuple key <k>: held by a deleted row whose key is not free yet (page <p> slot <s>) (byte <n>)` |
 | An omitted tuple key whose issued id met a concurrently named key 8 times in a row | `AlreadyExists` — `ERR duplicate tuple key <k> already present at page <p> slot <s>` (no byte: the key was issued, not written) |
 | `ASSIGNED` in CREATE TABLE | `Unsupported` — `ERR UNSUPPORTED retryable=0 the ASSIGNED key mode no longer exists (byte <n>) - ...` (removed 2026-08-25 and not coming back, which is why it is the permanent half; `EXPLICIT` is accepted and does nothing) |
@@ -3397,6 +3773,9 @@ in §7 below now carries and which both used to reach a client as a bare
 | `float` column | `Unsupported`, naming `float64`, the one spelling |
 | `SUM` or `AVG` over a `float64` | `NotImplemented` at the call's byte |
 | An order between two `interval` (`<`, `ORDER BY`, `MIN`, an index key) | `Unsupported`, naming the use |
+| An order between two `vector`, or a `vector` as any key, in `GROUP BY` or under `DISTINCT` | `Unsupported`, naming the use |
+| Vectors of two dimension counts in one comparison or distance; a value of another count than its column's | `InvalidArgument`, naming both |
+| `cosine_distance` of a vector of zeros | `InvalidArgument`, at run time |
 | Scalar subquery returns >1 row | runtime `CardinalityViolation`, non-retryable — never a first-row pick |
 | Statement touches more than `max_rows_touched` tuples (default 100M) | `ResourceExhausted`, non-retryable |
 | Keystone id space exhausted | `OutOfRange` — ids are never wrapped |

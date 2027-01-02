@@ -1,0 +1,1698 @@
+[
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A",
+  "host": {
+   "loadavg": "0.79 1.41 2.25 1/1302 2964924",
+   "builds": "0",
+   "at": "17:45:02"
+  },
+  "tps": 12212.7,
+  "failed": 0,
+  "cpu_us_op": 238.94418915009234,
+  "lat": {
+   "delivery": {
+    "n": 4950,
+    "p50": 3740.0,
+    "p99": 12436.0
+   },
+   "new_order": {
+    "n": 55005,
+    "p50": 1937.0,
+    "p99": 5104.0
+   },
+   "order_status": {
+    "n": 4881,
+    "p50": 568.0,
+    "p99": 1582.0
+   },
+   "payment": {
+    "n": 52375,
+    "p50": 683.0,
+    "p99": 2487.0
+   },
+   "stock_level": {
+    "n": 4916,
+    "p50": 459.0,
+    "p99": 966.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A2",
+  "host": {
+   "loadavg": "1.42 1.51 2.26 1/1304 2965174",
+   "builds": "0",
+   "at": "17:45:18"
+  },
+  "tps": 11837.4,
+  "failed": 0,
+  "cpu_us_op": 244.1378970536886,
+  "lat": {
+   "delivery": {
+    "n": 4803,
+    "p50": 4571.0,
+    "p99": 14264.0
+   },
+   "new_order": {
+    "n": 53296,
+    "p50": 1877.0,
+    "p99": 5752.0
+   },
+   "order_status": {
+    "n": 4745,
+    "p50": 564.0,
+    "p99": 1589.0
+   },
+   "payment": {
+    "n": 50678,
+    "p50": 690.0,
+    "p99": 2683.0
+   },
+   "stock_level": {
+    "n": 4852,
+    "p50": 434.0,
+    "p99": 960.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C01",
+  "arm": "B",
+  "host": {
+   "loadavg": "1.70 1.57 2.27 2/1303 2965451",
+   "builds": "0",
+   "at": "17:45:37"
+  },
+  "tps": 12159.5,
+  "failed": 0,
+  "cpu_us_op": 238.62809979851144,
+  "lat": {
+   "delivery": {
+    "n": 4927,
+    "p50": 3938.0,
+    "p99": 12004.0
+   },
+   "new_order": {
+    "n": 54739,
+    "p50": 1915.0,
+    "p99": 5340.0
+   },
+   "order_status": {
+    "n": 4877,
+    "p50": 579.0,
+    "p99": 1731.0
+   },
+   "payment": {
+    "n": 52096,
+    "p50": 685.0,
+    "p99": 2602.0
+   },
+   "stock_level": {
+    "n": 4956,
+    "p50": 454.0,
+    "p99": 995.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "2.69 1.81 2.33 2/1304 2966161",
+   "builds": "0",
+   "at": "17:45:54"
+  },
+  "tps": 7818.0,
+  "failed": 0,
+  "cpu_us_op": 255.87483965421674,
+  "lat": {
+   "delivery": {
+    "n": 3070,
+    "p50": 1750.0,
+    "p99": 7652.0
+   },
+   "new_order": {
+    "n": 35326,
+    "p50": 951.0,
+    "p99": 2701.0
+   },
+   "order_status": {
+    "n": 3091,
+    "p50": 114.0,
+    "p99": 655.0
+   },
+   "payment": {
+    "n": 33591,
+    "p50": 3417.0,
+    "p99": 6481.0
+   },
+   "stock_level": {
+    "n": 3102,
+    "p50": 193.0,
+    "p99": 488.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "2.68 1.85 2.34 2/1302 2966347",
+   "builds": "0",
+   "at": "17:46:08"
+  },
+  "tps": 7726.8,
+  "failed": 0,
+  "cpu_us_op": 256.3388073113492,
+  "lat": {
+   "delivery": {
+    "n": 3034,
+    "p50": 1713.0,
+    "p99": 6723.0
+   },
+   "new_order": {
+    "n": 34891,
+    "p50": 944.0,
+    "p99": 2672.0
+   },
+   "order_status": {
+    "n": 3055,
+    "p50": 114.0,
+    "p99": 607.0
+   },
+   "payment": {
+    "n": 33213,
+    "p50": 3442.0,
+    "p99": 6795.0
+   },
+   "stock_level": {
+    "n": 3075,
+    "p50": 189.0,
+    "p99": 531.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C02",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.73 1.89 2.35 3/1304 2966623",
+   "builds": "0",
+   "at": "17:46:21"
+  },
+  "tps": 7791.8,
+  "failed": 0,
+  "cpu_us_op": 257.05054983016333,
+  "lat": {
+   "delivery": {
+    "n": 3056,
+    "p50": 1739.0,
+    "p99": 7324.0
+   },
+   "new_order": {
+    "n": 35221,
+    "p50": 951.0,
+    "p99": 2733.0
+   },
+   "order_status": {
+    "n": 3087,
+    "p50": 113.0,
+    "p99": 623.0
+   },
+   "payment": {
+    "n": 33463,
+    "p50": 3436.0,
+    "p99": 6690.0
+   },
+   "stock_level": {
+    "n": 3091,
+    "p50": 189.0,
+    "p99": 533.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 1,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A2",
+  "host": {
+   "loadavg": "3.09 2.01 2.38 1/1304 2966860",
+   "builds": "0",
+   "at": "17:46:36"
+  },
+  "tps": 11943.6,
+  "failed": 0,
+  "cpu_us_op": 239.9517499120868,
+  "lat": {
+   "delivery": {
+    "n": 4663,
+    "p50": 3868.0,
+    "p99": 10850.0
+   },
+   "new_order": {
+    "n": 53709,
+    "p50": 1919.0,
+    "p99": 5526.0
+   },
+   "order_status": {
+    "n": 4843,
+    "p50": 575.0,
+    "p99": 1838.0
+   },
+   "payment": {
+    "n": 51450,
+    "p50": 687.0,
+    "p99": 2627.0
+   },
+   "stock_level": {
+    "n": 4771,
+    "p50": 450.0,
+    "p99": 917.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 1,
+  "sampled": false,
+  "config": "C01",
+  "arm": "B",
+  "host": {
+   "loadavg": "3.10 2.10 2.40 2/1305 2967199",
+   "builds": "0",
+   "at": "17:46:58"
+  },
+  "tps": 12213.6,
+  "failed": 0,
+  "cpu_us_op": 236.41420224858626,
+  "lat": {
+   "delivery": {
+    "n": 4802,
+    "p50": 3953.0,
+    "p99": 12360.0
+   },
+   "new_order": {
+    "n": 54933,
+    "p50": 1909.0,
+    "p99": 5245.0
+   },
+   "order_status": {
+    "n": 4941,
+    "p50": 576.0,
+    "p99": 1772.0
+   },
+   "payment": {
+    "n": 52571,
+    "p50": 684.0,
+    "p99": 2560.0
+   },
+   "stock_level": {
+    "n": 4889,
+    "p50": 444.0,
+    "p99": 918.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 1,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.21 2.18 2.42 2/1304 2967468",
+   "builds": "0",
+   "at": "17:47:16"
+  },
+  "tps": 12118.3,
+  "failed": 0,
+  "cpu_us_op": 238.5908619402062,
+  "lat": {
+   "delivery": {
+    "n": 4735,
+    "p50": 4949.0,
+    "p99": 16859.0
+   },
+   "new_order": {
+    "n": 54426,
+    "p50": 1888.0,
+    "p99": 5693.0
+   },
+   "order_status": {
+    "n": 4902,
+    "p50": 575.0,
+    "p99": 1781.0
+   },
+   "payment": {
+    "n": 52271,
+    "p50": 683.0,
+    "p99": 2672.0
+   },
+   "stock_level": {
+    "n": 4849,
+    "p50": 444.0,
+    "p99": 941.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 1,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "3.36 2.28 2.45 2/1304 2967800",
+   "builds": "0",
+   "at": "17:47:36"
+  },
+  "tps": 7763.6,
+  "failed": 0,
+  "cpu_us_op": 258.3701203694162,
+  "lat": {
+   "delivery": {
+    "n": 3183,
+    "p50": 1793.0,
+    "p99": 7041.0
+   },
+   "new_order": {
+    "n": 34963,
+    "p50": 940.0,
+    "p99": 2647.0
+   },
+   "order_status": {
+    "n": 3119,
+    "p50": 113.0,
+    "p99": 657.0
+   },
+   "payment": {
+    "n": 33208,
+    "p50": 3466.0,
+    "p99": 7032.0
+   },
+   "stock_level": {
+    "n": 3163,
+    "p50": 187.0,
+    "p99": 441.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 1,
+  "sampled": false,
+  "config": "C02",
+  "arm": "B",
+  "host": {
+   "loadavg": "3.28 2.32 2.46 2/1308 2968029",
+   "builds": "0",
+   "at": "17:47:50"
+  },
+  "tps": 7883.4,
+  "failed": 0,
+  "cpu_us_op": 256.3810085855511,
+  "lat": {
+   "delivery": {
+    "n": 3228,
+    "p50": 1760.0,
+    "p99": 6640.0
+   },
+   "new_order": {
+    "n": 35518,
+    "p50": 941.0,
+    "p99": 2687.0
+   },
+   "order_status": {
+    "n": 3171,
+    "p50": 114.0,
+    "p99": 630.0
+   },
+   "payment": {
+    "n": 33702,
+    "p50": 3417.0,
+    "p99": 6432.0
+   },
+   "stock_level": {
+    "n": 3215,
+    "p50": 186.0,
+    "p99": 452.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 1,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.00 2.30 2.45 2/1309 2968227",
+   "builds": "0",
+   "at": "17:48:04"
+  },
+  "tps": 7734.9,
+  "failed": 0,
+  "cpu_us_op": 258.6833398621831,
+  "lat": {
+   "delivery": {
+    "n": 3167,
+    "p50": 1755.0,
+    "p99": 6540.0
+   },
+   "new_order": {
+    "n": 34852,
+    "p50": 947.0,
+    "p99": 2698.0
+   },
+   "order_status": {
+    "n": 3106,
+    "p50": 116.0,
+    "p99": 713.0
+   },
+   "payment": {
+    "n": 33084,
+    "p50": 3453.0,
+    "p99": 6671.0
+   },
+   "stock_level": {
+    "n": 3140,
+    "p50": 190.0,
+    "p99": 524.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 2,
+  "sampled": false,
+  "config": "C01",
+  "arm": "B",
+  "host": {
+   "loadavg": "3.14 2.37 2.47 2/1308 2968501",
+   "builds": "0",
+   "at": "17:48:18"
+  },
+  "tps": 11854.1,
+  "failed": 0,
+  "cpu_us_op": 242.33375979618864,
+  "lat": {
+   "delivery": {
+    "n": 4725,
+    "p50": 6297.0,
+    "p99": 22675.0
+   },
+   "new_order": {
+    "n": 53309,
+    "p50": 1737.0,
+    "p99": 6984.0
+   },
+   "order_status": {
+    "n": 4744,
+    "p50": 546.0,
+    "p99": 1876.0
+   },
+   "payment": {
+    "n": 51013,
+    "p50": 653.0,
+    "p99": 3023.0
+   },
+   "stock_level": {
+    "n": 4750,
+    "p50": 411.0,
+    "p99": 1067.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 2,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.23 2.43 2.49 2/1312 2968748",
+   "builds": "0",
+   "at": "17:48:35"
+  },
+  "tps": 12055.3,
+  "failed": 0,
+  "cpu_us_op": 241.36191083313292,
+  "lat": {
+   "delivery": {
+    "n": 4742,
+    "p50": 3782.0,
+    "p99": 11737.0
+   },
+   "new_order": {
+    "n": 54256,
+    "p50": 1948.0,
+    "p99": 5292.0
+   },
+   "order_status": {
+    "n": 4815,
+    "p50": 570.0,
+    "p99": 1974.0
+   },
+   "payment": {
+    "n": 51827,
+    "p50": 690.0,
+    "p99": 2603.0
+   },
+   "stock_level": {
+    "n": 4913,
+    "p50": 454.0,
+    "p99": 1014.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 2,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A2",
+  "host": {
+   "loadavg": "3.72 2.58 2.54 2/1313 2969034",
+   "builds": "0",
+   "at": "17:48:52"
+  },
+  "tps": 12180.7,
+  "failed": 0,
+  "cpu_us_op": 239.5970213945011,
+  "lat": {
+   "delivery": {
+    "n": 4757,
+    "p50": 3752.0,
+    "p99": 11807.0
+   },
+   "new_order": {
+    "n": 54901,
+    "p50": 1927.0,
+    "p99": 5034.0
+   },
+   "order_status": {
+    "n": 4867,
+    "p50": 580.0,
+    "p99": 1675.0
+   },
+   "payment": {
+    "n": 52365,
+    "p50": 694.0,
+    "p99": 2612.0
+   },
+   "stock_level": {
+    "n": 4917,
+    "p50": 459.0,
+    "p99": 986.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 2,
+  "sampled": false,
+  "config": "C02",
+  "arm": "B",
+  "host": {
+   "loadavg": "3.80 2.69 2.58 2/1310 2969350",
+   "builds": "0",
+   "at": "17:49:12"
+  },
+  "tps": 7832.5,
+  "failed": 0,
+  "cpu_us_op": 252.29605822959888,
+  "lat": {
+   "delivery": {
+    "n": 3029,
+    "p50": 1760.0,
+    "p99": 7005.0
+   },
+   "new_order": {
+    "n": 35318,
+    "p50": 940.0,
+    "p99": 2655.0
+   },
+   "order_status": {
+    "n": 3132,
+    "p50": 114.0,
+    "p99": 757.0
+   },
+   "payment": {
+    "n": 33685,
+    "p50": 3405.0,
+    "p99": 6587.0
+   },
+   "stock_level": {
+    "n": 3161,
+    "p50": 187.0,
+    "p99": 487.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 2,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.53 2.67 2.57 2/1309 2969545",
+   "builds": "0",
+   "at": "17:49:27"
+  },
+  "tps": 7878.5,
+  "failed": 0,
+  "cpu_us_op": 256.12446044086226,
+  "lat": {
+   "delivery": {
+    "n": 3051,
+    "p50": 1806.0,
+    "p99": 7078.0
+   },
+   "new_order": {
+    "n": 35538,
+    "p50": 947.0,
+    "p99": 2652.0
+   },
+   "order_status": {
+    "n": 3142,
+    "p50": 114.0,
+    "p99": 546.0
+   },
+   "payment": {
+    "n": 33861,
+    "p50": 3415.0,
+    "p99": 6309.0
+   },
+   "stock_level": {
+    "n": 3193,
+    "p50": 194.0,
+    "p99": 489.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 2,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "3.12 2.62 2.55 2/1308 2969776",
+   "builds": "0",
+   "at": "17:49:41"
+  },
+  "tps": 7764.3,
+  "failed": 0,
+  "cpu_us_op": 254.52012087374263,
+  "lat": {
+   "delivery": {
+    "n": 2996,
+    "p50": 1734.0,
+    "p99": 7317.0
+   },
+   "new_order": {
+    "n": 35014,
+    "p50": 937.0,
+    "p99": 2679.0
+   },
+   "order_status": {
+    "n": 3099,
+    "p50": 114.0,
+    "p99": 696.0
+   },
+   "payment": {
+    "n": 33398,
+    "p50": 3417.0,
+    "p99": 6959.0
+   },
+   "stock_level": {
+    "n": 3136,
+    "p50": 187.0,
+    "p99": 470.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 3,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.24 2.67 2.57 2/1307 2969968",
+   "builds": "0",
+   "at": "17:49:55"
+  },
+  "tps": 12156.5,
+  "failed": 0,
+  "cpu_us_op": 241.27485698323255,
+  "lat": {
+   "delivery": {
+    "n": 4830,
+    "p50": 4128.0,
+    "p99": 12194.0
+   },
+   "new_order": {
+    "n": 54779,
+    "p50": 1920.0,
+    "p99": 5172.0
+   },
+   "order_status": {
+    "n": 4809,
+    "p50": 584.0,
+    "p99": 1708.0
+   },
+   "payment": {
+    "n": 52248,
+    "p50": 691.0,
+    "p99": 2523.0
+   },
+   "stock_level": {
+    "n": 4899,
+    "p50": 459.0,
+    "p99": 923.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 3,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A2",
+  "host": {
+   "loadavg": "3.71 2.82 2.62 1/1310 2970297",
+   "builds": "0",
+   "at": "17:50:15"
+  },
+  "tps": 12011.1,
+  "failed": 0,
+  "cpu_us_op": 239.64732289299064,
+  "lat": {
+   "delivery": {
+    "n": 4762,
+    "p50": 3778.0,
+    "p99": 12936.0
+   },
+   "new_order": {
+    "n": 54109,
+    "p50": 1949.0,
+    "p99": 5320.0
+   },
+   "order_status": {
+    "n": 4764,
+    "p50": 586.0,
+    "p99": 3546.0
+   },
+   "payment": {
+    "n": 51623,
+    "p50": 692.0,
+    "p99": 2700.0
+   },
+   "stock_level": {
+    "n": 4853,
+    "p50": 451.0,
+    "p99": 944.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 3,
+  "sampled": false,
+  "config": "C01",
+  "arm": "B",
+  "host": {
+   "loadavg": "3.91 2.93 2.66 2/1307 2970581",
+   "builds": "0",
+   "at": "17:50:35"
+  },
+  "tps": 12143.4,
+  "failed": 0,
+  "cpu_us_op": 238.059236375315,
+  "lat": {
+   "delivery": {
+    "n": 4803,
+    "p50": 3937.0,
+    "p99": 12038.0
+   },
+   "new_order": {
+    "n": 54683,
+    "p50": 1900.0,
+    "p99": 5315.0
+   },
+   "order_status": {
+    "n": 4868,
+    "p50": 572.0,
+    "p99": 1630.0
+   },
+   "payment": {
+    "n": 52172,
+    "p50": 688.0,
+    "p99": 2682.0
+   },
+   "stock_level": {
+    "n": 4908,
+    "p50": 450.0,
+    "p99": 950.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 3,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.99 3.01 2.70 2/1303 2970842",
+   "builds": "0",
+   "at": "17:50:55"
+  },
+  "tps": 7717.6,
+  "failed": 0,
+  "cpu_us_op": 254.94205815279358,
+  "lat": {
+   "delivery": {
+    "n": 3039,
+    "p50": 1764.0,
+    "p99": 6428.0
+   },
+   "new_order": {
+    "n": 34751,
+    "p50": 939.0,
+    "p99": 2646.0
+   },
+   "order_status": {
+    "n": 3080,
+    "p50": 114.0,
+    "p99": 598.0
+   },
+   "payment": {
+    "n": 33199,
+    "p50": 3452.0,
+    "p99": 6948.0
+   },
+   "stock_level": {
+    "n": 3107,
+    "p50": 187.0,
+    "p99": 585.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 3,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "3.92 3.05 2.71 2/1304 2971072",
+   "builds": "0",
+   "at": "17:51:09"
+  },
+  "tps": 7787.4,
+  "failed": 0,
+  "cpu_us_op": 255.7312100315895,
+  "lat": {
+   "delivery": {
+    "n": 3071,
+    "p50": 1789.0,
+    "p99": 7997.0
+   },
+   "new_order": {
+    "n": 35061,
+    "p50": 943.0,
+    "p99": 2675.0
+   },
+   "order_status": {
+    "n": 3111,
+    "p50": 114.0,
+    "p99": 728.0
+   },
+   "payment": {
+    "n": 33505,
+    "p50": 3416.0,
+    "p99": 6781.0
+   },
+   "stock_level": {
+    "n": 3126,
+    "p50": 189.0,
+    "p99": 527.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 3,
+  "sampled": false,
+  "config": "C02",
+  "arm": "B",
+  "host": {
+   "loadavg": "3.92 3.08 2.73 2/1301 2971263",
+   "builds": "0",
+   "at": "17:51:22"
+  },
+  "tps": 7896.0,
+  "failed": 0,
+  "cpu_us_op": 253.98045567375885,
+  "lat": {
+   "delivery": {
+    "n": 3104,
+    "p50": 1756.0,
+    "p99": 6276.0
+   },
+   "new_order": {
+    "n": 35568,
+    "p50": 935.0,
+    "p99": 2656.0
+   },
+   "order_status": {
+    "n": 3150,
+    "p50": 112.0,
+    "p99": 681.0
+   },
+   "payment": {
+    "n": 33971,
+    "p50": 3405.0,
+    "p99": 6428.0
+   },
+   "stock_level": {
+    "n": 3167,
+    "p50": 189.0,
+    "p99": 468.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 4,
+  "sampled": true,
+  "config": "C01",
+  "arm": "A2",
+  "host": {
+   "loadavg": "3.52 3.04 2.72 2/1303 2971534",
+   "builds": "0",
+   "at": "17:51:38"
+  },
+  "tps": 12148.6,
+  "failed": 0,
+  "cpu_us_op": 241.1463194798852,
+  "lat": {
+   "delivery": {
+    "n": 4842,
+    "p50": 4206.0,
+    "p99": 13347.0
+   },
+   "new_order": {
+    "n": 54725,
+    "p50": 1913.0,
+    "p99": 5207.0
+   },
+   "order_status": {
+    "n": 4897,
+    "p50": 577.0,
+    "p99": 1536.0
+   },
+   "payment": {
+    "n": 52142,
+    "p50": 689.0,
+    "p99": 2601.0
+   },
+   "stock_level": {
+    "n": 4880,
+    "p50": 454.0,
+    "p99": 953.0
+   }
+  }
+ },
+ {
+  "part": "waits",
+  "arm": "A2",
+  "config": "C01",
+  "ops": 145783.2,
+  "waits": {
+   "cpu.on_cpu/CPU": [
+    0,
+    26968577
+   ],
+   "commit.wal_flush/Commit": [
+    120742,
+    30669965
+   ],
+   "io.page_read/User I/O": [
+    114221,
+    18488237
+   ],
+   "io.var_heap_read/User I/O": [
+    30004,
+    1342965
+   ],
+   "sched.run_queue/Scheduler": [
+    3644682,
+    34794998
+   ],
+   "app.lock_wait/Application": [
+    12296,
+    11337323
+   ],
+   "app.lock_conflict/Application": [
+    12297,
+    0
+   ],
+   "idle.background/Idle": [
+    12,
+    5772687
+   ]
+  },
+  "samples": 1612,
+  "ash": {
+   "RUNNABLE/cpu.on_cpu/CPU": 1082,
+   "WAITING/commit.wal_flush/Commit": 309,
+   "WAITING/io.page_read/User I/O": 113,
+   "WAITING/app.lock_wait/Application": 108
+  },
+  "ash_by_core": {
+   "0": {
+    "RUNNABLE/cpu.on_cpu/CPU": 321,
+    "WAITING/commit.wal_flush/Commit": 76,
+    "WAITING/app.lock_wait/Application": 30,
+    "WAITING/io.page_read/User I/O": 27
+   },
+   "1": {
+    "RUNNABLE/cpu.on_cpu/CPU": 281,
+    "WAITING/commit.wal_flush/Commit": 68,
+    "WAITING/io.page_read/User I/O": 36,
+    "WAITING/app.lock_wait/Application": 17
+   },
+   "2": {
+    "RUNNABLE/cpu.on_cpu/CPU": 221,
+    "WAITING/commit.wal_flush/Commit": 79,
+    "WAITING/io.page_read/User I/O": 25,
+    "WAITING/app.lock_wait/Application": 23
+   },
+   "3": {
+    "RUNNABLE/cpu.on_cpu/CPU": 259,
+    "WAITING/commit.wal_flush/Commit": 86,
+    "WAITING/app.lock_wait/Application": 38,
+    "WAITING/io.page_read/User I/O": 25
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 4,
+  "sampled": true,
+  "config": "C01",
+  "arm": "B",
+  "host": {
+   "loadavg": "3.38 3.05 2.73 2/1302 2971859",
+   "builds": "0",
+   "at": "17:52:01"
+  },
+  "tps": 12185.5,
+  "failed": 0,
+  "cpu_us_op": 238.6612027546401,
+  "lat": {
+   "delivery": {
+    "n": 4874,
+    "p50": 4505.0,
+    "p99": 14118.0
+   },
+   "new_order": {
+    "n": 54732,
+    "p50": 1888.0,
+    "p99": 5370.0
+   },
+   "order_status": {
+    "n": 4949,
+    "p50": 573.0,
+    "p99": 1610.0
+   },
+   "payment": {
+    "n": 52406,
+    "p50": 685.0,
+    "p99": 2616.0
+   },
+   "stock_level": {
+    "n": 4894,
+    "p50": 445.0,
+    "p99": 929.0
+   }
+  }
+ },
+ {
+  "part": "waits",
+  "arm": "B",
+  "config": "C01",
+  "ops": 146226.0,
+  "waits": {
+   "cpu.on_cpu/CPU": [
+    0,
+    26923021
+   ],
+   "commit.wal_flush/Commit": [
+    120700,
+    29656751
+   ],
+   "io.page_read/User I/O": [
+    114578,
+    16330602
+   ],
+   "io.var_heap_read/User I/O": [
+    29785,
+    1393729
+   ],
+   "sched.run_queue/Scheduler": [
+    3641528,
+    36468625
+   ],
+   "app.lock_wait/Application": [
+    12235,
+    12218783
+   ],
+   "app.lock_conflict/Application": [
+    12235,
+    0
+   ],
+   "idle.background/Idle": [
+    8,
+    5775466
+   ]
+  },
+  "samples": 1627,
+  "ash": {
+   "RUNNABLE/cpu.on_cpu/CPU": 1109,
+   "WAITING/commit.wal_flush/Commit": 313,
+   "WAITING/app.lock_wait/Application": 107,
+   "WAITING/io.page_read/User I/O": 98
+  },
+  "ash_by_core": {
+   "0": {
+    "RUNNABLE/cpu.on_cpu/CPU": 324,
+    "WAITING/commit.wal_flush/Commit": 83,
+    "WAITING/app.lock_wait/Application": 37,
+    "WAITING/io.page_read/User I/O": 26
+   },
+   "1": {
+    "RUNNABLE/cpu.on_cpu/CPU": 350,
+    "WAITING/commit.wal_flush/Commit": 72,
+    "WAITING/app.lock_wait/Application": 27,
+    "WAITING/io.page_read/User I/O": 18
+   },
+   "2": {
+    "RUNNABLE/cpu.on_cpu/CPU": 211,
+    "WAITING/commit.wal_flush/Commit": 77,
+    "WAITING/io.page_read/User I/O": 30,
+    "WAITING/app.lock_wait/Application": 23
+   },
+   "3": {
+    "RUNNABLE/cpu.on_cpu/CPU": 224,
+    "WAITING/commit.wal_flush/Commit": 81,
+    "WAITING/io.page_read/User I/O": 24,
+    "WAITING/app.lock_wait/Application": 20
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 4,
+  "sampled": true,
+  "config": "C01",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.45 3.11 2.76 3/1305 2972252",
+   "builds": "0",
+   "at": "17:52:26"
+  },
+  "tps": 12076.8,
+  "failed": 0,
+  "cpu_us_op": 239.95581299820043,
+  "lat": {
+   "delivery": {
+    "n": 4843,
+    "p50": 4102.0,
+    "p99": 15722.0
+   },
+   "new_order": {
+    "n": 54303,
+    "p50": 1912.0,
+    "p99": 5582.0
+   },
+   "order_status": {
+    "n": 4917,
+    "p50": 577.0,
+    "p99": 1667.0
+   },
+   "payment": {
+    "n": 51825,
+    "p50": 694.0,
+    "p99": 2680.0
+   },
+   "stock_level": {
+    "n": 4880,
+    "p50": 451.0,
+    "p99": 967.0
+   }
+  }
+ },
+ {
+  "part": "waits",
+  "arm": "A",
+  "config": "C01",
+  "ops": 144921.59999999998,
+  "waits": {
+   "cpu.on_cpu/CPU": [
+    0,
+    26773387
+   ],
+   "commit.wal_flush/Commit": [
+    119620,
+    30045865
+   ],
+   "io.page_read/User I/O": [
+    114428,
+    15393924
+   ],
+   "io.var_heap_read/User I/O": [
+    29850,
+    1403866
+   ],
+   "sched.run_queue/Scheduler": [
+    3609728,
+    37139948
+   ],
+   "app.lock_wait/Application": [
+    12200,
+    11221882
+   ],
+   "app.lock_conflict/Application": [
+    12200,
+    0
+   ],
+   "idle.background/Idle": [
+    21,
+    11397648
+   ]
+  },
+  "samples": 1622,
+  "ash": {
+   "RUNNABLE/cpu.on_cpu/CPU": 1066,
+   "WAITING/commit.wal_flush/Commit": 354,
+   "WAITING/io.page_read/User I/O": 106,
+   "WAITING/app.lock_wait/Application": 96
+  },
+  "ash_by_core": {
+   "0": {
+    "RUNNABLE/cpu.on_cpu/CPU": 297,
+    "WAITING/commit.wal_flush/Commit": 76,
+    "WAITING/app.lock_wait/Application": 30,
+    "WAITING/io.page_read/User I/O": 25
+   },
+   "1": {
+    "RUNNABLE/cpu.on_cpu/CPU": 261,
+    "WAITING/commit.wal_flush/Commit": 83,
+    "WAITING/app.lock_wait/Application": 38,
+    "WAITING/io.page_read/User I/O": 22
+   },
+   "2": {
+    "RUNNABLE/cpu.on_cpu/CPU": 297,
+    "WAITING/commit.wal_flush/Commit": 91,
+    "WAITING/io.page_read/User I/O": 27,
+    "WAITING/app.lock_wait/Application": 23
+   },
+   "3": {
+    "RUNNABLE/cpu.on_cpu/CPU": 211,
+    "WAITING/commit.wal_flush/Commit": 104,
+    "WAITING/io.page_read/User I/O": 32,
+    "WAITING/app.lock_wait/Application": 5
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 4,
+  "sampled": true,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "3.38 3.12 2.77 1/1299 2972584",
+   "builds": "0",
+   "at": "17:52:48"
+  },
+  "tps": 7659.5,
+  "failed": 0,
+  "cpu_us_op": 257.00596824205235,
+  "lat": {
+   "delivery": {
+    "n": 3040,
+    "p50": 1780.0,
+    "p99": 7052.0
+   },
+   "new_order": {
+    "n": 34473,
+    "p50": 948.0,
+    "p99": 2710.0
+   },
+   "order_status": {
+    "n": 3166,
+    "p50": 114.0,
+    "p99": 655.0
+   },
+   "payment": {
+    "n": 32805,
+    "p50": 3458.0,
+    "p99": 7476.0
+   },
+   "stock_level": {
+    "n": 3111,
+    "p50": 193.0,
+    "p99": 480.0
+   }
+  }
+ },
+ {
+  "part": "waits",
+  "arm": "A2",
+  "config": "C02",
+  "ops": 91914.0,
+  "waits": {
+   "cpu.on_cpu/CPU": [
+    0,
+    13987697
+   ],
+   "commit.wal_flush/Commit": [
+    82406,
+    8501388
+   ],
+   "io.page_read/User I/O": [
+    14884,
+    1259352
+   ],
+   "io.var_heap_read/User I/O": [
+    3647,
+    123182
+   ],
+   "sched.run_queue/Scheduler": [
+    2570124,
+    3239345
+   ],
+   "app.lock_wait/Application": [
+    61319,
+    142828153
+   ],
+   "app.lock_conflict/Application": [
+    61319,
+    0
+   ],
+   "idle.background/Idle": [
+    224,
+    46540948
+   ]
+  },
+  "samples": 1780,
+  "ash": {
+   "WAITING/app.lock_wait/Application": 1454,
+   "RUNNABLE/cpu.on_cpu/CPU": 232,
+   "WAITING/commit.wal_flush/Commit": 86,
+   "WAITING/io.page_read/User I/O": 8
+  },
+  "ash_by_core": {
+   "0": {
+    "WAITING/app.lock_wait/Application": 388,
+    "RUNNABLE/cpu.on_cpu/CPU": 67,
+    "WAITING/commit.wal_flush/Commit": 23,
+    "WAITING/io.page_read/User I/O": 1
+   },
+   "1": {
+    "WAITING/app.lock_wait/Application": 340,
+    "RUNNABLE/cpu.on_cpu/CPU": 65,
+    "WAITING/commit.wal_flush/Commit": 20,
+    "WAITING/io.page_read/User I/O": 4
+   },
+   "2": {
+    "WAITING/app.lock_wait/Application": 351,
+    "RUNNABLE/cpu.on_cpu/CPU": 45,
+    "WAITING/commit.wal_flush/Commit": 23,
+    "WAITING/io.page_read/User I/O": 1
+   },
+   "3": {
+    "WAITING/app.lock_wait/Application": 375,
+    "RUNNABLE/cpu.on_cpu/CPU": 55,
+    "WAITING/commit.wal_flush/Commit": 20,
+    "WAITING/io.page_read/User I/O": 2
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 4,
+  "sampled": true,
+  "config": "C02",
+  "arm": "B",
+  "host": {
+   "loadavg": "3.41 3.13 2.78 2/1302 2972766",
+   "builds": "0",
+   "at": "17:53:01"
+  },
+  "tps": 7841.3,
+  "failed": 0,
+  "cpu_us_op": 255.719809374721,
+  "lat": {
+   "delivery": {
+    "n": 3120,
+    "p50": 1751.0,
+    "p99": 6214.0
+   },
+   "new_order": {
+    "n": 35275,
+    "p50": 956.0,
+    "p99": 2680.0
+   },
+   "order_status": {
+    "n": 3247,
+    "p50": 115.0,
+    "p99": 622.0
+   },
+   "payment": {
+    "n": 33580,
+    "p50": 3414.0,
+    "p99": 6510.0
+   },
+   "stock_level": {
+    "n": 3191,
+    "p50": 190.0,
+    "p99": 463.0
+   }
+  }
+ },
+ {
+  "part": "waits",
+  "arm": "B",
+  "config": "C02",
+  "ops": 94095.6,
+  "waits": {
+   "cpu.on_cpu/CPU": [
+    0,
+    14039057
+   ],
+   "commit.wal_flush/Commit": [
+    84307,
+    8800481
+   ],
+   "io.page_read/User I/O": [
+    14918,
+    1364638
+   ],
+   "io.var_heap_read/User I/O": [
+    3652,
+    127549
+   ],
+   "sched.run_queue/Scheduler": [
+    2626959,
+    3280499
+   ],
+   "app.lock_wait/Application": [
+    62685,
+    141685602
+   ],
+   "app.lock_conflict/Application": [
+    62685,
+    0
+   ],
+   "idle.background/Idle": [
+    240,
+    47651623
+   ]
+  },
+  "samples": 1775,
+  "ash": {
+   "WAITING/app.lock_wait/Application": 1467,
+   "RUNNABLE/cpu.on_cpu/CPU": 213,
+   "WAITING/commit.wal_flush/Commit": 80,
+   "WAITING/io.page_read/User I/O": 15
+  },
+  "ash_by_core": {
+   "0": {
+    "WAITING/app.lock_wait/Application": 360,
+    "RUNNABLE/cpu.on_cpu/CPU": 58,
+    "WAITING/commit.wal_flush/Commit": 10,
+    "WAITING/io.page_read/User I/O": 2
+   },
+   "1": {
+    "WAITING/app.lock_wait/Application": 365,
+    "RUNNABLE/cpu.on_cpu/CPU": 47,
+    "WAITING/commit.wal_flush/Commit": 23,
+    "WAITING/io.page_read/User I/O": 5
+   },
+   "2": {
+    "WAITING/app.lock_wait/Application": 397,
+    "RUNNABLE/cpu.on_cpu/CPU": 48,
+    "WAITING/commit.wal_flush/Commit": 23,
+    "WAITING/io.page_read/User I/O": 2
+   },
+   "3": {
+    "WAITING/app.lock_wait/Application": 345,
+    "RUNNABLE/cpu.on_cpu/CPU": 60,
+    "WAITING/commit.wal_flush/Commit": 24,
+    "WAITING/io.page_read/User I/O": 6
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 4,
+  "sampled": true,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.23 3.10 2.78 2/1300 2973034",
+   "builds": "0",
+   "at": "17:53:17"
+  },
+  "tps": 7704.0,
+  "failed": 0,
+  "cpu_us_op": 255.98140649878852,
+  "lat": {
+   "delivery": {
+    "n": 3057,
+    "p50": 1740.0,
+    "p99": 6728.0
+   },
+   "new_order": {
+    "n": 34661,
+    "p50": 941.0,
+    "p99": 2722.0
+   },
+   "order_status": {
+    "n": 3188,
+    "p50": 113.0,
+    "p99": 700.0
+   },
+   "payment": {
+    "n": 33002,
+    "p50": 3470.0,
+    "p99": 7036.0
+   },
+   "stock_level": {
+    "n": 3132,
+    "p50": 185.0,
+    "p99": 481.0
+   }
+  }
+ },
+ {
+  "part": "waits",
+  "arm": "A",
+  "config": "C02",
+  "ops": 92448.0,
+  "waits": {
+   "cpu.on_cpu/CPU": [
+    0,
+    13857091
+   ],
+   "commit.wal_flush/Commit": [
+    82820,
+    8476285
+   ],
+   "io.page_read/User I/O": [
+    14878,
+    1263206
+   ],
+   "io.var_heap_read/User I/O": [
+    3671,
+    128779
+   ],
+   "sched.run_queue/Scheduler": [
+    2583759,
+    3203198
+   ],
+   "app.lock_wait/Application": [
+    61520,
+    142770714
+   ],
+   "app.lock_conflict/Application": [
+    61520,
+    0
+   ],
+   "idle.background/Idle": [
+    220,
+    47115756
+   ]
+  },
+  "samples": 1753,
+  "ash": {
+   "WAITING/app.lock_wait/Application": 1419,
+   "RUNNABLE/cpu.on_cpu/CPU": 237,
+   "WAITING/commit.wal_flush/Commit": 94,
+   "WAITING/io.page_read/User I/O": 3
+  },
+  "ash_by_core": {
+   "0": {
+    "WAITING/app.lock_wait/Application": 338,
+    "RUNNABLE/cpu.on_cpu/CPU": 64,
+    "WAITING/commit.wal_flush/Commit": 19
+   },
+   "1": {
+    "WAITING/app.lock_wait/Application": 358,
+    "RUNNABLE/cpu.on_cpu/CPU": 60,
+    "WAITING/commit.wal_flush/Commit": 25,
+    "WAITING/io.page_read/User I/O": 2
+   },
+   "2": {
+    "WAITING/app.lock_wait/Application": 394,
+    "RUNNABLE/cpu.on_cpu/CPU": 45,
+    "WAITING/commit.wal_flush/Commit": 26,
+    "WAITING/io.page_read/User I/O": 1
+   },
+   "3": {
+    "WAITING/app.lock_wait/Application": 329,
+    "RUNNABLE/cpu.on_cpu/CPU": 68,
+    "WAITING/commit.wal_flush/Commit": 24
+   }
+  }
+ }
+]

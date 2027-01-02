@@ -77,6 +77,7 @@ struct PlanVariantSpec {
         // A named index's token or a named Cabin's column, where the pin
         // names one.
         std::size_t name_at = 0;
+        std::size_t cap_at = 0;  // the `CAP` word, where the pin has one
     };
     std::vector<Access> access;
     // The `BUILD` clause as written, in written order (CX-S5).

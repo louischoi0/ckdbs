@@ -105,7 +105,8 @@ std::string FormatOperand(const Operand& operand) {
     if (operand.literal.type == parser::ValueType::kStr ||
         operand.literal.type == parser::ValueType::kUuid ||
         operand.literal.type == parser::ValueType::kInterval ||
-        operand.literal.type == parser::ValueType::kBytes) {
+        operand.literal.type == parser::ValueType::kBytes ||
+        operand.literal.type == parser::ValueType::kVector) {
         // type_val 0: a plan shows the **compiled** form, and a date
         // literal is an epoch integer by the time a chain exists (TY05).
         // Rendering it back as a date would show something the chain does
@@ -127,16 +128,33 @@ std::string FormatPredicate(const StepPredicate& pred) {
     return head + " " + FormatOperand(pred.rhs);
 }
 
-std::string FormatFunctionSide(const FunctionSide& side) {
-    if (!side.call.has_value()) return FormatOperand(side.plain);
-    std::string out(side.call->fn->name);
-    out += '(';
-    for (std::size_t i = 0; i < side.call->args.size(); ++i) {
-        if (i > 0) out += ", ";
-        out += FormatColumnRef(side.call->args[i]);
+// A call, its constant by its type and not its text: a vector's runs to
+// thousands of numbers.
+std::string FormatCall(const FunctionTerm& call) {
+    std::vector<std::string> args;
+    for (const ColumnRef& ref : call.args) args.push_back(FormatColumnRef(ref));
+    if (call.constant != nullptr) {
+        args.insert(args.begin() + call.constant_at,
+                    "vector(" +
+                        std::to_string(call.constant->str_val.size() /
+                                       catalog::kVectorElementBytes) +
+                        ")");
     }
-    out += ')';
-    return out;
+    std::string out(call.fn->name);
+    out += '(';
+    for (std::size_t i = 0; i < args.size(); ++i) out += (i > 0 ? ", " : "") + args[i];
+    return out + ")";
+}
+
+std::string FormatFunctionSide(const FunctionSide& side) {
+    return side.call.has_value() ? FormatCall(*side.call) : FormatOperand(side.plain);
+}
+
+// What a select list or a sort key reads: a column, or a computed value as the
+// call it is.
+std::string FormatOutput(const StepChain& chain, const ColumnRef& ref) {
+    if (ref.up != 0 || ref.rel_slot != chain.steps.size()) return FormatColumnRef(ref);
+    return FormatCall(chain.computed[ref.col_pos].call);
 }
 
 // A function conjunct (AP-S4), printed under its own word so a plan never
@@ -198,17 +216,22 @@ void PrintStep(std::ostringstream& os, const Step& step, int depth) {
         }
         os << ')';
     }
-    if (step.index.has_value() && step.index->home != 0) {
-        os << " home=" << step.index->home;
-    }
     if (step.range.has_value()) {
         os << " range=[" << step.range->low << ", " << step.range->high << ']';
     }
     // The order an elided `ORDER BY` rests on (CV): visible before
     // execution, as the sort it replaced was.
     if (step.emit_order == EmitOrder::kTupleKeyBackward) os << " order=tuple_key_desc";
-    if (step.emit_order == EmitOrder::kIndexKeyForward) os << " order=index_asc";
+    if (step.emit_order == EmitOrder::kIndexKeyForward ||
+        step.emit_order == EmitOrder::kIndexKeyStream) {
+        os << " order=index_asc";
+    }
     if (step.emit_order == EmitOrder::kIndexKeyBackward) os << " order=index_desc";
+    // The column an `INDEX (SKIP)` enters the index without.
+    if (SkipsLeadingColumn(step)) {
+        os << " skip=col" << step.index->key_cols.front();
+    }
+    if (CapOf(step) != 0) os << " cap=" << CapOf(step);
     if (step.cabin.has_value()) {
         os << " cabin=" << step.cabin->cabin_id;
         if (step.cabin->f != nullptr) {
@@ -323,6 +346,12 @@ void PrintSubChain(std::ostringstream& os, const SubChain& sub, int depth, bool 
 }
 
 }  // namespace
+
+std::string FormatAhead(const AheadCounts& ahead) {
+    if (ahead.asked + ahead.resident == 0) return {};
+    return " ahead_asked=" + std::to_string(ahead.asked) +
+           " ahead_resident=" + std::to_string(ahead.resident);
+}
 
 std::string FormatEmpty(const std::optional<EmptyConjuncts>& empty) {
     if (!empty.has_value()) return {};
@@ -493,7 +522,7 @@ std::string FormatPlan(const StepChain& chain) {
         for (std::size_t i = 0; i < chain.projection.size(); ++i) {
             if (i > 0) os << ", ";
             os << (i < chain.column_names.size() ? chain.column_names[i] : std::string("?")) << '='
-               << FormatColumnRef(chain.projection[i]);
+               << FormatOutput(chain, chain.projection[i]);
         }
     }
 
@@ -509,7 +538,7 @@ std::string FormatPlan(const StepChain& chain) {
         os << "\nsort ";
         for (std::size_t i = 0; i < chain.sort_keys.size(); ++i) {
             if (i > 0) os << ", ";
-            os << FormatColumnRef(chain.sort_keys[i].ref)
+            os << FormatOutput(chain, chain.sort_keys[i].ref)
                << (chain.sort_keys[i].descending ? " desc" : " asc");
         }
     }
@@ -574,6 +603,7 @@ std::string FormatStepStats(const StepChain& chain, const ExecStats& stats) {
         if (counters.correlated_scans > 0) os << " corr_scans=" << counters.correlated_scans;
         if (counters.probe_memo_hits > 0) os << " memo_hits=" << counters.probe_memo_hits;
         if (counters.spill_fetches > 0) os << " spills=" << counters.spill_fetches;
+        if (counters.vector_pages > 0) os << " vector_pages=" << counters.vector_pages;
         // Waystone. `replays` is descents this step skipped because a
         // recorded location validated; `trail_misses` is consultations that
         // found an entry and fell through anyway. Both are printed only
@@ -601,9 +631,8 @@ std::string FormatStepStats(const StepChain& chain, const ExecStats& stats) {
 
         // The index's three numbers (docs/spec/index.md §7). The gap between
         // `index_scanned` and `index_resolved` is what the layer saved, and
-        // `index_filtered` is the part of that gap a COVERING clause bought -
-        // the only honest price for one, since a covered column saves a
-        // base *descent* and never a base read.
+        // `index_filtered` is the entries of it whose own key or covered
+        // bytes failed a conjunct.
         if (counters.index_entries_scanned > 0) {
             os << " index_scanned=" << counters.index_entries_scanned;
         }
@@ -613,6 +642,12 @@ std::string FormatStepStats(const StepChain& chain, const ExecStats& stats) {
         if (counters.index_rows_resolved > 0) {
             os << " index_resolved=" << counters.index_rows_resolved;
         }
+        os << FormatAhead(counters.ahead);
+        // The leading values found, and whether the step's bound was passed and
+        // the walk answered (PLAN-AG-001-R7).
+        const bool skips = SkipsLeadingColumn(step);
+        if (skips) os << " skip_values=" << stats.skip_values;
+        if ((skips || CapOf(step) != 0) && stats.cap_declined) os << " cap_declined=1";
 
         // The statement-local inner build (join-inner-build.md §4's
         // honesty clause). Printed for **every annotated step, including

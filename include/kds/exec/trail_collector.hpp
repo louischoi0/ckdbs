@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "kds/base/common.hpp"
+#include "kds/storage/keystone.hpp"
 
 // What the executor tells Waystone about the tuples a statement found
 // (`docs/spec/waystone-concpets.md`; P09 of the Waystone workplan at 1769487).
@@ -33,7 +34,8 @@
 //
 // ---- Droppable by construction ------------------------------------------
 //
-// A full collector silently stops accepting. It does not grow, does not
+// A full collector silently stops accepting, and one that meets a step no
+// trail can name (`kMaxTrailStepId`) reports itself overflowed too. It does not grow, does not
 // allocate on the statement path after `Reserve`, and does not fail: a
 // statement must never error because Waystone ran out of room. The caller
 // reads `overflowed()` afterwards and, per the one-page trail cap, records
@@ -41,6 +43,10 @@
 // only its first rows and no reader can tell that from a complete one.
 
 namespace kds::exec {
+
+// The highest step id a trail can name: `TrailReplay` packs the step above
+// the tuple key in one word, so it has the bits the id leaves (KEY-AB-001-Q8).
+inline constexpr std::uint32_t kMaxTrailStepId = (std::uint32_t{1} << (64 - kKeystoneIdBits)) - 1;
 
 // One tuple an execution found, and where.
 struct TouchedTuple {
@@ -67,7 +73,7 @@ struct TouchedTuple {
     // makes a cross-relation trail replayable rather than merely
     // descriptive: without it the trail is an unordered bag of tuples from
     // three tables (spec section 6).
-    std::uint16_t step_id = 0;
+    std::uint32_t step_id = 0;
 };
 
 class TrailCollector {
@@ -80,10 +86,10 @@ public:
         entries_.reserve(capacity);
     }
 
-    // Appends, or drops and remembers that it dropped. Never fails, never
-    // grows past `capacity`.
+    // Appends, or drops and remembers that it dropped: past `capacity`, and
+    // at a step no trail can name. Never fails, never grows.
     void Add(const TouchedTuple& tuple) {
-        if (entries_.size() >= capacity_) {
+        if (entries_.size() >= capacity_ || tuple.step_id > kMaxTrailStepId) {
             overflowed_ = true;
             return;
         }

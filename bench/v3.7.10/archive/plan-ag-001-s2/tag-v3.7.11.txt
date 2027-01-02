@@ -1,0 +1,23 @@
+v3.7.11 - PLAN-AG-001, stages S0 to S2: an index step reads what the statement needs
+
+Built and enforcing:
+- A walk that stops: a LIMIT with no sort left over an index pinned whole, and the
+  first step of an EXISTS, NOT EXISTS, IN or NOT IN, resolve entries in passes and
+  stop when they have their rows.
+- An entry judged by its whole key: a conjunct on a key column the bounds do not hold
+  drops the entry before its row is resolved, for the collection, the ordered run, the
+  walk that stops, an index union's branches and a write's collection. A string or
+  bytea key's equal bytes decide nothing. Every conjunct is still judged on the row.
+- index_filtered counts the dropped entries on every step; a write's collection cap
+  counts the entries read, dropped ones included.
+No superblock move and no change on disk.
+
+Gaps:
+- On the branch wf-plan-ag-001, not on dev or main; the milestone is open.
+- CAP and SKIP (S3, S4) are not built.
+- The overhead on C01 to C04 is not measured; it is measured at the close.
+- H4 is neither refuted nor shown: where no entry is dropped a loss of 1 to 2 % on a
+  long run is possible. One EXISTS cell of S1 is unsettled the same way.
+- Not measured with pages out of memory.
+
+Suite at a299e0db6: 6,643 passed, 0 failed, 2 skipped, 2 disabled.

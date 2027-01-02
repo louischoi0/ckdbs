@@ -41,7 +41,7 @@ TEST(KeystoneBudgetTest, AFreshRelationHasSpentNothingAndCanIssueEverything) {
 }
 
 TEST(KeystoneBudgetTest, TheCapacityIsOneShortOfTheIdSpaceBecauseZeroIsReserved) {
-    // Id 0 means "unset" (rows.hpp), so the budget is [1, 2^48-1] and an
+    // Id 0 means "unset" (rows.hpp), so the budget is [1, 2^52-1] and an
     // off-by-one here is an off-by-one in the warning threshold.
     EXPECT_EQ(catalog::kKeystoneBudgetCapacity, kMaxKeystoneId);
     EXPECT_EQ(catalog::kFirstRowId, 1u);
@@ -113,7 +113,7 @@ protected:
     std::string Run(const std::string& sql) { return dispatcher_->Dispatch(sql).response; }
 
     // Drives `acct`'s sequence to `next_id` by writing the catalog row -
-    // 2^48 inserts is not a test, and the surface only reads the number.
+    // 2^52 inserts is not a test, and the surface only reads the number.
     void SetNextId(std::uint64_t next_id) {
         auto oid = boot_->catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, "acct");
         ASSERT_TRUE(oid.ok()) << oid.status().message();
@@ -154,7 +154,7 @@ TEST_F(KeystoneBudgetSurfaceTest, TheRelationsRowReportsConsumptionBesideTheSequ
     // Two ids spent, and the remaining count is stated rather than left to
     // be worked out from the ceiling - which is K-M4's whole acceptance.
     EXPECT_EQ(Budget(*dispatcher_, "ids_issued"), "2");
-    EXPECT_EQ(Budget(*dispatcher_, "ids_remaining"), "281474976710653");
+    EXPECT_EQ(Budget(*dispatcher_, "ids_remaining"), "4503599627370493");
     EXPECT_EQ(Budget(*dispatcher_, "budget_used_ppm"), "0");
     EXPECT_EQ(Budget(*dispatcher_, "budget_warning"), "0");
 }
@@ -168,8 +168,8 @@ TEST_F(KeystoneBudgetSurfaceTest, ShowBudgetListsEveryRelationIncludingTheCatalo
     // one of these until declared patterns were withdrawn on 2026-08-31.
     EXPECT_TRUE(shown.Find("name", "patterns", "oid").has_value()) << out;
     EXPECT_TRUE(shown.Find("name", "assertions", "oid").has_value()) << out;
-    // K4's per-relation budget, 2^48 - 1: what an unused relation has left.
-    EXPECT_EQ(shown.Find("name", "acct", "ids_remaining"), "281474976710655") << out;
+    // K4's per-relation budget, 2^52 - 1: what an unused relation has left.
+    EXPECT_EQ(shown.Find("name", "acct", "ids_remaining"), "4503599627370495") << out;
 }
 
 TEST_F(KeystoneBudgetSurfaceTest, CrossingTheThresholdIsOneFilterAway) {

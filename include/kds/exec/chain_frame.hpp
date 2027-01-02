@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "kds/base/function_ref.hpp"
@@ -41,8 +42,10 @@ public:
     ChainFrame() = default;
 
     // Sizes the buffer for `schemas` - one entry per step, in chain
-    // order. Called once per chain execution, not per row.
-    void Open(const std::vector<const catalog::Schema*>& schemas, const ChainFrame* parent) {
+    // order, and `computed` values past them (`StepChain::computed`). Called
+    // once per chain execution, not per row.
+    void Open(const std::vector<const catalog::Schema*>& schemas, const ChainFrame* parent,
+              std::size_t computed = 0) {
         parent_ = parent;
         bases_.clear();
         bases_.reserve(schemas.size());
@@ -50,6 +53,10 @@ public:
         for (const catalog::Schema* schema : schemas) {
             bases_.push_back(total);
             total += schema->columns.size();
+        }
+        if (computed != 0) {
+            bases_.push_back(total);
+            total += computed;
         }
         // resize, not clear+push_back: the buffer is reused for every row
         // the chain produces, so this allocates on the first row of a
@@ -73,6 +80,9 @@ public:
         return std::span<parser::AstValue>(values_.data() + base, end - base);
     }
 
+    // Computed value `k`, in a frame opened with some: the last slot's.
+    parser::AstValue& Computed(std::size_t k) { return values_[bases_.back() + k]; }
+
     // Resolves a compiled reference. Walks `up` parent links, then indexes -
     // no name comparison, no search.
     const parser::AstValue& Get(const ColumnRef& ref) const {
@@ -95,9 +105,16 @@ public:
         return frame->bases_[ref.rel_slot] + ref.col_pos < frame->EndOfSlot(ref.rel_slot);
     }
 
+    // The distances computed on this frame's rows since the last asking
+    // (PLAN-AF-001-R6): one a call whose arguments were both there.
+    void CountDistance() const noexcept { ++distances_; }
+    std::uint64_t TakeDistances() noexcept { return std::exchange(distances_, 0); }
+
 private:
+    // A count and no state of the row, so a const evaluator keeps it.
+    mutable std::uint64_t distances_ = 0;
     std::vector<parser::AstValue> values_;
-    std::vector<std::size_t> bases_;  // one per step: where its columns start
+    std::vector<std::size_t> bases_;  // one per step: where its columns start; then the computed
     const ChainFrame* parent_ = nullptr;
 };
 
@@ -149,9 +166,15 @@ bool EvaluateAllExceptChecked(const std::vector<const catalog::Schema*>& schemas
 // Every function conjunct attached to one step (step_chain.hpp's
 // FunctionPredicate). Empty always matches. A NULL argument makes the call
 // NULL, and a comparison with NULL is not true - the same collapse every
-// other conjunct gets (null.md §4).
+// other conjunct gets (null.md §4). A call that `fills` a computed value puts
+// it in `into`, the frame itself where the chain has any.
 StatusOr<bool> EvaluateFunctionConjuncts(const std::vector<FunctionPredicate>& predicates,
-                                         const ChainFrame& frame);
+                                         const ChainFrame& frame, ChainFrame* into = nullptr);
+
+// One call's value on the current row: NULL for a NULL argument, and a refusal
+// names the call's byte.
+StatusOr<parser::AstValue> EvaluateCall(const FunctionTerm& call, const StatementContext& context,
+                                        const ChainFrame& frame);
 
 // ---- Three-valued logic, collapsed in exactly one place (spec I16) -------
 enum class TriState : std::uint8_t { kFalse, kTrue, kUnknown };

@@ -507,7 +507,7 @@ Every other pair of types `CAST` admits, where the relation has a free slot
 bytes. Each row's value becomes `CAST` of what it held; a pair or a value
 `CAST` refuses is refused in `CAST`'s words, and no second conversion table
 exists. `CAST` rounds a scale and does not refuse it. A `varchar`'s or
-`bytea`'s width is its cell's, not a cap: a longer value spills. A `char(n)`
+`bytea`'s width is its cell's, not a cap: a longer value spills. A `vector(N)` converts from a text and to one, out of the row; no N and no place becomes another (`types.md` §2g). A `char(n)`
 refuses one.
 
     ALTERED COLUMN t.c TYPE int64: 900 row(s) converted, now column 3 of 3

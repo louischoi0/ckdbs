@@ -545,6 +545,31 @@ TEST_F(TemplateTest, RegisteredOnceAndCalledAsOneTransaction) {
     EXPECT_EQ(Do("DROP TEMPLATE transfer").status.code(), StatusCode::kNotFound);
 }
 
+// PLAN-AF-001-S1: a body's distance to a constant, from a kept parse or from
+// its bound text, in a read and in a write's WHERE.
+TEST_F(TemplateTest, ABodysDistanceToAConstantIsTheStatementsOwn) {
+    for (const char* x : {"a", "b"}) {
+        const std::string t = std::string("d_") + x;
+        Ok("CREATE TABLE " + t + " (id int64, g int64, v vector(2) OUT OF ROW)");
+        Ok("INSERT INTO " + t + " VALUES (1, 7, '[9,0]'), (2, 7, '[2,0]'), (3, 7, '[1,0]'), (4, 8, '[0,0]')");
+    }
+    const auto replies = [&](const std::string& x, bool kept) {
+        const std::string t = "d_" + x;
+        return RepliesOf(x, kept,
+                         {"CREATE TEMPLATE near_" + x + " (k int64) AS SELECT id, l2_distance(v, '[0,0]') AS d "
+                          "FROM " + t + " WHERE g = $k ORDER BY d LIMIT 2; END",
+                          "CREATE TEMPLATE cut_" + x + " (k int64) AS DELETE FROM " + t +
+                          " WHERE g = $k AND l2_distance(v, '[0,0]') > 5; END"},
+                         {"CALL near_" + x + "(7)", "CALL near_" + x + "(8)", "CALL cut_" + x + "(7)",
+                          "CALL near_" + x + "(7)", "SELECT id FROM " + t + " ORDER BY id"});
+    };
+    const auto kept = replies("a", true);
+    EXPECT_EQ(kept, replies("b", false));
+    EXPECT_NE(kept[0].find("id,d\\n3,1\\n2,2"), std::string::npos) << kept[0];
+    EXPECT_NE(kept[1].find("id,d\\n4,0"), std::string::npos) << kept[1];
+    EXPECT_NE(kept[4].find("id\\n2\\n3\\n4"), std::string::npos) << kept[4];
+}
+
 TEST_F(TemplateTest, ARefusedStatementRollsTheWholeCallBackAndNamesItsPlace) {
     Ok(kTransfer);
     Ok("CALL transfer(1, 2, 30)");
@@ -1126,7 +1151,7 @@ TEST_F(TemplateTest, AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes) {
             "CALL sel_" + x + "(2)",
             "CALL sel_" + x + "(-1)",
             "CALL sel_" + x + "(99999999999999999999)",
-            "CALL sel_" + x + "(281474976710656)",
+            "CALL sel_" + x + "(4503599627370496)",
             "CALL rng_" + x + "(1, 3)",
             "CALL rng_" + x + "(3, 1)",
             "CALL str_" + x + "('abc')",
@@ -1522,7 +1547,7 @@ TEST_F(TemplateTest, AWhereAndAPointReadCompiledOnceAnswerAsTheirText) {
     both("INSERT INTO ", " VALUES (1, 1, 2, 1), (2, 2, 1, 2), (3, 1, 1, 3)");
     const auto compared = [&](const std::string& after) {
         for (const std::int64_t k : {std::int64_t{1}, std::int64_t{2}, std::int64_t{3},
-                                     std::int64_t{0}, std::int64_t{-1}, std::int64_t{1} << 48}) {
+                                     std::int64_t{0}, std::int64_t{-1}, std::int64_t{1} << 52}) {
             for (const std::int64_t v : {1, 2, 101}) {
                 const std::string at = std::to_string(k);
                 const std::string is = std::to_string(v);
@@ -1593,6 +1618,58 @@ TEST_F(TemplateTest, AKeptWritesIntervalAndByteaAreEachCallsOwn) {
         EXPECT_EQ(Local(at + std::to_string(10 + n)), Local(at + std::to_string(200 + n)));
     }
     EXPECT_GT(dispatcher_->kept_writes_served(), kept + 5);
+}
+
+// A vector's too, in either place, given by the call and carried from a row, and
+// carried into a column that is no vector as its text (TYPE-AC-001-S2).
+TEST_F(TemplateTest, AKeptWritesVectorIsEachCallsOwn) {
+    Ok("CREATE TABLE ve (id int64 PRIMARY KEY, i vector(3) IN ROW, o vector(3) OUT OF ROW, s varchar) BTREE");
+    Ok("INSERT INTO ve VALUES (1, '[0,0,0]', '[0,0,0]', '')");
+    Ok("CREATE TEMPLATE setve (v vector(3), k int64) AS "
+       "CHECK ($v != '[9,9,9]'); "
+       "UPDATE ve SET i = $v, o = $v WHERE id = 1; "
+       "SELECT i, o INTO $i, $o FROM ve WHERE id = 1 FOR UPDATE; "
+       "INSERT INTO ve VALUES ($k, $o, $i, $o); "
+       "UPDATE ve SET o = $i, s = $i WHERE id = $k AND i = $o; END");
+    const std::uint64_t kept = dispatcher_->kept_writes_served();
+    for (const int round : {0, 1}) {
+        int k = 10 + 10 * round;
+        for (const std::string v : {"[1,2.5,-3]", "[0.1,0,1e+30]", "[7,7,7]", "[1,2.5,-3]"}) {
+            Ok("CALL setve('" + v + "', " + std::to_string(++k) + ")");
+            for (const std::string id : {std::string("1"), std::to_string(k)}) {
+                EXPECT_EQ(Local("SELECT i, o FROM ve WHERE id = " + id), "i,o\\n" + v + "," + v);
+            }
+            EXPECT_EQ(Local("SELECT s FROM ve WHERE id = " + std::to_string(k)), "s\\n" + v);
+        }
+    }
+    EXPECT_GT(dispatcher_->kept_writes_served(), kept + 5);
+    const std::string before = Local("SELECT * FROM ve");
+    for (const char* v : {"[1,2]", "[1,2,3,4]", "[1,2,nan]", "x", "[9,9,9]", "[1,2,1e39]"}) {
+        EXPECT_FALSE(Do(std::string("CALL setve('") + v + "', 99)").status.ok()) << v;
+    }
+    EXPECT_EQ(Local("SELECT * FROM ve"), before);
+    // Its dimensions are its type's, at registration.
+    for (const char* type : {"vector", "vector(0)", "vector(4097)", "vector(3, 3)", "vector(,3)", "vector(3,)", "vector()",
+                             "vector(18446744073709551617)"}) {
+        const std::string out = Do(std::string("CREATE TEMPLATE bad (v ") + type +
+                                   ") AS UPDATE ve SET i = $v WHERE id = 1; END").response;
+        EXPECT_NE(out.find("needs its dimensions, vector(N)"), std::string::npos) << out;
+        EXPECT_NE(out.find("byte"), std::string::npos) << out;
+    }
+    // A call is held to them, whatever the value is given to.
+    Ok("CREATE TEMPLATE four (v vector(4), k int64) AS UPDATE ve SET s = $v WHERE id = $k; END");
+    Ok("CREATE TEMPLATE into_three (v vector(4), k int64) AS UPDATE ve SET i = $v WHERE id = $k; END");
+    for (const char* v : {"'[1,2,3]'", "'hello'", "'[1,2,3,4,5]'", "'[1,2,3,4]'"}) {
+        const std::string call = std::string("(") + v + ", 1)";
+        EXPECT_FALSE(Do("CALL into_three" + call).status.ok()) << v;
+        EXPECT_EQ(Do("CALL four" + call).status.ok(), std::string(v) == "'[1,2,3,4]'") << v;
+    }
+    EXPECT_EQ(Local("SELECT i, s FROM ve WHERE id = 1"), "i,s\\n[1,2.5,-3],[1,2,3,4]");
+    for (const char* body : {"UPDATE ve SET s = 'a' WHERE i = $v;", "UPDATE ve SET s = 'a' WHERE id = $v;",
+                             "UPDATE ve SET i = COALESCE($v, i) WHERE id = 1;"}) {
+        EXPECT_FALSE(Do(std::string("CREATE TEMPLATE bad (v vector(4)) AS ") + body + " END").status.ok())
+            << body;
+    }
 }
 
 // A computed key's refusal is its own call's, and the calls around it answer
@@ -2533,27 +2610,27 @@ TEST_F(TemplateCarriageTest, ACarriedValueOfEveryTypeIsWrittenAsItWasRead) {
     const std::string columns =
         "(id int64 PRIMARY KEY, a int8, b int16, c int32, d int64, e decimal(18,2), "
         "f decimal(38,6), g char(8), h varchar(32), i date, j timestamp, l uuid, m float64, "
-        "o interval, p bytea(16)) BTREE";
+        "o interval, p bytea(16), q vector(2), r vector(5) OUT OF ROW) BTREE";
     Ok("CREATE TABLE src " + columns);
     Ok("CREATE TABLE dst " + columns);
     Ok("INSERT INTO src VALUES "
        "(1, -128, -32768, -2147483648, -9223372036854775807, -0.05, "
        "-12345678901234567890123456789012.000001, 'ab', 'it is', '1900-01-01', "
        "'1999-12-31 23:59:59.000001', '123E4567-E89B-12D3-A456-426614174000', -0.1, "
-       "'1 month -0.000001 seconds', '0027FF00112233445566778899AABBCCDDEEFF'), "
+       "'1 month -0.000001 seconds', '0027FF00112233445566778899AABBCCDDEEFF', '[0.1,-0]', '[1,2,3,4,1e-45]'), "
        "(2, 127, 32767, 2147483647, 9223372036854775807, 9999999999999999.99, "
        "99999999999999999999999999999999.999999, 'abcdefgh', '', '2999-12-31', "
        "'2026-12-01 00:00:00', 'ffffffff-ffff-ffff-ffff-ffffffffffff', '1.7976931348623157e308', "
-       "'-2147483648 months', ''), "
+       "'-2147483648 months', '', '[3.4028235e38,0]', '[0,0,0,0,0]'), "
        "(3, 0, 0, 0, 0, 0.00, 0.000000, ' x', ' lead and trail ', '2000-02-29', "
        "'2000-02-29 12:00:00.500000', '00000000-0000-0000-8000-000000000000', '-5e-324', "
-       "'0 seconds', '00')");
+       "'0 seconds', '00', '[16777216,0.3333333]', '[-1,-2,-3,-4,-5]')");
     Ok("CREATE TEMPLATE copy (k int64) AS "
-       "SELECT a, b, c, d, e, f, g, h, i, j, l, m, o, p "
-       "INTO $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $l, $m, $o, $p "
+       "SELECT a, b, c, d, e, f, g, h, i, j, l, m, o, p, q, r "
+       "INTO $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $l, $m, $o, $p, $q, $r "
        "FROM src WHERE id = $k FOR UPDATE; "
-       "INSERT INTO dst (id, a, b, c, d, e, f, g, h, i, j, l, m, o, p) "
-       "VALUES ($k, $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $l, $m, $o, $p); END");
+       "INSERT INTO dst (id, a, b, c, d, e, f, g, h, i, j, l, m, o, p, q, r) "
+       "VALUES ($k, $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $l, $m, $o, $p, $q, $r); END");
     for (int k = 1; k <= 3; ++k) {
         EXPECT_EQ(Do("CALL copy(" + std::to_string(k) + ")").response,
                   "CALLED copy statements=2 rows=1,1");
@@ -2634,7 +2711,7 @@ TEST_F(TemplateCarriageTest, AFloat64IsAFloat64AtRegistrationAndAtTheCall) {
 }
 
 TEST_F(TemplateCarriageTest, AUuidParameterIsAUuidAtRegistrationAndAtTheCall) {
-    Ok("CREATE TABLE u (k uuid PRIMARY KEY, v int64) BTREE");
+    Ok("CREATE TABLE u (k uuid PRIMARY KEY, v int64) HEAP");
     Ok("CREATE TEMPLATE put (a uuid, n int64) AS "
        "INSERT INTO u VALUES ($a, $n); UPDATE u SET v = v + 1 WHERE k = $a; END");
     EXPECT_EQ(Do("CALL put('123E4567-E89B-12D3-A456-426614174000', 6)").response,
@@ -2648,7 +2725,7 @@ TEST_F(TemplateCarriageTest, AUuidParameterIsAUuidAtRegistrationAndAtTheCall) {
 }
 
 TEST_F(TemplateCarriageTest, AByteaParameterIsAByteaAtRegistrationAndAtTheCall) {
-    Ok("CREATE TABLE u (k bytea PRIMARY KEY, v int64, d decimal(10,2)) BTREE");
+    Ok("CREATE TABLE u (k bytea PRIMARY KEY, v int64, d decimal(10,2)) HEAP");
     Ok("CREATE TEMPLATE put (a bytea(64), n int64) AS CHECK (LENGTH($a) < 4 AND $a != '00'); "
        "INSERT INTO u VALUES ($a, $n, 0.0); UPDATE u SET v = v + 1 WHERE k = $a; END");
     EXPECT_EQ(Do("CALL put('0AFF', 6)").response, "CALLED put statements=3 rows=0,1,1");
@@ -2732,6 +2809,9 @@ TEST_F(TemplateCarriageTest, RegistrationProvesWhatCarriageNeeds) {
         {"SELECT v INTO $x FROM r WHERE id = $k FOR UPDATE; "
          "SELECT DISTINCT v FROM r WHERE code = $x;",
          "$x;", StatusCode::kNotImplemented, "keeps no parse"},
+        // TXN-AC-001-Q8 (a): an advisory lock is no body statement.
+        {"LOCK ADVISORY 1, 2;", "LOCK ADVISORY", StatusCode::kInvalidArgument,
+         "body statement is an INSERT"},
         // GB-R3: a guard reads no row, and is a typed predicate.
         {"CHECK (v > 0);", "v > 0", StatusCode::kInvalidArgument, "and no row"},
         {"CHECK (r.v > $k);", "r.v", StatusCode::kNotImplemented,
@@ -3054,13 +3134,13 @@ TEST_F(TemplatePlanTest, RegistrationFixesEachStatementsPlanAndTheViewSaysWhoSet
     // arm would be written as does not compile, so none is stored and the
     // arm is the call's. The index is held all the same where a carrying
     // statement's one row is proved by it.
-    Ok("CREATE TABLE h (name varchar(16) PRIMARY KEY, v int64) BTREE");
+    Ok("CREATE TABLE h (name varchar(16) PRIMARY KEY, v int64) HEAP");
     Ok("INSERT INTO h VALUES ('a', 1), ('b', 2)");
-    Ok("CREATE TEMPLATE hashed (n varchar(16)) AS "
+    Ok("CREATE TEMPLATE indexed (n varchar(16)) AS "
        "UPDATE h SET v = v + 1 WHERE name = $n RETURNING v INTO $now; "
        "UPDATE h SET v = v + $now WHERE name = $n; END");
-    EXPECT_EQ(PlansOf("hashed"), "1,");
-    EXPECT_EQ(Do("CALL hashed('a')").response, "CALLED hashed statements=2 rows=1,1");
+    EXPECT_EQ(PlansOf("indexed"), "1,");
+    EXPECT_EQ(Do("CALL indexed('a')").response, "CALLED indexed statements=2 rows=1,1");
     EXPECT_EQ(RowsOf("SELECT v FROM h WHERE name = 'a'"), "4");
 }
 
@@ -3221,6 +3301,38 @@ TEST_F(TemplatePlanTest, AStoredClauseOutranksAnAdministratorsPlanForTheShape) {
     EXPECT_NE(read.response.find("CALLED read_owner statements=1 rows=10"), std::string::npos)
         << read.response;
     EXPECT_EQ(Meta("plan_served"), before) << "the administrator's plan was asked";
+}
+
+TEST_F(TemplatePlanTest, AStoredClauseKeepsItsCap) {
+    // PLAN-AG-001: the bound is the plan's integer, stored in the clause's
+    // text, and shifts none of the call's values. Ten rows an owner.
+    Ok("CREATE TEMPLATE capped (o int64, k int64) AS SELECT id FROM x WHERE owner = $o AND id > $k "
+       "PLAN (ACCESS x INDEX x_owner CAP 3); END");
+    const std::string want = Do("CALL capped(2, 0)").response;
+    EXPECT_NE(want.find("rows=10"), std::string::npos) << want;
+    Ok("ALTER TEMPLATE capped REPLAN STATEMENT 1 PLAN STRICT (ACCESS x INDEX x_owner CAP 400)");
+    EXPECT_NE(PlansOf("capped").find("PLAN STRICT (ACCESS x INDEX x_owner CAP 400)"),
+              std::string::npos)
+        << PlansOf("capped");
+    EXPECT_EQ(Do("CALL capped(2, 0)").response, want);
+    Ok("ALTER TEMPLATE capped REPLAN STATEMENT 1 PLAN STRICT (ACCESS x INDEX x_owner CAP 2)");
+    EXPECT_EQ(Do("CALL capped(2, 0)").response, want);
+    Refused("ALTER TEMPLATE capped REPLAN STATEMENT 1 PLAN (ACCESS x INDEX x_owner CAP $o)",
+            StatusCode::kInvalidArgument, "CAP takes an integer", 74);
+}
+
+TEST_F(TemplatePlanTest, AStatementMayEnterAnIndexWithoutItsFirstColumn) {
+    Ok("CREATE INDEX x_vo ON x (v, owner)");
+    Ok("CREATE TEMPLATE plain_t (o int64) AS SELECT id FROM x WHERE owner = $o AND code > 0 "
+       "PLAN (ACCESS x SCAN); END");
+    Ok("CREATE TEMPLATE skips (o int64) AS SELECT id FROM x WHERE owner = $o AND code > 0 "
+       "PLAN STRICT (ACCESS x INDEX x_vo (SKIP)); END");
+    EXPECT_NE(PlansOf("skips").find("(ACCESS x INDEX x_vo (SKIP))"), std::string::npos)
+        << PlansOf("skips");
+    std::string want = Do("CALL plain_t(2)").response;
+    want.replace(want.find("plain_t"), 7, "skips");
+    EXPECT_NE(want.find("rows=10"), std::string::npos) << want;
+    EXPECT_EQ(Do("CALL skips(2)").response, want);
 }
 
 TEST_F(TemplatePlanTest, AnIndexATemplateHoldsIsNotDroppedUnderIt) {

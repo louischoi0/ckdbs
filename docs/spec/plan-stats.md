@@ -479,7 +479,7 @@ by name or position (its object is PS32's): the sample's coverage (leaves read o
 estimated), its live rows, its NULLs, its values kept in the var-heap (counted and not read), the
 relation's rows and the column's distinct values, estimated, up to 100 common
 values with their counts, and a histogram of up to 100 equal-depth buckets over
-the values the list leaves out. `varchar`, `bytea`, `char(N)` and `interval` have
+the values the list leaves out. `varchar`, `bytea`, `char(N)`, `interval` and `vector` have
 no histogram. **Every value is listed where the sample holds 100 or fewer.** The
 distinct count is the counted one for a relation read whole and Duj1's estimate otherwise,
 the least reliable of the figures.
@@ -603,7 +603,7 @@ leaves=<x> leaves_read=<n> rows_read=<n> nulls=<n> spilled=<n> common=<v>=<n>,..
 bounds=<v>,... origin=<o> version=<n> made_at=<us> relation=<ns.t> column=<c>`
 (`exec/statistics_document.hpp`). A value is written as a reply renders it, with a space, `%`,
 `,`, `=` and every byte outside printable ASCII as `%` and two lower-case
-hexadecimal digits. `IMPORT` needs `type`, `rows`, `distinct` and `rows_read`, takes the
+hexadecimal digits; a space in the type is `%20`. `IMPORT` needs `type`, `rows`, `distinct` and `rows_read`, takes the
 other figures, and passes `origin` to `column` by. It refuses at its byte
 another type than the column's, an estimate of 2^63 or more, a value the type does not take, common values out of order or
 twice, bounds that descend or are of a type with no histogram, a longer list than a gather makes,
@@ -720,7 +720,9 @@ The next compile does read it, and under `fixed` averages the literals, so again
 another order and the ratio of 1 prices nothing.
 A relation with no prior is priced by its columns' samples' rows here, and here alone.
 
-**What it does not do.** It weighs no second index and no Cabin, pins no arm in a join (`index.md` §8a's
+**What it does not do.** It reads no `CAP` (`index.md` IX8e): a capped index is priced, for its order
+and against the walk, as the same index without one. It prices no `INDEX (SKIP)` (IX8f): over one relation
+such a plan in force has no price and the ratio stays 1. It weighs no second index and no Cabin, pins no arm in a join (`index.md` §8a's
 precedence stands there), prices no device read, and takes two columns as independent. A by-value price of a literal
 is not carried to the column it is joined to, which stays at its average. A join's advice searches once more for each value it
 tries, three a named equality, with no bound but the statement's equalities and no yield.

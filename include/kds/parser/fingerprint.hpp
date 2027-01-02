@@ -314,6 +314,10 @@ public:
     // this way than by re-examining its own state.
     bool complete() const noexcept { return complete_; }
 
+    // Whether the last token fed stands inside a `PLAN` clause: its integer
+    // is the plan's own and no argument of the statement's.
+    bool in_plan_clause() const noexcept { return plan_depth_ > 0; }
+
     void Reset() noexcept;
 
 private:

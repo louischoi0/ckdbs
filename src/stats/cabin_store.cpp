@@ -37,7 +37,10 @@ std::optional<CabinKey> MakeValueKey(const parser::AstValue& value) {
             return key;
         }
         case parser::ValueType::kStr:
-        case parser::ValueType::kBytes: {
+        case parser::ValueType::kBytes:
+        // `[quiet-wrong]` No Cabin is keyed on one; a join's inner build is, and
+        // with no key here it would hold no row of the relation.
+        case parser::ValueType::kVector: {
             CabinKey key;
             key.type = value.type;
             key.str_val = value.str_val;

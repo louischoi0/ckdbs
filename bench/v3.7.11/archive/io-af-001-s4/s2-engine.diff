@@ -1,0 +1,711 @@
+diff --git a/include/kds/exec/step_vm.hpp b/include/kds/exec/step_vm.hpp
+index 8df3228c6..642e5f41d 100644
+--- a/include/kds/exec/step_vm.hpp
++++ b/include/kds/exec/step_vm.hpp
+@@ -165,6 +165,12 @@ struct StepStats {
+     std::uint64_t index_entries_scanned = 0;
+     std::uint64_t index_entries_filtered = 0;
+     std::uint64_t index_rows_resolved = 0;
++
++    // The step's window (`read_ahead_pages`, `page.md` §12.1): pages asked for
++    // ahead of their row, and pages named and found in the pool. Both zero with
++    // the window off.
++    std::uint64_t ahead_asked = 0;
++    std::uint64_t ahead_resident = 0;
+     // The times the step walked its index between one pair of bounds: one
+     // an opening of an equality or a range step, one a value of a key set
+     // (CU), one a descent under `INDEX (SKIP)`, and none where the step fell back to a walk of its relation -
+diff --git a/include/kds/server/expeditor.hpp b/include/kds/server/expeditor.hpp
+index 12bf736e4..544f227bf 100644
+--- a/include/kds/server/expeditor.hpp
++++ b/include/kds/server/expeditor.hpp
+@@ -682,6 +682,10 @@ public:
+         // `info`, where it does not. `sys.meta`'s `disk_queue` section names
+         // the one in force.
+         bool disk_queue_ring = false;
++        // **`read_ahead_pages`** (IO-AF-001): how many pages an index step may
++        // have asked the device for ahead of the row that reads them; 0, the
++        // default, is off.
++        std::uint32_t read_ahead_pages = 0;
+         // B-ring's slots a core. Not a file key: the tests' handle on a full
+         // queue and on a queue the kernel refuses to create.
+         unsigned disk_queue_ring_depth = storage::RingDiskQueue::kRingDepth;
+diff --git a/include/kds/storage/btree/btree.hpp b/include/kds/storage/btree/btree.hpp
+index 2ff26e310..bbbc2213e 100644
+--- a/include/kds/storage/btree/btree.hpp
++++ b/include/kds/storage/btree/btree.hpp
+@@ -316,6 +316,23 @@ StatusOr<Location> BtreeLookup(storage::PageStore& store, PageId root, std::uint
+ // NotFound when the key is absent, and a range's low bound very often is.
+ StatusOr<PageId> BtreeSeekLeaf(storage::PageStore& store, PageId root, std::uint64_t id);
+ 
++// **The first page on `id`'s path that is not in the pool** (IO-AF-001,
++// `docs/spec/page.md` §12.1): an inner page, or the leaf, named one level
++// above it. `kInvalidPageId` where every page of the path is resident, the tree
++// is one resident leaf, or a page does not read as the path's. `[low, end)` is
++// the keys the answer holds for, so a caller with sorted keys asks once a page.
++// Reads no device, fetches no leaf below the root and leaves no note.
++//
++// **A place to start a read and nothing else** `[quiet-wrong]`: no coverage is
++// checked, so the page may have been divided or freed since.
++struct ColdPage {
++    PageId page = kInvalidPageId;
++    bool leaf = false;  // named by a level-1 node; else what lies below is not known yet
++    std::uint64_t low = 0;
++    std::uint64_t end = 0;
++};
++ColdPage BtreeNameColdPage(storage::PageStore& store, PageId root, std::uint64_t id);
++
+ // A leaf, fetched and held, with its id.
+ struct HeldLeaf {
+     PageId id = kInvalidPageId;
+diff --git a/include/kds/storage/btree/btree_page.hpp b/include/kds/storage/btree/btree_page.hpp
+index 2ff68886b..76df656c6 100644
+--- a/include/kds/storage/btree/btree_page.hpp
++++ b/include/kds/storage/btree/btree_page.hpp
+@@ -157,6 +157,8 @@ public:
+     // Never fails - an internal node always has a leftmost child, and a
+     // node with zero entries routes everything there.
+     PageId ChildFor(std::uint64_t key) const;
++    // Narrows `[*low, *end)` to the keys routed to `ChildFor(key)`'s child.
++    void NarrowToChild(std::uint64_t key, std::uint64_t* low, std::uint64_t* end) const;
+ 
+     // Inserts (sep_key -> child) in sorted position. Fails with OutOfSpace
+     // if the node is full, AlreadyExists if `sep_key` is already a
+diff --git a/include/kds/storage/device_page_store.hpp b/include/kds/storage/device_page_store.hpp
+index d8e63772f..0ad08a71f 100644
+--- a/include/kds/storage/device_page_store.hpp
++++ b/include/kds/storage/device_page_store.hpp
+@@ -1907,6 +1907,7 @@ private:
+     //     moves, are read, and `window_promised_` is raised by
+     //     compare-and-swap against other stripes' promises. Every fill takes
+     //     the whole form, so it sees the promise or was counted by it.
++    // `IsResident` takes a stripe too: the two lookups, on no frame.
+     // What makes that sound, and what a new stripe site must keep:
+     //   1. **It reads `frames_` and `loading_` and never changes either.**
+     //      Every insert, erase and rehash, and every change of `loading_`, is
+@@ -2100,6 +2101,10 @@ public:
+     }
+ 
+     PoolCounters pool_counters() const override;
++    // Before any core runs a statement (`PageStore::read_ahead_pages`).
++    void SetReadAhead(std::uint32_t pages) noexcept { read_ahead_pages_ = pages; }
++    bool IsResident(PageId page_id) const noexcept override;
++    void AskAhead(PageId page_id) noexcept override;
+     std::uint64_t pressure_events() const noexcept override {
+         return batches_inline_.Load() + refused_.Load();
+     }
+@@ -2120,7 +2125,7 @@ private:
+     };
+     Counter hits_, misses_, reclaimed_inline_, reclaimed_background_, batches_inline_,
+         batches_background_, batches_partial_, batch_steps_, batch_steps_background_,
+-        dirty_queued_, dirty_drained_, refused_, would_wait_, fetch_images_logged_,
++        dirty_queued_, dirty_drained_, refused_, would_wait_, ahead_asked_, fetch_images_logged_,
+         fetch_image_bytes_logged_;
+ 
+     // The write fetch's image (the public section). The registry: 0 an
+diff --git a/include/kds/storage/file_page_device.hpp b/include/kds/storage/file_page_device.hpp
+index 9a49243b9..6832da215 100644
+--- a/include/kds/storage/file_page_device.hpp
++++ b/include/kds/storage/file_page_device.hpp
+@@ -95,6 +95,9 @@ public:
+     // the page in the operating system's cache. No lock, like every read
+     // here; a write racing it tears bytes nobody keeps.
+     void WarmPage(PageId page_id) noexcept override;
++    // `posix_fadvise(WILLNEED)`: the kernel reads the page into its own cache
++    // behind the call. No lock, and the answer is not kept.
++    void StartRead(PageId page_id) noexcept override;
+     // The file's descriptor and `page_id * kPageSize`, below the capacity.
+     bool WarmTarget(PageId page_id, int* fd, std::uint64_t* offset) const noexcept override;
+     Status WritePage(PageId page_id, std::span<const std::byte, kPageSize> in) override;
+diff --git a/include/kds/storage/memory_page_device.hpp b/include/kds/storage/memory_page_device.hpp
+index 04dd3a83c..b348a2ae5 100644
+--- a/include/kds/storage/memory_page_device.hpp
++++ b/include/kds/storage/memory_page_device.hpp
+@@ -149,6 +149,11 @@ public:
+     Status ReadPageNoWait(PageId page_id, std::span<std::byte, kPageSize> out,
+                           bool* would_wait) override;
+     void WarmPage(PageId page_id) noexcept override;
++    // Under `kUntilWarmed` every second page asked arrives, as `WarmPage`'s
++    // does; the other is not there when the step reaches it.
++    void StartRead(PageId page_id) noexcept override;
++    // The pages asked, in order, since construction.
++    std::vector<PageId> started_reads() const;
+     // `ReadPageNoWait` calls answered "would wait", since construction.
+     std::uint64_t would_wait_answers() const;
+ 
+@@ -275,6 +280,7 @@ private:
+     std::unordered_map<PageId, Page> pending_;
+ 
+     NoWait no_wait_ = NoWait::kNever;
++    std::vector<PageId> started_;            // `StartRead`'s pages
+     std::unordered_set<PageId> warmed_;  // `kUntilWarmed`'s pages a `WarmPage` named
+     std::uint64_t would_wait_answers_ = 0;
+     InjectedFailure fail_next_read_;
+diff --git a/include/kds/storage/miss_refusal.hpp b/include/kds/storage/miss_refusal.hpp
+index aa3e0d206..d75b1638a 100644
+--- a/include/kds/storage/miss_refusal.hpp
++++ b/include/kds/storage/miss_refusal.hpp
+@@ -32,7 +32,7 @@
+ // own is read off the status by the walk, which may yield and so may not
+ // leave a thread's word behind.
+ //
+-// Lock protocol: none. Three thread-local words, read and written only by
++// Lock protocol: none. Four thread-local words, read and written only by
+ // the thread they belong to; the arm is read on a fetch's miss branch and
+ // nowhere on a hit.
+ 
+@@ -43,6 +43,7 @@ inline thread_local bool g_miss_refusal_armed = false;
+ // The first page an armed fetch was refused; `kInvalidPageId` is "no note".
+ inline thread_local PageId g_miss_refusal_page = kInvalidPageId;
+ inline thread_local PageId g_parked_read_page = kInvalidPageId;
++inline thread_local std::uint64_t g_waited_reads = 0;
+ }  // namespace detail
+ 
+ inline void ArmMissRefusal() noexcept { detail::g_miss_refusal_armed = true; }
+@@ -78,6 +79,13 @@ private:
+ };
+ inline PageId ParkedReadPage() noexcept { return detail::g_parked_read_page; }
+ 
++// **Reads this thread waited for the device in** (IO-AF-001, `page.md` §12.1),
++// counted by a store whose `read_ahead_pages()` is not zero: what a step compares
++// around a row's fetch to learn that its pages are cold. A page the operating
++// system's cache answered is none.
++inline std::uint64_t WaitedReads() noexcept { return detail::g_waited_reads; }
++inline void NoteWaitedRead() noexcept { ++detail::g_waited_reads; }
++
+ // Once a statement's note has been read: the note, and the arm with it. The
+ // dispatcher also drops the arm alone at every statement's head
+ // (`StageStatement`), so a statement that left it set cannot refuse the
+diff --git a/include/kds/storage/page_device.hpp b/include/kds/storage/page_device.hpp
+index 76ccff1f0..59d30d346 100644
+--- a/include/kds/storage/page_device.hpp
++++ b/include/kds/storage/page_device.hpp
+@@ -105,6 +105,13 @@ public:
+     // does nothing.
+     virtual void WarmPage(PageId /*page_id*/) noexcept {}
+ 
++    // **Starts the read `WarmPage` waits for, and returns** (IO-AF-001,
++    // `docs/spec/page.md` §12.1): a page asked ahead of the step that named it.
++    // What it leaves is what `WarmPage` leaves, once the device is done; a page
++    // past the capacity, and a device that cannot, leave nothing. Nobody is told
++    // when it ends, and no later read depends on it. The default does nothing.
++    virtual void StartRead(PageId /*page_id*/) noexcept {}
++
+     // Where `WarmPage(page_id)`'s read would go, for a backend that makes it
+     // itself (B-ring, `storage/ring_disk_queue.hpp`): a descriptor and a byte
+     // offset a read of `kPageSize` bytes at which is that page's warm read.
+diff --git a/include/kds/storage/page_store.hpp b/include/kds/storage/page_store.hpp
+index d0bb94d5f..19d6230a1 100644
+--- a/include/kds/storage/page_store.hpp
++++ b/include/kds/storage/page_store.hpp
+@@ -66,6 +66,9 @@ enum class FetchHeat : std::uint8_t {
+     // `kScan`'s heat; a fault that would wait for the device is refused
+     // instead (`PageAccess::kScanNoWait`). Tested on the miss path only.
+     kScanNoWait,
++    // `GetIfResident`'s: `kWarm`'s hit; a page not in the pool is refused before
++    // anything is done for it. Tested off the hit path only.
++    kResidentOnly,
+ };
+ 
+ // How a bulk sequential reader fetches pages (docs/spec/eviction.md §5).
+@@ -351,6 +354,36 @@ public:
+     // calls MarkDirty() on the handle.
+     StatusOr<PageRef> GetForRead(PageId page_id) { return Fetch(page_id, PageAccess::kRead); }
+ 
++    // ---- Pages asked ahead of the step that named them (IO-AF-001, `page.md`
++    // §12.1). A store with no device behind it has nothing to ask for: its
++    // window is 0 and every page it holds is resident.
++
++    // The widest window read (`bench/v3.7.11`, IO-AF-001-S2's sweep).
++    static constexpr std::uint32_t kMaxReadAheadPages = 32;
++    // How many pages a step may have asked for and not reached; 0 is off.
++    std::uint32_t read_ahead_pages() const noexcept { return read_ahead_pages_; }
++
++    // `page_id` pinned for read where the pool holds it, a hit like any other;
++    // refused otherwise, as `kNotResident` where the page exists. **Never reads
++    // the device, never waits for another core's read and leaves no note**
++    // (`miss_refusal.hpp`).
++    StatusOr<PageRef> GetIfResident(PageId page_id) {
++        void* frame = nullptr;
++        auto bytes = FetchPinned(page_id, PinMode::kShared, /*for_read=*/true,
++                                 FetchHeat::kResidentOnly, &frame);
++        if (!bytes.ok()) return bytes.status();
++        return PageRef(this, page_id, bytes.value(), frame);
++    }
++    // Whether the pool holds `page_id` or is reading it. No pin: the answer may
++    // be stale by the time it is used.
++    virtual bool IsResident(PageId page_id) const noexcept {
++        (void)page_id;
++        return true;
++    }
++    // Starts a read of `page_id` that leaves it where the next fetch need not
++    // wait for the device. Takes no frame.
++    virtual void AskAhead(PageId page_id) noexcept { (void)page_id; }
++
+     // **The create half of the fetch-and-pin pair** (AM-S2). Same obligation
+     // as `FetchPinned` and the same default - create, then pin.
+     //
+@@ -539,6 +572,8 @@ public:
+         // Fetches refused because the device would have had to be waited
+         // for (DE, `miss_refusal.hpp`): each is a read that left its reactor.
+         std::uint64_t would_wait = 0;
++        // Pages asked ahead of their step (`AskAhead`).
++        std::uint64_t ahead_asked = 0;
+     };
+     virtual PoolCounters pool_counters() const { return {}; }
+ 
+@@ -758,6 +793,9 @@ private:
+     std::array<std::atomic<std::uint64_t>, kVarHeapTailHints> varheap_tail_hints_{};
+ 
+ protected:
++    // Set before any core runs a statement, then constant.
++    std::uint32_t read_ahead_pages_ = 0;
++
+     // Fetches an already-created page's bytes for reading or in-place
+     // mutation. Fails with NotFound if page_id was never created.
+     virtual StatusOr<std::span<std::byte, kPageSize>> GetUnpinned(PageId page_id) = 0;
+diff --git a/src/exec/plan_printer.cpp b/src/exec/plan_printer.cpp
+index 10d6fb9b8..e01b8852d 100644
+--- a/src/exec/plan_printer.cpp
++++ b/src/exec/plan_printer.cpp
+@@ -617,6 +617,10 @@ std::string FormatStepStats(const StepChain& chain, const ExecStats& stats) {
+         if (counters.index_rows_resolved > 0) {
+             os << " index_resolved=" << counters.index_rows_resolved;
+         }
++        if (counters.ahead_asked + counters.ahead_resident > 0) {
++            os << " ahead_asked=" << counters.ahead_asked
++               << " ahead_resident=" << counters.ahead_resident;
++        }
+         // The leading values found, and whether the step's bound was passed and
+         // the walk answered (PLAN-AG-001-R7).
+         const bool skips = SkipsLeadingColumn(step);
+diff --git a/src/exec/step_vm.cpp b/src/exec/step_vm.cpp
+index b89f09b13..09de69bb8 100644
+--- a/src/exec/step_vm.cpp
++++ b/src/exec/step_vm.cpp
+@@ -1700,7 +1700,9 @@ private:
+         // step is away is seen or not as the view says, and a key that names
+         // no row by then is the dangling entry the loop already passes over.
+         const bool outermost = index == 0 && parent_ == nullptr;
+-        for (const std::uint64_t packed : tuple_keys) {
++        AheadWindow ahead;
++        for (std::size_t at = 0; at < tuple_keys.size(); ++at) {
++            const std::uint64_t packed = tuple_keys[at];
+             if (stopped_) break;
+             if (outermost && slice_ != nullptr && SliceSpent(slice_->descents_per_slice())) {
+                 if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
+@@ -1713,10 +1715,19 @@ private:
+                     packed & ((std::uint64_t{1} << kKeySetLeafBits) - 1));
+             }
+             if (Status s = ResolveCollected(steps, index, step, access, tuple_key,
+-                                            RowidOf(rowids, tuple_key));
++                                            RowidOf(rowids, tuple_key), &ahead);
+                 !s.ok()) {
+                 co_return s;
+             }
++            const auto row_at = [&](std::size_t k) {
++                const std::uint64_t key = set != nullptr ? tuple_keys[k] >> kKeySetLeafBits
++                                                         : tuple_keys[k];
++                return std::pair(key, RowidOf(rowids, key));
++            };
++            if (AskAhead(step, access, ahead, at, tuple_keys.size(), row_at) && outermost &&
++                slice_ != nullptr) {
++                if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
++            }
+         }
+         tuple_keys.clear();
+         tuple_keys.swap(index_scratch_);
+@@ -1972,12 +1983,89 @@ private:
+         return named != rowids.end() ? named->second : 0;
+     }
+ 
++    // ---- The window over phase 2's rows (IO-AF-001, `page.md` §12.1) ------
++    //
++    // The pages of the rows after the one just resolved, asked for before the
++    // step reaches them. **No answer depends on it** `[quiet-wrong]`: a page id
++    // computed here starts a read whose bytes nobody keeps, no fetch is skipped,
++    // shortened or re-ordered for it, and each row is then found as it would
++    // have been.
++    //
++    // **It starts at a read that waited for the device** and moves on as the
++    // rows it asked for are reached, so a step whose pages are in the pool or in
++    // the operating system's cache names nothing.
++    struct AheadWindow {
++        bool waited = false;           // the last row's own fetch waited
++        bool opened = false;           // a page has been asked for
++        std::size_t next = 0;          // the first row not looked at yet
++        btree::ColdPage named;         // a btree's: the last page looked at
++        bool below_unknown = false;    // it is an inner page asked for: what its rows
++                                       // are on is named once the step has read it
++        PageId page = kInvalidPageId;  // a heap's: the last page looked at
++        std::vector<std::size_t> asked;  // the row each page was asked for, ascending
++    };
++
++    // Tops the window up behind row `at` of `n`, holding no page: at most
++    // `read_ahead_` pages asked for and not reached, and at most as many looked
++    // at a call; nothing once row `at` stopped the step. `row_at(k)` is row k's
++    // tuple key and rowid (0: none named).
++    //
++    // True at the window's first asks. **The outermost step then gives its core
++    // back once**, at the slice boundary's own terms: the pages just asked for are
++    // read while other sessions run.
++    template <typename RowAt>
++    bool AskAhead(const Step& step, const catalog::TableAccess& access, AheadWindow& ahead,
++                  std::size_t at, std::size_t n, const RowAt& row_at) {
++        if (read_ahead_ == 0 || stopped_) return false;
++        const auto reached = std::upper_bound(ahead.asked.begin(), ahead.asked.end(), at);
++        if (!ahead.waited && reached == ahead.asked.begin()) return false;
++        ahead.asked.erase(ahead.asked.begin(), reached);
++        if (ahead.next <= at) {
++            ahead.next = at + 1;
++            ahead.below_unknown = false;
++        }
++        if (ahead.below_unknown) return false;
++        StepStats& step_stats = stats_.For(step.step_id);
++        const bool tree = !access.heap();
++        for (std::size_t looked = ahead.asked.size(); ahead.next < n && looked < read_ahead_;
++             ++ahead.next) {
++            const auto [tuple_key, rowid] = row_at(ahead.next);
++            PageId page = kInvalidPageId;
++            if (tree) {
++                if (tuple_key >= ahead.named.low && tuple_key < ahead.named.end) continue;
++                ahead.named = btree::BtreeNameColdPage(store_, access.desc_page_id, tuple_key);
++                page = ahead.named.page;
++            } else {
++                if (rowid == 0) continue;
++                page = heap::DecodeRowid(rowid).page_id;
++                if (page == ahead.page) continue;
++                ahead.page = page;
++                if (store_.IsResident(page)) page = kInvalidPageId;
++            }
++            ++looked;
++            if (page == kInvalidPageId) {
++                ++step_stats.ahead_resident;
++                continue;
++            }
++            store_.AskAhead(page);
++            ahead.asked.push_back(ahead.next);
++            ++step_stats.ahead_asked;
++            if (tree && !ahead.named.leaf) {
++                ahead.named = {};
++                ahead.below_unknown = true;
++                break;  // `next` stays on this row
++            }
++        }
++        if (ahead.opened || ahead.asked.empty()) return false;
++        return ahead.opened = true;
++    }
++
+     // Phase 2 for one collected tuple key: its row, resolved and handed to
+     // `AcceptTupleAt`. A key that names no row now is a skip, never an error.
+     // `rowid` 0: none named, as `ResolveIndexedRow` has it.
+     Status ResolveCollected(const std::vector<Step>& steps, std::size_t index, const Step& step,
+                             const catalog::TableAccess& access, std::uint64_t tuple_key,
+-                            std::uint64_t rowid) {
++                            std::uint64_t rowid, AheadWindow* ahead) {
+         StepStats& step_stats = stats_.For(step.step_id);
+         NoteFetch();
+         ++step_stats.pages_fetched;
+@@ -1987,7 +2075,9 @@ private:
+         // report work not done - the exact number the quota exists to
+         // save, and the one ANALYZE prices covering with.
+         ++step_stats.index_rows_resolved;
++        const std::uint64_t waited = read_ahead_ != 0 ? storage::WaitedReads() : 0;
+         auto found = ResolveIndexedRow(access, tuple_key, rowid);
++        if (read_ahead_ != 0) ahead->waited = storage::WaitedReads() != waited;
+         if (!found.ok()) {
+             // Dangling: the tuple key names no row now. A committed key names
+             // another row only after its row was deleted (K1); a rolled-back or
+@@ -2160,7 +2250,9 @@ private:
+         tuple_keys.swap(index_scratch_);
+         std::unordered_map<std::uint64_t, std::uint64_t> rowids;
+         rowids.swap(index_rowids_);
+-        for (const std::uint64_t packed : tuple_keys) {
++        AheadWindow ahead;
++        for (std::size_t at = 0; at < tuple_keys.size(); ++at) {
++            const std::uint64_t packed = tuple_keys[at];
+             if (stopped_) break;
+             // The compiler gives a union to the outermost step alone, which is
+             // the step that yields.
+@@ -2169,10 +2261,18 @@ private:
+             }
+             ++counts[packed & ((std::uint64_t{1} << kUnionBranchBits) - 1)].rows_resolved;
+             if (Status s = ResolveCollected(steps, index, step, access, packed >> kUnionBranchBits,
+-                                            RowidOf(rowids, packed >> kUnionBranchBits));
++                                            RowidOf(rowids, packed >> kUnionBranchBits), &ahead);
+                 !s.ok()) {
+                 co_return s;
+             }
++            const auto row_at = [&](std::size_t k) {
++                const std::uint64_t key = tuple_keys[k] >> kUnionBranchBits;
++                return std::pair(key, RowidOf(rowids, key));
++            };
++            if (AskAhead(step, access, ahead, at, tuple_keys.size(), row_at) &&
++                slice_ != nullptr) {
++                if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
++            }
+         }
+         co_return Status::OK();
+     }
+@@ -2454,15 +2554,23 @@ private:
+             // reads them and no order leaves, so they are sorted into it for
+             // the collection's locality.
+             if (streams && !stream.pinned) std::sort(stream.rows.begin(), stream.rows.end());
+-            for (const auto& [tuple_key, rowid] : stream.rows) {
++            AheadWindow ahead;
++            for (std::size_t at = 0; at < stream.rows.size(); ++at) {
++                const auto& [tuple_key, rowid] = stream.rows[at];
+                 if (stopped_) break;
+                 if (outermost && slice_ != nullptr && SliceSpent(units)) {
+                     if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
+                 }
+-                if (Status s = ResolveCollected(steps, index, step, access, tuple_key, rowid);
++                if (Status s =
++                        ResolveCollected(steps, index, step, access, tuple_key, rowid, &ahead);
+                     !s.ok()) {
+                     co_return s;
+                 }
++                const auto row_at = [&](std::size_t k) { return stream.rows[k]; };
++                if (AskAhead(step, access, ahead, at, stream.rows.size(), row_at) &&
++                    outermost && slice_ != nullptr) {
++                    if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
++                }
+             }
+             stream.rows.clear();
+             if (Status s = ResolveBatch(steps, index, step, access, *ix, batch, emitted); !s.ok()) {
+@@ -4237,6 +4345,7 @@ private:
+     ChainFrame frame_;
+     bool stopped_ = false;
+     bool indexes_ = true;
++    const std::uint32_t read_ahead_ = store_.read_ahead_pages();
+ 
+     // The statement's fold and whether this statement's one step is armed
+     // for it (`SetBytesFold`, `AcceptTupleAt`). `fold_ready_` is set once,
+@@ -4308,6 +4417,8 @@ StepStats& StepStats::operator+=(const StepStats& other) noexcept {
+     index_entries_scanned += other.index_entries_scanned;
+     index_entries_filtered += other.index_entries_filtered;
+     index_rows_resolved += other.index_rows_resolved;
++    ahead_asked += other.ahead_asked;
++    ahead_resident += other.ahead_resident;
+     index_walks += other.index_walks;
+     cabin_hits += other.cabin_hits;
+     cabin_misses += other.cabin_misses;
+diff --git a/src/server/command_dispatcher.cpp b/src/server/command_dispatcher.cpp
+index b76da9e29..142d92927 100644
+--- a/src/server/command_dispatcher.cpp
++++ b/src/server/command_dispatcher.cpp
+@@ -3160,6 +3160,11 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
+            << " disk_queue_completed=" << disk_queue_->completed()
+            << " disk_queue_full=" << disk_queue_->full();
+     }
++    // The window's (`read_ahead_pages`, `page.md` §12.1), absent while it is off.
++    if (page_store_.read_ahead_pages() != 0) {
++        os << " read_ahead_pages=" << page_store_.read_ahead_pages()
++           << " read_ahead_asked=" << pool.ahead_asked;
++    }
+ 
+     // The undo purge's two numbers (docs/inflight/in-progress/workplan-undo-purge.md UP3):
+     // live pages plateauing under a write-heavy loop is the feature, and
+diff --git a/src/server/expeditor.cpp b/src/server/expeditor.cpp
+index a7d7b17c3..e8d86a445 100644
+--- a/src/server/expeditor.cpp
++++ b/src/server/expeditor.cpp
+@@ -68,7 +68,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
+             "cabin_max_entries_per_value", "cores",  "reactor_cpus",
+             "aggregate_max_groups",  "aggregate_max_distinct", "sort_max_rows",
+             "join_build_max_rows",   "scan_kernel",  "pass_emptied_leaves",
+-            "join_order",  "statistics_update", "disk_queue",
++            "join_order",  "statistics_update", "disk_queue", "read_ahead_pages",
+             "lock_wait_fault_net_ms",
+             "plan_holder_max_plans", "plan_holder_ddl_per_minute",
+             "max_locks_per_txn",     "tcp_keepalive_s",
+@@ -504,6 +504,13 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
+         }
+         disk_queue_ring = v.value() == "ring";
+     }
++    if (Status s = number("read_ahead_pages", read_ahead_pages); !s.ok()) return s;
++    if (read_ahead_pages > storage::PageStore::kMaxReadAheadPages) {
++        return Status::InvalidArgument(
++            file.origin() + ": read_ahead_pages must be 0 (off) to " +
++            std::to_string(storage::PageStore::kMaxReadAheadPages) + ", not " +
++            std::to_string(read_ahead_pages));
++    }
+     // 0 is the off-switch, not a refusal: no statement is refused by
+     // this knob at any value. The semantics have one home, at
+     // `kDefaultJoinBuildMaxRows` (exec/budget.hpp).
+@@ -2383,6 +2390,7 @@ Status Expeditor::Start() {
+                                        " threads");
+     }
+     dispatcher_->set_disk_queue(ActiveDiskQueue());
++    store_->SetReadAhead(config_.read_ahead_pages);
+     // Gate 1's word for core 0 (`sched/unit_stamps.hpp`), before any task is
+     // submitted on it.
+     scheduler.AttachUnitStamps(&*unit_stamps_, /*core=*/0);
+diff --git a/src/storage/btree/btree.cpp b/src/storage/btree/btree.cpp
+index 8bd134e3d..be90e5a08 100644
+--- a/src/storage/btree/btree.cpp
++++ b/src/storage/btree/btree.cpp
+@@ -4,6 +4,7 @@
+ #include <atomic>
+ #include <cassert>
+ #include <cstring>
++#include <limits>
+ #include <string>
+ #include <vector>
+ 
+@@ -1522,6 +1523,30 @@ StatusOr<PageId> BtreeSeekLeaf(storage::PageStore& store, PageId root, std::uint
+     return descent.value().path[descent.value().depth];
+ }
+ 
++ColdPage BtreeNameColdPage(storage::PageStore& store, PageId root, std::uint64_t id) {
++    ColdPage out;
++    out.end = std::numeric_limits<std::uint64_t>::max();
++    PageId current = root;
++    for (std::uint16_t level = 0; level < storage::kMaxBtreeDepth; ++level) {
++        auto held = store.GetIfResident(current);
++        if (!held.ok()) {
++            if (held.status().code() == StatusCode::kNotResident) out.page = current;
++            return out;
++        }
++        const auto bytes = held.value().bytes();
++        if (!RequireType(bytes, current, PageType::kBtreeInternal).ok()) return out;
++        const InternalView node(bytes);
++        node.NarrowToChild(id, &out.low, &out.end);
++        current = node.ChildFor(id);
++        if (node.level() == 1) {
++            out.leaf = true;
++            if (!store.IsResident(current)) out.page = current;
++            return out;
++        }
++    }
++    return out;
++}
++
+ // Leftmost leaf, for an ordered scan's starting point. Public (btree.hpp)
+ // since P4d-3, for callers that own the page loop themselves.
+ StatusOr<PageId> BtreeLeftmostLeaf(storage::PageStore& store, PageId root) {
+diff --git a/src/storage/btree/btree_page.cpp b/src/storage/btree/btree_page.cpp
+index cefe76b82..d17373f83 100644
+--- a/src/storage/btree/btree_page.cpp
++++ b/src/storage/btree/btree_page.cpp
+@@ -1,5 +1,6 @@
+ #include "kds/storage/btree/btree_page.hpp"
+ 
++#include <algorithm>
+ #include <cstring>
+ #include <string>
+ 
+@@ -126,6 +127,15 @@ PageId InternalView::ChildFor(std::uint64_t key) const {
+     return ReadEntry(static_cast<std::uint16_t>(idx)).child;
+ }
+ 
++void InternalView::NarrowToChild(std::uint64_t key, std::uint64_t* low,
++                                 std::uint64_t* end) const {
++    const int at = FindSlot(key);
++    if (at >= 0) *low = std::max(*low, ReadEntry(static_cast<std::uint16_t>(at)).sep_key);
++    if (at + 1 < entry_count()) {
++        *end = std::min(*end, ReadEntry(static_cast<std::uint16_t>(at + 1)).sep_key);
++    }
++}
++
+ Status InternalView::InsertEntry(std::uint64_t sep_key, PageId child) {
+     // A separator is a leaf's min_key, an id (BK-R2: the ceiling is
+     // keystone.hpp's, not a copy of it).
+diff --git a/src/storage/device_page_store.cpp b/src/storage/device_page_store.cpp
+index f77c4b687..4645dd59a 100644
+--- a/src/storage/device_page_store.cpp
++++ b/src/storage/device_page_store.cpp
+@@ -1208,6 +1208,7 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::Resolve(PageId page_i
+     if (auto it = frames_.find(page_id); it != frames_.end()) {
+         return HitLocked(it->second, mark_dirty, heat);
+     }
++    if (heat == FetchHeat::kResidentOnly) return Status::NotResident("");
+     return FaultIn(page_id, mark_dirty, heat);
+ }
+ 
+@@ -1273,8 +1274,17 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FaultIn(PageId page_i
+                 return Status::NotResident("DevicePageStore: page " + std::to_string(page_id) +
+                                            " is not in the pool and its read would wait");
+             }
+-        } else if (Status s = device_.ReadPage(page_id, bytes); !s.ok()) {
+-            return s;
++        } else {
++            // Under a window the read is first asked without waiting, so the
++            // step that made it learns whether its pages are cold.
++            bool waits = true;
++            if (read_ahead_pages_ != 0) {
++                if (Status s = device_.ReadPageNoWait(page_id, bytes, &waits); !s.ok()) return s;
++                if (waits) NoteWaitedRead();
++            }
++            if (waits) {
++                if (Status s = device_.ReadPage(page_id, bytes); !s.ok()) return s;
++            }
+         }
+         // The fetch a park was taken for: the park is the event, this copy
+         // is not a second one (DE-R9).
+@@ -3126,6 +3136,7 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FetchAndPin(PageId pa
+             return serve_hit(found->second, part);
+         }
+     }
++    if (heat == FetchHeat::kResidentOnly) return Status::NotResident("");
+     std::unique_lock<FrameTableLatch> hold(*latch);
+     for (;;) {
+         // The `loading_` half of the test below keeps the two halves of a
+@@ -3794,7 +3805,18 @@ DevicePageStore::PoolCounters DevicePageStore::pool_counters() const {
+     out.fetch_images = fetch_images_logged_.Load();
+     out.fetch_image_bytes = fetch_image_bytes_logged_.Load();
+     out.would_wait = would_wait_.Load();
++    out.ahead_asked = ahead_asked_.Load();
+     return out;
+ }
+ 
++bool DevicePageStore::IsResident(PageId page_id) const noexcept {
++    LatchGuard stripe(page_stripe(page_id));  // a lookup, and nothing written
++    return frames_.find(page_id) != frames_.end() || loading_.count(page_id) != 0;
++}
++
++void DevicePageStore::AskAhead(PageId page_id) noexcept {
++    device_.StartRead(page_id);
++    ahead_asked_.Add();
++}
++
+ }  // namespace kds::storage
+diff --git a/src/storage/file_page_device.cpp b/src/storage/file_page_device.cpp
+index de4d84ba6..996c80ff8 100644
+--- a/src/storage/file_page_device.cpp
++++ b/src/storage/file_page_device.cpp
+@@ -192,6 +192,12 @@ void FilePageDevice::WarmPage(PageId page_id) noexcept {
+     (void)ReadAt(page_id, 1, scratch);
+ }
+ 
++void FilePageDevice::StartRead(PageId page_id) noexcept {
++    if (page_id >= page_capacity()) return;
++    (void)::posix_fadvise(fd_.get(), static_cast<::off_t>(PageOffset(page_id)),
++                          static_cast<::off_t>(kPageSize), POSIX_FADV_WILLNEED);
++}
++
+ bool FilePageDevice::WarmTarget(PageId page_id, int* fd, std::uint64_t* offset) const noexcept {
+     if (page_id >= page_capacity()) return false;
+     *fd = fd_.get();
+diff --git a/src/storage/memory_page_device.cpp b/src/storage/memory_page_device.cpp
+index 589a06630..23c1cc138 100644
+--- a/src/storage/memory_page_device.cpp
++++ b/src/storage/memory_page_device.cpp
+@@ -108,6 +108,17 @@ void MemoryPageDevice::WarmPage(PageId page_id) noexcept {
+     if (no_wait_ == NoWait::kUntilWarmed) warmed_.insert(page_id);
+ }
+ 
++void MemoryPageDevice::StartRead(PageId page_id) noexcept {
++    std::lock_guard<std::mutex> guard(mu_);
++    started_.push_back(page_id);
++    if (no_wait_ == NoWait::kUntilWarmed && started_.size() % 2 == 1) warmed_.insert(page_id);
++}
++
++std::vector<PageId> MemoryPageDevice::started_reads() const {
++    std::lock_guard<std::mutex> guard(mu_);
++    return started_;
++}
++
+ std::uint64_t MemoryPageDevice::would_wait_answers() const {
+     std::lock_guard<std::mutex> guard(mu_);
+     return would_wait_answers_;

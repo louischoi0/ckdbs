@@ -1,0 +1,14 @@
+host: Intel Core Ultra 7 270K Plus, 24 CPUs, Fedora, Linux 7.3.11; g++ (GCC) 16.2.1
+engine: 5f951b832 (v3.7.11-132-g5f951b832), Release; kds_server sha256 70f1eb28c062a2ecb1fe41f30f10e22c930f37acbcdf1bb6e52ae0c6f1b16a04
+device: data on XFS (/dev/mapper/fedora-root); log on tmpfs (statement-tmpfs*) or beside the data (statement-asis*)
+run.sh, as run:
+set -e
+cd /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-type-ac-001
+/home/ukjin/workspaces/orchestration/bin/mlock build -- g++ -std=c++20 -O3 -DNDEBUG -Iinclude bench/v3.7.11/archive/type-ac-001-s0/carry_probe.cpp build-release/libkds.a -lssl -lcrypto -lpthread -o /home/ukjin/bench-runs/type-ac-001/s0/bin/carry_probe
+/home/ukjin/workspaces/orchestration/bin/mlock build -- g++ -O3 -ffp-contract=off -o /home/ukjin/bench-runs/type-ac-001/s0/bin/dist_probe bench/v3.7.9/archive/type-ac-001/dist_probe.cpp
+/home/ukjin/workspaces/orchestration/bin/mlock measure -- sh -c 'taskset -c 2 /home/ukjin/bench-runs/type-ac-001/s0/bin/carry_probe; taskset -c 2 /home/ukjin/bench-runs/type-ac-001/s0/bin/carry_probe' > bench/v3.7.11/archive/type-ac-001-s0/carry.txt
+/home/ukjin/workspaces/orchestration/bin/mlock measure -- sh -c 'taskset -c 2 /home/ukjin/bench-runs/type-ac-001/s0/bin/dist_probe; taskset -c 2 /home/ukjin/bench-runs/type-ac-001/s0/bin/dist_probe' > bench/v3.7.11/archive/type-ac-001-s0/dist-host.txt
+for r in 1 2; do
+/home/ukjin/workspaces/orchestration/bin/mlock measure -- taskset -c 0-7 python3 bench/v3.7.11/archive/type-ac-001-s0/statement_probe.py --server /home/ukjin/bench-runs/type-ac-001/s0/bin/kds_server --dir /home/ukjin/bench-runs/type-ac-001/s0/tmpfs$r --wal /tmp/type-ac-001-s0-wal$r > bench/v3.7.11/archive/type-ac-001-s0/statement-tmpfs$r.txt
+/home/ukjin/workspaces/orchestration/bin/mlock measure -- taskset -c 0-7 python3 bench/v3.7.11/archive/type-ac-001-s0/statement_probe.py --server /home/ukjin/bench-runs/type-ac-001/s0/bin/kds_server --dir /home/ukjin/bench-runs/type-ac-001/s0/asis$r > bench/v3.7.11/archive/type-ac-001-s0/statement-asis$r.txt
+done

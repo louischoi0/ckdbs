@@ -45,11 +45,13 @@ than a relation:
   `column BETWEEN literal AND literal`,
   `ORDER BY` under each column's declared type, `LIMIT` and `OFFSET`, and a
   view in a `SET` value's subquery.
-- **Typed.** A column is `uint64`, `varchar` or `timestamp` (UTC
+- **Typed.** A column is `uint64`, `int64` where a value can be negative
+  (`sys.lock_waits`' `key` and `advisory_class`, `sys.advisory_locks`' `class`
+  and `id`), `varchar` or `timestamp` (UTC
   microseconds, `types.md` TY4). A `WHERE` literal is coerced to the
   column's type before any row is read (`types.md` §3.1a): `name = 5`,
-  `oid = 'x'`, a negative integer and one past 2^64 - 1 are refused with the
-  literal's byte. Integers compare unsigned; `sys.patterns.fetch_id` uses
+  `oid = 'x'`, and against a `uint64` a negative integer and one past
+  2^64 - 1 are refused with the literal's byte. A `uint64` compares unsigned; `sys.patterns.fetch_id` uses
   the full 64-bit range.
 - **NULL** is a value a row does not have - an unreadable index's height, a
   Cabin's counters where no store runs, a relation's name for an oid the
@@ -87,12 +89,14 @@ A view may declare one key column (`sys_views.hpp`):
   name that resolves to nothing is refused, never answered with no rows
   (`[quiet-wrong]` otherwise: a refusal turned into an empty answer). A
   bare name takes its namespace from a `namespace = '<literal>'` conjunct
-  when there is one, else from the session (NS5). Its last column,
-  `primary_key` (DR-Q24), is the column's place in the relation's primary
+  when there is one, else from the session (NS5). `primary_key` (DR-Q24) is the column's place in the relation's primary
   key, from 1, and 0 for a column outside it: the first column where the
   key is the Keystone, the declared key's columns in key order where it is
   not, and no column of a relation with a hidden Keystone and no declared
   key. `tuple_key` stays what it was: 1 on a visible Keystone column.
+  The last column, `key_bits`, is the bits the column takes in an embedded
+  primary key (`heap-and-tuple.md` §3.1c): its `BITS`, or its type's width
+  where it has none, which no `BITS` equals; NULL for every other column.
 
 The builder takes the first key conjunct as a bound on what it reads and
 returns only what it names, so that conjunct is not compared again.
@@ -127,6 +131,7 @@ returns only what it names, so that conjunct is not compared again.
 | `plan_advice` | engine | - | an `ADVISE PLAN`'s latest advice for one statement shape (CX-S7, `parser-v2.md` I12): `fetch_id`, `relations` as written, `in_force` (the plan it was priced against: `written`, `captured`, `uncaptured`, `searched`, or `admin:<plan>/<variant>`), `searched` (0 for a join the search never orders and for one relation), `proposed_order`, `cost_ratio` (the proposal's cost over the plan in force's, as text with three decimals; under 1 cheaper), `generation` (the statistics generation read), `advised_at`, `arms` (one relation's, each with its rows, price and sources; NULL for a join), `statistics` (the compared columns' statistics, with their age at the advice; NULL where none has one; `plan-stats.md` §12), and `proposal`, the `CREATE PLAN` text over the statement's shape with its literals `?` (NULL for a block `CREATE PLAN` refuses, a subquery predicate's, and where no pin is proposed). Memory only, one table for the instance, emptied by a restart, oldest first; bounded at 1,024 shapes `[provisional]`, the oldest dropped past it; a relation dropped since reads `oid <n>`. Never read by a compile |
 | `cabin_optimizer` | engine | - | a managed entry of the Cabin controller; refused where no controller runs |
 | `lock_waits` | engine | - | one lock wait (§6.3) |
+| `advisory_locks` | engine | - | one holder of one advisory key at one mode, now (§6.3a) |
 | `statement_stats` | engine | - | one statement shape (§6.1) |
 | `statement_histogram` | engine | - | one non-empty log2 latency bucket of one statement shape (§6.1a) |
 | `refusal_stats` | engine | - | one error code a core has refused a statement with (§6.1b) |
@@ -154,8 +159,8 @@ returns only what it names, so that conjunct is not compared again.
 | `SHOW PAGE <id>` | the header and slot columns of `sys.page_slots WHERE page_id = <id>`; `SHOW PAGE <id> VALUES` adds `value`, the payload in hex |
 | `DESCRIBE <t>`, `DESC <t>` | `SELECT * FROM sys.columns WHERE rel_name = <t>` |
 
-`lock_waits`, `statement_stats`, `statement_histogram`, `refusal_stats`,
-`txn_histogram`, `checkpoints` and `relation_stats`'
+`lock_waits`, `advisory_locks`, `statement_stats`, `statement_histogram`,
+`refusal_stats`, `txn_histogram`, `checkpoints` and `relation_stats`'
 activity have no `SHOW` spelling (BO-Q10), and neither do `types`,
 `objects` or an unkeyed `columns`. `SHOW TRACES`, `SHOW TRACE` and
 `TRACE ON` are retired with the trace sink nothing ever installed (BO-Q9);
@@ -211,7 +216,7 @@ table of single-writer words a core.
 ### 6.1 `sys.statement_stats` (`stats/statement_stats.hpp`)
 
 One row per `(fetch_id, plan_id, kind, binding)` for the instance, the
-cores' parts merged at read - `plan_id` (FO-S3), the last column, the hash
+cores' parts merged at read - `plan_id` (FO-S3), the last column but one, the hash
 of the statement's own `PLAN (...)` clause and 0 where it wrote none, so one
 shape under two clauses is two rows side by side, and a clause's
 `plan_source` is `clause` or `clause_declined` (`parser-v2.md` I11b);
@@ -242,8 +247,8 @@ Recorded once per statement at its end, timed whole - a park, a re-run and
 the group commit are one call; a refused statement is a call. A statement
 the engine issues itself (a listener's `ROLLBACK`, a KWP load's
 `BEGIN`/`COMMIT`) and a load chunk are not counted. 4096 shapes per core;
-`statement_stats_dropped`. **A shape's slot is 768 bytes** beside its
-168-byte key and its text - about 1.2 KB a shape with a 256-byte text - so
+`statement_stats_dropped`. **A shape's slot is 816 bytes** beside its
+176-byte key and its text - about 1.2 KB a shape with a 256-byte text - so
 a core's part holds at most about 5 MB and 64 cores' about 310 MB, each
 allocated on a shape's first statement and kept until the instance stops.
 
@@ -313,7 +318,7 @@ one part does (KG-368, `sys.access_stats` too, whose key raises its bound).
 A shape is the token stream's, so `IN (1, 2)` and `IN (1, 2, 3)` are two
 shapes in every store keyed by fetch id (KG-322). More than 16 distinct
 relations are one `over` row a shape (KG-245). A view's read copies a part
-under its latch, a shape's slot being 768 bytes and its key 168: what that
+under its latch, a shape's slot being 816 bytes and its key 176: what that
 copy delays - the records it drops, counted in `*_busy` - grew with them
 and is FM's to price (KG-219, KG-248). An `sys.access_stats` forget orders
 the writes, not the statements (DA-R5): a `SELECT` whose borrow was refused
@@ -323,7 +328,7 @@ position's shape (KG-367).
 **What a shape costs**, between `variant` and `shape_text`: `conflicts`,
 `rows`, `rows_examined`, `pages`, `compile_us`, `timed_calls`, `cpu_us`,
 `sched_us`, `commit_us`, `io_us`, `net_us`, `app_us`, `other_us`,
-`page_reads`, `log_bytes`, `log_records`. **A column the engine could not
+`page_reads`, `log_bytes`, `log_records`; and `cap_declined`, the last column. **A column the engine could not
 fill for any call of the shape is NULL, never 0, and a call it could not
 fill for is in no sum.** The time split, the page reads and the log are
 the statement's whole, its re-runs and waits included; `rows`, the chain's
@@ -338,6 +343,9 @@ its compile.
 - `rows`: what a statement gave its result sink - produced, not what a KWP
   `max_rows` let leave - or reported affected; a `RETURNING` write's rows
   are counted once, as affected.
+- `cap_declined`: of the calls whose chain ran to its end, those whose driving
+  step passed its plan's `CAP`, or `SKIP`'s own bound, and walked (`index.md` IX8e, IX8f) - 0 for a write,
+  which takes no `CAP`.
 - `rows_examined`, `pages`: the rows and pages the statement's own step
   chain counted (`pages` exact on a walk and one a keyed access, whatever
   the tree's height), summed over the calls whose chain ran to its end: a
@@ -434,11 +442,12 @@ with no clock records no life.
 statements reported since the instance started, every core's summed.
 `key_rebinds` and `rebind_spills`, the last two columns: the rows placed
 over a tombstone of their key on a btree, and the spilled values those
-tombstones named (`heap-and-tuple.md` §4.1d, `known-gaps.md` KG-117); a
+tombstones named (`heap-and-tuple.md` §4.1d, §3.4a); a
 rebind is an insert too. Both count at the placement, as the activity
 columns count at the answer: a rebind that is rolled back or taken back
 stays counted, though its tombstone and values stand whole again, so
-`rebind_spills` is an upper bound on the values nothing releases. A
+`rebind_spills` is an upper bound on the values a rebind left to be
+released. A
 statement is counted when it answers, not when its transaction decides -
 rows an explicit transaction rolls back, or an autocommit statement whose
 deferred commit a fail-stopped log aborts, stay counted. A KWP load chunk's
@@ -626,17 +635,31 @@ CPU at `cores = 1`, inside it
 
 One row per lock wait that parked, written when it ends: `seq`, `core`,
 `started`, `waited_us`, `unit`, `mode`, `rel_oid`, `key`, `waiter_trx`,
-`holder_trx` and `outcome` (`granted`, `deadlock`, `fault_net`,
-`cancelled`). `unit`, `rel_oid` and `key` name the unit that refused, where
+`holder_trx`, `outcome` (`granted`, `deadlock`, `fault_net`,
+`cancelled`, and `timeout`, an advisory wait's own bound reached, `txn.md` §5a)
+and `advisory_class`.
+**An `advisory` row has no relation**: `rel_oid` is NULL, `advisory_class` its
+class (NULL for every other unit) and `key` its id, both `int64`; it is
+counted into no relation's lock columns (§6.2a).
+`unit`, `rel_oid` and `key` name the unit that refused, where
 the wait is registered; `mode` is what was asked - since AY-S2 they can be
 two units. `unit` is one of `relation`, `range`, `tuple`, `index key`
-(the slice unit left at CP-S2a); `mode` one of `IS`, `IX`, `S`, `U`, `X`
+(the slice unit left at CP-S2a), `advisory`; `mode` one of `IS`, `IX`, `S`, `U`, `X`
 (`U` since CP-S2b: an `UPDATE`'s version claim, and a parent `DELETE`'s
 wait on a child row's writer, whose probe asks `U`, `txn.md` §5). `granted` is a flipped slot, not a grant, so a re-run that parks
 again is a second row. A waiter refused at the edge for closing a cycle is
 a `deadlock` row with `waited_us` 0. A path that polls a holder with no slot
 behind it is no wait here (`known-gaps.md`, Locks). A ring of 4096 per
 core; `lock_waits_recorded`, `_overwritten`, `_dropped`.
+
+### 6.3a `sys.advisory_locks` (`txn::LockTable::AdvisoryHolds`)
+
+The advisory keys held as the view is read (`txn.md` §5a): `class` and `id`
+(`int64`), `mode` (`S`, `X`), `holder_trx`, and `waiters`, the statements
+registered on the key. A transaction that took a key `SHARED` and then
+`EXCLUSIVE` is two rows. Read from the lock table a partition at a time under its
+latch, so two rows can be of two instants; no core, which the table does not keep
+for a holder.
 
 ### 6.4 `sys.checkpoints` (`stats/checkpoint_log.hpp`)
 
@@ -995,6 +1018,31 @@ instance was quiet, and `gather_gave_way_<what>`, those that found it busy, by
 what they found first (`statements`, `share`, `stale`, `reads`, `log`,
 `checkpoint`, `pool`); and `column_statistics_bytes`, what the store holds, every version counted.
 
+**The `owed_values` section** (VHEAP-AA-001-S2, `heap-and-tuple.md` §3.4a)
+is the instance's, the same from every core: the superseded spilled values
+since the instance started, each as a count (`owed_values_<name>`) and as
+their bytes (`owed_bytes_<name>`). `noted`, taken in from commits;
+`pending`, held now; `released`; `refused`, whose release failed;
+`forgotten`, whose relation was dropped. `noted` is the sum of the other
+four. A value whose slot the next value took (§3.4d there) counts as
+`released`, and one on offer as `pending`. `dropped`, beside them, is what a full queue did not take: those and
+the refused stay allocated until `DROP TABLE`.
+
+**The `varheap_reuse` section** (VHEAP-AA-001-S3, `heap-and-tuple.md` §3.4b)
+is the instance's too: var-heap pages, each as `varheap_pages_<name>`. Since
+the instance started: `noted`, found emptied, by a release or by the walk after
+a mount; `set_back`, offered to appends, made empty first where a slot was
+left; `dropped`, past the table's 2^20; `lost`, whose look or
+set-back failed. Now: `pending`, noted or waiting out their grace; `listed`,
+offered to appends and not yet found full. And the released slots (-S5,
+§3.4c there), each as `varheap_slots_<name>`. Since the instance started:
+`noted`, by a release; `filled` again; `dropped`, given up at the
+table's 2^20; `refused`, taken by an append that then could not read its page or
+found the slot not as noted: normally 0; `handed`, superseded values written over by the next
+value with no release (-S6, §3.4d there), among `filled`. Now: `pending`, noted or waiting out their grace; `offered`. A slot
+whose page emptied first leaves the list and is counted with the page.
+With the boot key `varheap_reuse` off both sections read 0.
+
 **The `index_purge` section** (DW, `index.md` §2.3) exists only on the
 dispatcher that runs the unasked index purge - core 0's, where
 `index_purge_driver` is on - so a session on another core, or any session
@@ -1012,7 +1060,15 @@ backend in force, chosen once at `Start` (`sched.md` §2): `disk_queue`,
 `disk_queue_submitted`, requests handed on rather than completed at the ask;
 `disk_queue_completed`, those of them read; `disk_queue_full`, requests B-ring
 made at the ask because the asking core's slots were all in flight. Absent
-where the dispatcher holds no queue (a tool, a mount).
+where the dispatcher holds no queue (a tool, a mount). Under a window
+(`page.md` §12.1; on by default) two more follow, absent while it is off: `read_ahead_pages`, its
+width, and `read_ahead_asked`, the pages asked for since the mount - of the
+kernel, not of the disk queue.
+
+**The `warm` section** (IO-AE-001) is the instance's `WARM`s: `warm_keys_per_second`,
+the rate in force (0, the default, is off), then the counters `page.md` §12.3 lists,
+since `Start`. `disk_queue_submitted` counts the reads asked for a warm too, and
+`warm_reads_asked` is its part of them.
 
 **The `commit_wait` section** (GC-S1, §6.6a) carries this core's row of
 `sys.commit_wait_spans`: `cwf_commits`; for each of the five spans and for
@@ -1155,11 +1211,9 @@ each is the engine as built.
   nothing of growth (`leaves` does, on a btree); a division is counted under the
   divided leaf's exclusive hold, a core's first division of any tree
   allocating there (unmeasured).
-- **`SHOW BUDGET` and the budget columns** read the issue mark (KG-446,
-  KG-453): a hashed primary key's relation issues from 2 to the 47th,
-  above every home, so half the id space reads as issued; an embedded
-  key's relation names every row's id, so `next_id` is its highest key's
-  id plus one and is read as ids issued.
+- **`SHOW BUDGET` and the budget columns** read the issue mark (KG-453):
+  an embedded key's relation names every row's id, so `next_id` is its
+  highest key's id plus one and is read as ids issued.
 
 **Identity and scope** (FE-S5): whose a figure is - a session's, a core's,
 the process's or the instance's.

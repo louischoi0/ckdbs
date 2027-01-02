@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "kds/bootstrap/bootstrap.hpp"
+#include "kds/exec/index_maintain.hpp"
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/session.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
@@ -959,7 +960,7 @@ TEST_F(WritePlanTest, APinNamesAClassAnIndexOrWhatIsForbidden) {
        "VARIANT k ELSE ORDER (x) ACCESS x TUPLE_KEY",
        "CREATED PLAN name=w_key");
     EXPECT_EQ(Arm("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 8 AND id > 600"),
-              "analyze rows=2 class=Update\\nwrite Range x range=[601, 281474976710655] "
+              "analyze rows=2 class=Update\\nwrite Range x range=[601, 4503599627370495] "
               "arm=plan\\nplanned plan=w_key/k");
     // The composite index is the longer prefix; the pin names the other.
     Ok("CREATE PLAN w_named FOR UPDATE x SET v = v + 1 WHERE grp = 1 AND owner = 7 "
@@ -976,7 +977,7 @@ TEST_F(WritePlanTest, APinNamesAClassAnIndexOrWhatIsForbidden) {
               "id,v\\n7,1\\n307,1\\n607,1\\n608,1\\n907,1\\n908,1");
 
     // An empty window is the tuple key's arm too, and reads nothing.
-    EXPECT_EQ(Arm("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 8 AND id > 281474976710656"),
+    EXPECT_EQ(Arm("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 8 AND id > 4503599627370496"),
               "analyze rows=0 class=Update\\nwrite Range x range=empty arm=plan\\n"
               "planned plan=w_key/k");
     // **A pin a statement's arguments leave no arm for is declined for that
@@ -1241,6 +1242,16 @@ TEST(KeyedWriteSameRowsTest, EveryIndexedWriteLeavesWhatItsWalkLeaves) {
         twin.Same(update, "v > 100 AND (id = 33 OR id = 34 OR owner = 77)", all);
         twin.Same(std::string("UPDATE ") + relation + " SET owner = owner + 1 WHERE ",
                   "owner = 6 OR owner BETWEEN 7 AND 8 OR id = 9", all);
+        // A conjunct on a key column past the bounds, dropped by its entry
+        // (PLAN-AG-001-S2): by every comparison, beside a list, in a branch.
+        for (const char* where :
+             {"grp = 2 AND owner != 6", "grp = 1 AND owner > 4", "grp = 1 AND owner <= 3",
+              "grp IN (0, 1) AND owner < 3", "grp = 2 AND owner > 2 AND owner < 7 AND owner != 5",
+              "grp = 1 AND owner > 4 OR id = 14", "grp = 0 AND owner != 3 OR grp = 1 AND owner > 7"}) {
+            twin.Same(update, where, all);
+        }
+        twin.Same(std::string("UPDATE ") + relation + " SET owner = owner + 1 WHERE ",
+                  "grp = 1 AND owner > 7", all);
         twin.Same(remove, "id = 50 OR owner = 5 AND grp = 2", all);
         twin.Same(remove, "owner = 9", all);
         twin.Same(remove, "owner IN (0, 4) AND grp = 1", all);
@@ -1601,6 +1612,56 @@ TEST_F(IndexWriteCapTest, ACollectionPastTheCapIsAnsweredByTheWalk) {
                   "UPDATED 2")
             << name;
         EXPECT_EQ(Local(use), unused) << name << ": eight entries are past a cap of six";
+    }
+}
+
+// An entry its own key drops (PLAN-AG-001-S2) is read all the same: it counts
+// to the cap and to the index's use, and its row is not descended for.
+TEST_F(IndexWriteCapTest, ADroppedEntryCountsToTheCap) {
+    for (const char* form : {"BTREE", "HEAP"}) {
+        Local("DROP TABLE c");
+        ASSERT_EQ(Local(std::string("CREATE TABLE c (id int64 PRIMARY KEY, owner int64, k int64, "
+                                    "v int64) ") + form).rfind("CREATED", 0), 0u);
+        ASSERT_EQ(Local("CREATE INDEX c_ok ON c (owner, k)").rfind("CREATED", 0), 0u);
+        for (int id = 1; id <= 11; ++id) {
+            Local("INSERT INTO c VALUES (" + std::to_string(id) + ", " + (id <= 7 ? "1" : "2") +
+                  ", " + std::to_string(id) + ", 0)");
+        }
+        const std::string use =
+            "SELECT entries_scanned, rows_resolved FROM sys.indexes WHERE name = 'c_ok'";
+        // Seven entries for owner 1, past a cap of six; two of them pass.
+        EXPECT_NE(Local("ANALYZE UPDATE c SET v = 1 WHERE owner = 1 AND k > 5").find("past_cap=c_ok"),
+                  std::string::npos);
+        EXPECT_EQ(Local(use), "entries_scanned,rows_resolved\\n0,0");
+        EXPECT_NE(Local("ANALYZE UPDATE c SET v = 1 WHERE owner = 1 AND k > 5 OR id = 9")
+                      .find("past_cap="),
+                  std::string::npos);
+        // Four for owner 2, one of which passes.
+        EXPECT_EQ(Local("UPDATE c SET v = 2 WHERE owner = 2 AND k > 10"), "UPDATED 1");
+        EXPECT_EQ(Local(use), "entries_scanned,rows_resolved\\n4,1");
+        EXPECT_EQ(Local("UPDATE c SET v = 3 WHERE owner = 2 AND k > 10 OR id = 9"), "UPDATED 2");
+        EXPECT_EQ(Local(use), "entries_scanned,rows_resolved\\n8,2");
+        EXPECT_EQ(Local("SELECT id, v FROM c WHERE v > 0 ORDER BY id"),
+                  "id,v\\n6,1\\n7,1\\n9,3\\n11,3");
+        // And the read itself stops one entry past its limit, all of them dropped.
+        auto oid = boot_->catalog.ResolveRelation("", "c", catalog::kNamespacePublic, 0, nullptr);
+        ASSERT_TRUE(oid.ok()) << oid.status().message();
+        auto access = boot_->catalog.InitTableAccess(oid.value());
+        ASSERT_TRUE(access.ok()) << access.status().message();
+        for (const catalog::TableAccess::IndexRef& ix : access.value()->indexes) {
+            if (ix.name != "c_ok") continue;
+            const std::vector<std::byte> low(ix.entry_width, std::byte{0x00});
+            const std::vector<std::byte> high(ix.entry_width, std::byte{0xFF});
+            exec::EntryTest never;
+            never.width = 1;
+            never.admits = 0;
+            std::vector<std::uint64_t> named;
+            auto read = exec::AppendIndexRangeTupleKeys(store_, ix, low, high, named, 4,
+                                                        /*rowids=*/nullptr, {&never, 1});
+            ASSERT_TRUE(read.ok()) << read.status().message();
+            EXPECT_TRUE(named.empty());
+            EXPECT_EQ(read.value(), 5u);
+        }
     }
 }
 

@@ -186,6 +186,9 @@ public:
     // slow callback does not make the interval drift outward; a callback
     // that overruns its period simply fires again immediately rather than
     // stacking up.
+    //
+    // **Each firing runs a copy of `fn`**: what a callback keeps from one
+    // firing to the next lives outside it, never in a by-value capture.
     TimerId SubmitEvery(MonoTimeNs period_ns, std::function<void()> fn);
 
     // Disarms a timer. Safe for an id that has already fired or was never

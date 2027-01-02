@@ -34,7 +34,7 @@ authority and the note is history.
 
 | note | subject | status |
 |---|---|---|
-| `cn1-agent-operable-optimization-surface.md` | An external agent as an ordinary SQL client, and the levers a database would have to expose for a machine operator to drive it safely | CONCEPT; five operator decisions open, and a measurement gate before any of it is built |
+| `cn1-agent-operable-optimization-surface.md` | An external agent as an ordinary SQL client, and the levers a database would have to expose for a machine operator to drive it safely | CONCEPT; three operator decisions open and one answered by CLA's proposal alone (§8); a measurement gate, not discharged, before the rest is built; its `WARM` row was taken up by IO-AE-001, built, measured and withdrawn (§7) |
 | `cn2-loose-foreign-keys-and-tuple-completeness.md` | Loose foreign keys, and a completeness verdict over a tuple's references | CONCEPT; four operator answers recorded (§4), the rest open in §8 |
 | `cn3-supersede-and-chain-id-succession.md` | Retiring a tuple and chaining a successor to it, over issue-once ids | CONCEPT; operator decision record in §11, seven decisions open in §10; ordered after CN-2 |
 | `cn4-transition-constraints.md` | A column's allowed state changes — initial states, `old => new` edges, deletable states — as a row-local constraint | **[open]** and built (`docs/spec/transition.md`): taken up by `instructions/v3.2.0/workorder-bv-transition-constraints.md` (BV), which marks §8; re-read in §9: `PURGE` triggered T11 |

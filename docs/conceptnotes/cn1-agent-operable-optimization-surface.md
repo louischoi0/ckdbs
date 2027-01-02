@@ -1,6 +1,8 @@
 # CN-1 — Concept Note: The Agent-Operable Optimization Surface
 
 Status: CONCEPT, not a work order, not a CIP. Nothing here opens a stage.
+**§5's `WARM` row was taken up by IO-AE-001 and is in the engine as an option,
+off by default**, since 2027-01-01 (§7's dated blocks).
 Author: CLA, 2026-09-08, against `bc1040e`
 Origin: operator's verbal concept of 2026-09-08 (two statements), recorded
 and elaborated by CLA
@@ -171,15 +173,46 @@ Guideline discipline, restated for this item:
 - No budget, rate, or threshold value is written anywhere without a
   measured or explicitly provisional tag.
 
+**Read 2026-12-31 by IO-AE-001-S2**
+(`instructions/v3.7.0/workorder-io-ae-001-a-key-warmed-ahead.md` §4a, §7),
+CLA's proposal adopted under auto gate, not the operator's word. The counter
+gate above **is not discharged**: no counter of knowable keys was built. What
+is known points to closing: on the archive's TPC-C shapes all page reads
+together are at most 1.5 % of a transaction's time, and this section closes
+the concept on a small ceiling. The other conditions were not read. §5's
+`WARM` row is taken up **in spite of this section and of §5's last line**, on
+that order's own gate, at a cell no application is known to have
+(`bench/v3.7.11/results-io-ae-001-s1-v3.7.11-81-g1b118220b.md`); the operator
+may overrule it. Every other row stays under this gate.
+
+**Closed 2026-12-31 with the verb withdrawn** (brought back the next day, below). It was built at
+`55edb2139` and measured
+(`bench/v3.7.11/results-io-ae-001-s4-v3.7.11-84-g55edb2139.md`): with 64 cold
+keys sent 10 device reads ahead, a writer's p50 was 0.30 to 0.34 of what one
+`SELECT` sent ahead gives, but 0.49, 0.59 and 0.68 of that `SELECT`'s page reads
+stayed on a core, where the order had asked for at most half in each pair. With
+100 reads of lead, in a mount not gated, one `SELECT` served the writer as well. It
+was withdrawn by the order's own rule; the order's §4a holds what the operator
+may say instead.
+
+**Brought back 2027-01-01 on the operator's word**, as an option offered whether
+or not it shows a gain, provided it costs nothing and breaks nothing
+(`instructions/v3.7.0/raft-marks-2027-01-01.md` §1; the order's S6):
+`warm_keys_per_second`, 0 (off) by default. This note's gate was not what let it
+in, and every other row of §5 stays under it.
+
 ## 8. Operator decisions this note leaves open
 
 1. Whether the note is kept in-tree, and where (`docs/concepts/` proposed).
    **Answered 2026-09-08: kept, at `docs/blueprint/`** — renamed
    `docs/conceptnotes/` on 2026-09-26 on the operator's word.
 2. Whether the agent's key observation is a dedicated verb or its own
-   `SELECT` (§5 row 1).
+   `SELECT` (§5 row 1). **Both**: a dedicated verb is offered as an option
+   (the operator's word of 2027-01-01, §7), and its own `SELECT` serves where the
+   ask is sent early enough. A long key set sent a short lead ahead is
+   better split over several connections: one `SELECT` reads its cold keys in turn.
 3. Whether residency priority is a lever at all in v3.0.0, given AR0's
-   pool and eviction work.
+   pool and eviction work. Still open: IO-AE-001 gave a page no priority.
 4. Whether R6-1's line (agent may own only wholesale-droppable structures)
    is ratified as the governing rule for the agent role.
 5. The circuit breaker of D-G: exists / does not exist. Its value is not

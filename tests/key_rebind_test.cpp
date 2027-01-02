@@ -386,7 +386,7 @@ TEST_F(KeyRebindTest, X13ATombstonesSpilledValueReadsAfterTheInsertOverItRollsBa
     EXPECT_TRUE(HasRow(Run("SELECT * FROM s WHERE id = 5", &reader), "5," + long_a));
     Ok("COMMIT", &reader);
 
-    // The value left behind is counted (KG-117): two rebinds of a tombstone
+    // The value left behind is counted: two rebinds of a tombstone
     // with one spilled value each.
     EXPECT_EQ(counted("key_rebinds") - rebinds_before, 2u);
     EXPECT_EQ(counted("rebind_spills") - spills_before, 2u);

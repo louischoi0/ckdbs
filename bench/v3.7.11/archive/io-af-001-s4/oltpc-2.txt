@@ -1,0 +1,72 @@
+
+######## B (16 pages)
+C02   loads 16 + 8, cpu us/op A 225.90 A2 226.08 B 228.79, busy - - -, busy_cpu - - -, failed 0, sampled round tps A 13,302 A2 13,360 B 13,205
+  tps                    A    13,361.7  A2    13,390.5  B    13,264.3   -0.83 %  A's spread 13,269.5 to 13,537.0  p 0.0001  OUTSIDE
+  new_order p50 us       A     1,040.5  A2     1,042.5  B     1,051.0   +0.91 %  A's spread 1,025.0 to 1,060.0  p 0.0149
+  new_order p99 us       A     4,186.5  A2     4,142.0  B     4,216.5   +1.22 %  A's spread 4,025.0 to 4,308.0  p 0.0240
+  order_status p50 us    A       406.0  A2       405.0  B       412.0   +1.73 %  A's spread 397.0 to 420.0  p 0.0243
+  order_status p99 us    A     1,284.0  A2     1,285.0  B     1,352.5   +5.33 %  A's spread 1,199.0 to 1,386.0  p 0.0204
+  payment p50 us         A       977.5  A2       981.0  B       997.0   +1.84 %  A's spread 942.0 to 1,010.0  p 0.0047  stated cost
+  payment p99 us         A     4,652.0  A2     4,730.5  B     4,750.0   +1.66 %  A's spread 4,541.0 to 4,903.0  p 0.2420
+  stock_level p50 us     A       419.5  A2       420.5  B       419.0   -0.24 %  A's spread 406.0 to 427.0  p 0.5460
+  stock_level p99 us     A     1,120.0  A2     1,087.0  B     1,096.0   +0.00 %  A's spread 1,032.0 to 1,172.0  p 0.1991
+
+######## B (16 pages)
+C01   loads 16 + 8, cpu us/op A 216.09 A2 217.26 B 219.98, busy - - -, busy_cpu - - -, failed 0, sampled round tps A 13,190 A2 13,152 B 13,272
+  tps                    A    13,127.0  A2    13,072.8  B    13,125.0   +0.14 %  A's spread 12,695.1 to 13,454.2  p 0.6752
+  new_order p50 us       A     1,449.0  A2     1,436.5  B     1,466.5   +1.63 %  A's spread 1,373.0 to 1,479.0  p 0.1487
+  new_order p99 us       A     8,601.0  A2     8,438.0  B     8,402.0   -0.86 %  A's spread 7,403.0 to 10,367.0  p 0.7405
+  order_status p50 us    A       785.5  A2       779.0  B       799.5   +2.30 %  A's spread 738.0 to 793.0  p 0.0070  OUTSIDE
+  order_status p99 us    A     3,508.5  A2     3,488.5  B     3,182.5   -9.08 %  A's spread 2,931.0 to 4,115.0  p 0.9218
+  payment p50 us         A       630.0  A2       626.5  B       637.0   +1.35 %  A's spread 604.0 to 654.0  p 0.2146
+  payment p99 us         A     2,477.0  A2     2,458.0  B     2,258.0   -8.14 %  A's spread 2,329.0 to 2,683.0  p 0.9996
+  stock_level p50 us     A       699.0  A2       700.0  B       713.5   +1.93 %  A's spread 667.0 to 721.0  p 0.0592
+  stock_level p99 us     A     2,189.5  A2     2,170.0  B     2,091.0   -4.50 %  A's spread 1,897.0 to 2,459.0  p 0.9494
+
+######## F (off)
+C02   loads 16 + 8, cpu us/op A 225.90 A2 226.08 B 229.12, busy - - -, busy_cpu - - -, failed 0, sampled round tps A 13,302 A2 13,360 B 13,178
+  tps                    A    13,361.7  A2    13,390.5  B    13,168.1   -1.55 %  A's spread 13,269.5 to 13,537.0  p 0.0000  OUTSIDE
+  new_order p50 us       A     1,040.5  A2     1,042.5  B     1,049.0   +0.72 %  A's spread 1,025.0 to 1,060.0  p 0.0393
+  new_order p99 us       A     4,186.5  A2     4,142.0  B     4,229.0   +1.52 %  A's spread 4,025.0 to 4,308.0  p 0.0179
+  order_status p50 us    A       406.0  A2       405.0  B       407.5   +0.62 %  A's spread 397.0 to 420.0  p 0.5073
+  order_status p99 us    A     1,284.0  A2     1,285.0  B     1,281.0   -0.23 %  A's spread 1,199.0 to 1,386.0  p 0.6485
+  payment p50 us         A       977.5  A2       981.0  B       995.5   +1.69 %  A's spread 942.0 to 1,010.0  p 0.0149
+  payment p99 us         A     4,652.0  A2     4,730.5  B     4,896.5   +4.79 %  A's spread 4,541.0 to 4,903.0  p 0.0026  stated cost
+  stock_level p50 us     A       419.5  A2       420.5  B       422.5   +0.60 %  A's spread 406.0 to 427.0  p 0.2112
+  stock_level p99 us     A     1,120.0  A2     1,087.0  B     1,107.0   +1.00 %  A's spread 1,032.0 to 1,172.0  p 0.4546
+
+######## F (off)
+C01   loads 16 + 8, cpu us/op A 216.09 A2 217.26 B 219.63, busy - - -, busy_cpu - - -, failed 0, sampled round tps A 13,190 A2 13,152 B 12,899
+  tps                    A    13,127.0  A2    13,072.8  B    12,883.5   -1.70 %  A's spread 12,695.1 to 13,454.2  p 0.0205
+  new_order p50 us       A     1,449.0  A2     1,436.5  B     1,457.0   +0.97 %  A's spread 1,373.0 to 1,479.0  p 0.2548
+  new_order p99 us       A     8,601.0  A2     8,438.0  B     9,088.5   +7.24 %  A's spread 7,403.0 to 10,367.0  p 0.0634
+  order_status p50 us    A       785.5  A2       779.0  B       784.5   +0.38 %  A's spread 738.0 to 793.0  p 0.2155
+  order_status p99 us    A     3,508.5  A2     3,488.5  B     3,540.0   +1.13 %  A's spread 2,931.0 to 4,115.0  p 0.2168
+  payment p50 us         A       630.0  A2       626.5  B       628.5   +0.00 %  A's spread 604.0 to 654.0  p 0.5164
+  payment p99 us         A     2,477.0  A2     2,458.0  B     2,518.0   +2.44 %  A's spread 2,329.0 to 2,683.0  p 0.1815
+  stock_level p50 us     A       699.0  A2       700.0  B       704.0   +0.57 %  A's spread 667.0 to 721.0  p 0.3127
+  stock_level p99 us     A     2,189.5  A2     2,170.0  B     2,245.5   +2.56 %  A's spread 1,897.0 to 2,459.0  p 0.1884
+
+######## B, F as the base
+C02   loads 16 + 8, cpu us/op A 229.12 A2 229.12 B 228.79, busy - - -, busy_cpu - - -, failed 0, sampled round tps B 13,205 A 13,178 A2 13,178
+  tps                    A    13,168.1  A2    13,168.1  B    13,264.3   +0.73 %  A's spread 12,999.3 to 13,461.3  p 0.9065
+  new_order p50 us       A     1,049.0  A2     1,049.0  B     1,051.0   +0.19 %  A's spread 1,037.0 to 1,059.0  p 0.3568
+  new_order p99 us       A     4,229.0  A2     4,229.0  B     4,216.5   -0.30 %  A's spread 4,119.0 to 4,384.0  p 0.5653
+  order_status p50 us    A       407.5  A2       407.5  B       412.0   +1.10 %  A's spread 396.0 to 414.0  p 0.0362
+  order_status p99 us    A     1,281.0  A2     1,281.0  B     1,352.5   +5.58 %  A's spread 1,212.0 to 1,317.0  p 0.0027  OUTSIDE
+  payment p50 us         A       995.5  A2       995.5  B       997.0   +0.15 %  A's spread 973.0 to 1,019.0  p 0.4128
+  payment p99 us         A     4,896.5  A2     4,896.5  B     4,750.0   -2.99 %  A's spread 4,682.0 to 5,108.0  p 0.9896
+  stock_level p50 us     A       422.5  A2       422.5  B       419.0   -0.83 %  A's spread 409.0 to 430.0  p 0.8264
+  stock_level p99 us     A     1,107.0  A2     1,107.0  B     1,096.0   -0.99 %  A's spread 1,043.0 to 1,132.0  p 0.1809
+
+######## B, F as the base
+C01   loads 16 + 8, cpu us/op A 219.63 A2 219.63 B 219.98, busy - - -, busy_cpu - - -, failed 0, sampled round tps B 13,272 A 12,899 A2 12,899
+  tps                    A    12,883.5  A2    12,883.5  B    13,125.0   +1.87 %  A's spread 12,627.1 to 13,247.0  p 0.9834
+  new_order p50 us       A     1,457.0  A2     1,457.0  B     1,466.5   +0.65 %  A's spread 1,398.0 to 1,474.0  p 0.3391
+  new_order p99 us       A     9,088.5  A2     9,088.5  B     8,402.0   -7.55 %  A's spread 8,448.0 to 10,659.0  p 0.9749
+  order_status p50 us    A       784.5  A2       784.5  B       799.5   +1.91 %  A's spread 764.0 to 798.0  p 0.0192  OUTSIDE
+  order_status p99 us    A     3,540.0  A2     3,540.0  B     3,182.5  -10.10 %  A's spread 3,252.0 to 3,875.0  p 0.9887
+  payment p50 us         A       628.5  A2       628.5  B       637.0   +1.35 %  A's spread 613.0 to 636.0  p 0.1395  OUTSIDE
+  payment p99 us         A     2,518.0  A2     2,518.0  B     2,258.0  -10.33 %  A's spread 2,341.0 to 2,669.0  p 0.9998
+  stock_level p50 us     A       704.0  A2       704.0  B       713.5   +1.35 %  A's spread 694.0 to 711.0  p 0.0498  OUTSIDE
+  stock_level p99 us     A     2,245.5  A2     2,245.5  B     2,091.0   -6.88 %  A's spread 1,985.0 to 2,530.0  p 0.9831

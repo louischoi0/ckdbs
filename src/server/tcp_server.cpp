@@ -100,6 +100,12 @@ bool TcpServer::IsListenAddress(const std::string& address) {
 
 StatusOr<TcpServer> TcpServer::Listen(std::uint16_t port, bool reuse_port,
                                       const std::string& address) {
+    auto fd = OpenListenSocket(port, reuse_port, address);
+    if (!fd.ok()) return fd.status();
+    return TcpServer(fd.value());
+}
+
+StatusOr<int> OpenListenSocket(std::uint16_t port, bool reuse_port, const std::string& address) {
     in_addr bind_addr{};
     if (::inet_pton(AF_INET, address.c_str(), &bind_addr) != 1) {
         return Status::InvalidArgument("listen address '" + address +
@@ -148,7 +154,7 @@ StatusOr<TcpServer> TcpServer::Listen(std::uint16_t port, bool reuse_port,
         return s;
     }
 
-    return TcpServer(fd);
+    return fd;
 }
 
 TcpServer::TcpServer(TcpServer&& other) noexcept
@@ -1317,8 +1323,8 @@ void TcpServer::CloseClient(int client_fd) {
     // statement is asked to stop** (BA-S15): a `SELECT`'s walk, a
     // relation-`X` build and a walked `UPDATE`/`DELETE` (DT §2.4, at the
     // pause where it gives its core back) see the flag at their next slice
-    // boundary. Nothing else observes it - an `INSERT` or a write shorter
-    // than a slice may park on a lock or a commit, but runs to its end -
+    // boundary, and an advisory lock's wait at once. Nothing else observes
+    // it - an `INSERT` or a write shorter than a slice may park on a lock or a commit, but runs to its end -
     // bounded by the statement's own row-touch budget (exec/budget.hpp),
     // which is what stops a hung client from pinning a connection forever.
     if (conn.in_flight) {

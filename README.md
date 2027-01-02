@@ -54,7 +54,7 @@ CREATE TRANSITION order_status ON orders(status)
   ON UPDATE ('NEW' => 'CHECKED', 'CHECKED' => 'FINALIZED');
 ```
 
-**6. Optimized by importance.** Effort goes first to what an OLTP service runs most: keyed reads, updates and inserts. KDBS gives up breadth for correctness and speed, so ETL, real-time stream processing and vector search are not a good fit.
+**6. Optimized by importance.** Effort goes first to what an OLTP service runs most: keyed reads, updates and inserts. KDBS gives up breadth for correctness and speed, so ETL, real-time stream processing and similarity search over a whole large collection are not a good fit. A `vector(N)` column and an exact search by distance among the rows a condition picks, such as one customer's, are [supported](manual/sql/sql.md); no index finds a near vector.
 
 **7. A light structure.** Each core runs one pinned worker thread, and a transaction stays on one thread from `BEGIN` to `COMMIT`, which keeps context switches low.
 
@@ -64,7 +64,7 @@ In an internal benchmark, KDBS reached **up to 3.7 times PostgreSQL 17's through
 
 ## Where this is going
 
-KDBS runs as a single server today. Keeping several servers in step is a goal, starting with a [warm standby](instructions/milestones.md) that is designed but not yet built.
+KDBS serves from one server. A second one can stand by: a [warm standby](manual/server/standby.md) follows the primary's WAL archive and is promoted by hand, losing the commits that had not reached the archive. Shipping the log as it is written, and reads on a standby, come next.
 
 ## Built for short transactions
 
@@ -72,7 +72,7 @@ An OLTP transaction touches a handful of rows by key and is over in microseconds
 
 - **One core, whole.** Every statement runs on its session's core, and a transaction belongs to one core from `BEGIN` to `COMMIT`. There is no cross-core commit protocol and no hand-off between threads inside a transaction; the one cross-core path is write-then-kick.
 - **Thread-per-core, cooperative.** One reactor per core over C++20 stackless coroutines, a shared buffer pool and one write-ahead log for the instance. A `SELECT`'s page read that would wait is handed to the disk queue and its statement parked, instead of blocking the core.
-- **Keyed access is the fast path.** Every row carries a 48-bit tuple key (the *Keystone*), so a point read or write is one descent of a clustered B+ tree. A write that names a unique key whole descends by it; a list of keys is one descent per key.
+- **Keyed access is the fast path.** Every row carries a 52-bit tuple key (the *Keystone*), so a point read or write is one descent of a clustered B+ tree. A write that names a unique key whole descends by it; a list of keys is one descent per key.
 - **Fixed-length rows.** An `UPDATE` rewrites its row in place; long values spill to an immutable side store.
 - **A lean log.** Row records and undo are logged packed, a commit syncs only the log segments written since their last sync, and durability is chosen per transaction — `strict`, `group` or `relaxed` — with the loss window stated.
 - **One round trip per transaction.** Over the KWP/1 binary protocol a named statement's parse is kept, rows stream while a `SELECT` runs, and a [templated transaction](#templated-transactions) runs a whole multi-statement body from a single `CALL`.
@@ -157,7 +157,7 @@ Group bounds (`CREATE ASSERTION`), legal state changes (`CREATE TRANSITION`), fo
 
 | | |
 |---|---|
-| **Keystone** | Every row's 48-bit tuple key. A relation is a clustered B+ tree on it, or a heap (`CREATE TABLE ... HEAP`) whose rows are found by key through a Keystone index. |
+| **Keystone** | Every row's 52-bit tuple key. A relation is a clustered B+ tree on it, or a heap (`CREATE TABLE ... HEAP`) whose rows are found by key through a Keystone index. |
 | **Cabin** | A lookup structure on a column or expression such as `DATE(ts)`, covering only the values queries actually asked for, with no index-style write cost for the rest. Dropping a value's set changes no result. |
 | **Waystone** | For a query shape an operator opts in, the engine remembers where the last run found its rows and looks there first. A wrong or missing trail costs time, never a result. |
 | **Step chains** | A statement compiles to a chain of lookups, probes, ranges and scans; the one search the engine makes is an inner-join block's order, and that choice is captured as above. |
@@ -200,7 +200,7 @@ Configuration, operation and backup are in the [server manual](manual/server/ser
 | For | Read |
 |---|---|
 | Writing SQL, templates and plans | [SQL reference](manual/sql/sql.md) |
-| Running and configuring the server | [Server manual](manual/server/server.md), [Backup and restore](manual/server/backup-restore.md) |
+| Running and configuring the server | [Server manual](manual/server/server.md), [Backup and restore](manual/server/backup-restore.md), [Warm standby](manual/server/standby.md) |
 | Writing a client (KWP/1 wire protocol) | [Client manual](manual/client/client.md) |
 | Templated transactions, in depth | [`docs/spec/template.md`](docs/spec/template.md) |
 | Plans and statistics, in depth | [`docs/spec/plan-stats.md`](docs/spec/plan-stats.md) |
@@ -217,7 +217,7 @@ Not a data warehouse, not a general-purpose SQL database and not a dialect-compa
 
 Under active development. Read the [known gaps](docs/inflight/known-gaps.md) before relying on any behaviour; the [manual](manual/README.md) is maintained against the code, and the known gaps list what it does not yet cover. Binaries and settings use the `kds` prefix (`kds_server`, `kds.conf`).
 
-**Terminology.** The 48-bit row identity is called the **tuple key**, never the *primary key*: it is a row's identity, not a business key. A single `int64 PRIMARY KEY` declared first is the tuple key; any other primary key is a key over it.
+**Terminology.** The 52-bit row identity is called the **tuple key**, never the *primary key*: it is a row's identity, not a business key. A single `int64 PRIMARY KEY` declared first is the tuple key; any other primary key is a key over it. A B+ tree table takes such a key only where it fits the 52 bits, and a `HEAP` takes any ([choosing one](manual/sql/sql.md#choosing-a-primary-key-btree-heap-and-bits)).
 
 ---
 

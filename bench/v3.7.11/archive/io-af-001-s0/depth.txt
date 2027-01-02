@@ -1,0 +1,26 @@
+| readers | batch | p50 | p99 | at p50 |
+|---|---|---|---|---|
+| 0 threads | 8 pages | 394 us | 522 us | 20288 reads/s |
+| 0 threads | 64 pages | 3015 us | 4157 us | 21229 reads/s |
+| 0 threads | 512 pages | 23716 us | 29850 us | 21588 reads/s |
+| 1 threads | 8 pages | 373 us | 492 us | 21446 reads/s |
+| 1 threads | 64 pages | 2936 us | 3853 us | 21798 reads/s |
+| 1 threads | 512 pages | 23441 us | 25212 us | 21842 reads/s |
+| 2 threads | 8 pages | 196 us | 286 us | 40805 reads/s |
+| 2 threads | 64 pages | 1496 us | 1773 us | 42783 reads/s |
+| 2 threads | 512 pages | 11732 us | 12679 us | 43641 reads/s |
+| 4 threads | 8 pages | 115 us | 154 us | 69455 reads/s |
+| 4 threads | 64 pages | 775 us | 976 us | 82626 reads/s |
+| 4 threads | 512 pages | 5928 us | 10391 us | 86371 reads/s |
+| 8 threads | 8 pages | 85 us | 127 us | 94312 reads/s |
+| 8 threads | 64 pages | 422 us | 467 us | 151640 reads/s |
+| 8 threads | 512 pages | 3850 us | 4989 us | 132997 reads/s |
+| 16 threads | 8 pages | 84 us | 130 us | 94847 reads/s |
+| 16 threads | 64 pages | 285 us | 334 us | 224287 reads/s |
+| 16 threads | 512 pages | 1857 us | 1915 us | 275669 reads/s |
+| 32 threads | 8 pages | 86 us | 121 us | 93541 reads/s |
+| 32 threads | 64 pages | 268 us | 337 us | 238419 reads/s |
+| 32 threads | 512 pages | 1583 us | 1835 us | 323442 reads/s |
+| willneed, 0.95 us an ask | 8 pages | 163 us | 286 us | 49029 reads/s |
+| willneed, 1.05 us an ask | 64 pages | 555 us | 810 us | 115287 reads/s |
+| willneed, 1.25 us an ask | 512 pages | 2771 us | 3334 us | 184792 reads/s |

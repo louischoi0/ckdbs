@@ -115,7 +115,7 @@ not unbuilt.
 | Level | Read view | Meaning |
 |---|---|---|
 | `READ COMMITTED` | taken afresh at the start of **every statement** — see the note below on what "statement" means | a statement sees everything committed before it began — except, for up to one `strict` sync, a commit acknowledged to **another** session while that sync held its marker (§4.1, BA-S1c) |
-| `REPEATABLE READ` | taken once at `BEGIN`, held for the transaction | every statement in the transaction sees the same database state |
+| `REPEATABLE READ` | taken once at `BEGIN`, held for the transaction — and taken again by an advisory lock's grant, only while no statement has been handed it (§5a) | every statement in the transaction sees the same database state |
 
 **What takes the boundary**: the re-mint happens once per statement,
 latched by the dispatcher and taken by whichever reader needs a view
@@ -182,7 +182,7 @@ is no session default and no `SET TRANSACTION` spelling (CS-Q2 (a)); KWP's
 - **Every write is refused at the statement head** (CS-R1, `[quiet-wrong]`):
   on `DispatchInner`'s routing token, before the statement is parsed,
   read, borrowed or logged, every verb but the reads (`SELECT`, `WITH`,
-  `ANALYZE`, `SHOW`, `DESCRIBE`), the session statements (`USE`, `SET`,
+  `ANALYZE`, `SHOW`, `DESCRIBE`), `WARM` (`page.md` §12.3), the session statements (`USE`, `SET`,
   `PING`, `SYNC`, `STOP`, `BACKUP`, whose own handler refuses inside a
   transaction) and transaction control is refused
   `READ_ONLY_TRANSACTION retryable=0` (`StatusCode::kReadOnlyTransaction`,
@@ -230,8 +230,8 @@ because what it will do is not known there.
   and the dispatcher's `AssertionEnforcer::HasPending`: no trail entry
   (every row, catalog row, var-heap and index write leaves one, §3.6, and
   a DDL registers its catalog rows on it), no undo record, no catalog
-  write mark, no unit held above `S` (every write holds `IX`, `U` or `X`
-  to the decide), and no assertion reservation. A `SELECT ... FOR UPDATE`
+  write mark, no unit but an advisory key held above `S` (every write
+  holds `IX`, `U` or `X` to the decide), and no assertion reservation. A `SELECT ... FOR UPDATE`
   holds `U` and so ends as a writer does.
 - **It ends as a rollback with nothing to undo** (EQ-Q1 (b), adopted
   revised): `CommitLocal` calls `TransactionManager::Abort`, which appends
@@ -632,9 +632,10 @@ is `kInsertOver`, and it writes no `kInsert`.
   `kInsertOver`, as of a `kInsert`, whose key no leaf holds counts it
   done and the mount goes on. On a page that is not a btree leaf the
   record is `Corruption`.
-- **IO-8. Nothing releases the tombstone's spilled values.** The image
-  names them, a reader older than the delete follows them, and a rollback
-  puts back the cell that names them (`known-gaps.md` KG-117).
+- **IO-8. The tombstone's spilled values are owed, not released, by the
+  write.** The image names them, a reader older than the delete follows
+  them, and a rollback puts back the cell that names them; the commit hands
+  them to the release of superseded values (`heap-and-tuple.md` §3.4a).
 
 A `DELETE`'s link is written unlogged, so a tombstone redo rebuilt from
 the delete's records alone carries the link the row had before; the
@@ -813,7 +814,10 @@ writer is already running - and it happens only in that race; minting at
 the bound instead would cover a commit whose entry is not in. The ceiling
 is monotone, so a covered bound is consumed and only the first statement
 after a commit can wait - a `BEGIN` or an autocommit statement, holding
-nothing. **What it does not close**: a
+nothing. **An advisory lock's grant sets the same bound** for the commits of
+the key's earlier holders (§5a), and the statement that waits on that one
+holds its transaction's locks; the commit it waits for asks for none.
+**What it does not close**: any other
 commit another session was acknowledged before this statement began stays
 invisible to it for up to one sync, against the level table's "sees
 everything committed before it began" - the remainder
@@ -895,7 +899,9 @@ reclaim for the life of the process. So the reclaim reads two other bounds:
 the durable redo start, for replay, and the statement epoch each core
 publishes at its statement head, for readers.
 
-Three purges consume it. `PURGE INDEX` (`index.md` §2.2) removes a
+Three purges and one release consume it. The release of superseded values
+(`heap-and-tuple.md` §3.4a) asks `ResolvedForEveryReader` of the writer that
+superseded each. `PURGE INDEX` (`index.md` §2.2) removes a
 secondary-index entry once the version it is owed for is superseded by a
 writer `ResolvedForEveryReader` answers for, or its row's delete is. The catalog delete-mark purge (`ddl-transactional.md`
 §5d) judges each mark's deleter by the two branches
@@ -1116,7 +1122,10 @@ its append, outside the relation-range-tuple nesting, and overlapping
 no fence and no tuple. **The slice unit is deleted since CP-S2a** (CP-Q3
 (a), `raft-marks-2026-11-08.md` §1): its one consumer was a positioned
 reader's `IS` for a mover to wait on, and no mover exists; the units are
-relation, range, tuple and index key. A borrow the
+relation, range, tuple, index key and advisory. **`kAdvisory` is a key an
+application names**, a class (`int32`) and an id (`int64`), every bit of both
+its identity: under no relation, met by no fence, and no write whatever its
+mode (`TXN-AC-001`); `LOCK ADVISORY` asks for one (§5a). A borrow the
 lock table refuses is a conflict of its own, reported in the same shape and
 naming the **holder**. Where a dispatcher has no lock table the header is
 all there is. **Detection is followed by a wait, not a refusal** (M2,
@@ -1695,6 +1704,70 @@ rather than a later one.
 A conflict inside an explicit transaction puts the session in `failed-txn`; in
 autocommit it aborts immediately.
 
+## 5a. An advisory lock
+
+`LOCK ADVISORY <class>, <id> [SHARED | EXCLUSIVE] [WAIT <n> MS | IF AVAILABLE]`
+takes a key an application names (`kAdvisory`, §5), `EXCLUSIVE` by default, for
+the session's transaction. **Nothing the engine stores is protected by it**: a write made
+without the lock is not refused. The engine keeps one promise, that two
+transactions never hold one key in modes that conflict (`SHARED` is the table's
+`S`, `EXCLUSIVE` its `X`).
+
+- `<class>` is an `int32` and `<id>` an `int64`, each a literal with its sign or a
+  bound `?`; a value outside its type is `OutOfRange` at its byte.
+- **It is held to the transaction's decide** and is given back by nothing else: a
+  failed transaction keeps it until its `ROLLBACK`, or the server's own at the
+  lifetime ceiling (§1), and `UNLOCK ADVISORY` is refused `NotImplemented`. An
+  ask the transaction already covers is granted and holds nothing more.
+- **Answers**: `LOCK ADVISORY`, one row affected, for a grant;
+  `LOCK ADVISORY BUSY`, none, where `IF AVAILABLE` meets a holder, which fails
+  nothing and never parks for the key. `max_locks_per_txn` reached is
+  `ResourceExhausted` (`kLockCap`) and fails the transaction.
+- **Any other ask waits for the holder**, and four things end the wait
+  (`CommandDispatcher::AwaitAdvisoryLock`): the holder's release, after which the
+  statement asks again; **its own bound** - `WAIT <n> MS`, `n` in
+  `[1, txn_lifetime_ceiling_ms]` and refused at its byte outside it, else the
+  setting `advisory_lock_wait_ms` (1,000) - one deadline for every ask of the
+  statement, `TxnConflict` naming the key and the bound; a cycle, refused at once,
+  `TxnConflict` naming deadlock; and a cancel, `CANCELLED`, the statement
+  ceiling's and a closed connection's included. The last three fail the
+  transaction. **The bound is not the fault net**: reaching it is an outcome, a
+  `timeout` row in `sys.lock_waits`, and logs no defect. Nothing kicks a core at a
+  deadline, so a wait can end up to one idle block (10 ms) past it. A synchronous
+  `Dispatch` cannot park and answers a held key at once, naming the holder. A
+  cycle through the second of several `SHARED` holders is seen when the first lets
+  go, or at the bound: a waiter's edge names one holder.
+- **The statement after a grant sees every commit an earlier holder made under
+  the key** `[quiet-wrong]`. A holder publishes before it releases, so
+  `CommitCeiling()` read after the grant is at or above each of those commits; a
+  grant that adds a hold leaves it as the session's bound (§4), and the session's
+  next statement waits until a snapshot covers it - for the longest commit then in
+  progress, a sync or two. The grant's own reply waits for none, and neither does
+  a further `LOCK ADVISORY` nor a `ROLLBACK`, which take no snapshot and leave
+  the bound standing.
+- **Under `REPEATABLE READ` the grant takes the transaction's view again**
+  (`TransactionManager::RetakeView`) `[quiet-wrong]`: no later statement would,
+  and `BEGIN`'s is older than the lock. A grant that adds a hold waits, before it
+  is answered, until a snapshot covers the same bound, then takes the view in
+  place; a cancel ends that wait and fails the transaction, the key held to its
+  `ROLLBACK`, and neither `WAIT` nor `IF AVAILABLE` bounds it. The view is then the
+  last such grant's, for the transaction's life. **An ask that would add a hold
+  once a statement was handed the view is refused** `InvalidArgument`, judged
+  before the ask and failing nothing: the transaction would read under two views.
+  Handed the view is `Transaction::view_used`, set in `StartStatement`, which every
+  read and write passes - one that then failed included - and in a Debug build
+  each reader of the view asserts it. A statement that is handed no view
+  (`DESCRIBE` while no DDL is open, `SET`, a covered or busy ask, a
+  declaration or a rename, which runs outside the transaction over latest state)
+  sets nothing.
+- `sys.advisory_locks` shows who holds a key now and how many wait on it.
+- **Refused with the transaction as it was**: a malformed statement; outside a
+  transaction (`NotImplemented`); in a `READ ONLY` one (`READ_ONLY_TRANSACTION`);
+  below `readwrite`; and under `REPEATABLE READ` after a read or write, above. A
+  template's body does not admit it.
+- It writes nothing: no log record, no page, and a transaction that only locked
+  and read ends as one that wrote nothing (§1).
+
 ## 6. Rollback
 
 `Abort` walks the transaction's trail **in reverse** and emits each compensation
@@ -1713,12 +1786,43 @@ tuple key under the leaf's hold on a mismatch (§3.3's identity check). No rollb
 clears a Waystone entry: a trail entry naming the retired slot is a miss at
 its next replay, which verifies the Keystone id (`heap-and-tuple.md` §8 invariant 9). A rollback
 leaves the insert's secondary index entries, which a reader verifies
-against the base row (`index.md`).
+against the base row (`index.md`). It hands on no value: what the transaction
+superseded is a live version's again, and the values it owed
+(`heap-and-tuple.md` §3.4a) go with it. A slot its compensation released is
+noted for the next value of its length (§3.4c there).
 
 Then `TXN_ABORT`, with no durability wait — a transaction whose abort record did
 not survive is a transaction with no commit record, which recovery rolls back
 anyway. Undo pages are not freed by rollback; §4.1's purge recycles them once
 settled.
+
+**A rollback whose compensation fails does not end its transaction.** The
+walk goes on past the failure, so every row it can reach is compensated, and
+then, with at least one row still carrying the writer's id:
+
+1. **No `TXN_ABORT` is appended.** The next mount's analysis finds the id with
+   no end record and takes it for a loser; its undo phase walks the
+   transaction's chain whole, and each compensation is a no-op where the live
+   walk already applied it (`recovery_undo.hpp`, "Crash-restartable, with no
+   CLR"). **The exception is the unwind of a commit whose record was appended
+   and whose sync failed**: where that record reached the device the mount
+   finds a winner and keeps the rows, which is what `UNKNOWN_OUTCOME` says.
+2. **The log is stopped**, as a failed log write stops it (`wal.md` §5.2): no
+   later end record and no anchor becomes durable, so no committed transaction
+   can stand on a slot or a key the partial walk gave back, and the mount's
+   undo meets the pages as this walk left them. Every later write is refused
+   until the instance is mounted again.
+3. **The id stays active and in flight for the life of the process.** Every
+   view reads its rows as an undecided writer's, the floor stays below it, and
+   the transaction never commits. Its borrows are released.
+
+The answer carries the failed compensation's code and says so: `rollback of
+transaction <id> did not complete: its rows stay undecided and invisible to
+every reader, the log is stopped, and the next mount settles them`. A
+`ROLLBACK`, a statement's own abort in autocommit, a `CALL`'s and a failed
+commit's all end this way; where the statement already had a failure to
+report, that failure keeps its code and the unwind's is appended to its
+message.
 
 **`SLOT_RETIRE` and `VARHEAP_RELEASE` split their envelope's `txn_id` the
 same way**: a rollback compensation carries the aborting transaction's id,
@@ -1761,7 +1865,8 @@ every commit whose record was appended and whose durability the log then
 refused - a `strict` commit synced on its own stack (`WalManager::Commit`),
 a `strict` commit deferred to the writer's sync and a `group` commit parked
 on it (`CommandDispatcher::CommitDurabilityRefusal`), autocommit or
-explicit, DDL included. A `strict` one is still aborted for the run; a
+explicit, DDL included. A `strict` one is still unwound for the run, its id
+left undecided where the stopped log refused a compensation's record; a
 `group` one was published at its append and stands for the run, where
 another session may already have read it. What a restart makes of either
 is unknown, which the code says. A `COMMIT` that

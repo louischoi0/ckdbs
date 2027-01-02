@@ -12,8 +12,10 @@
 #include "kds/base/status.hpp"
 #include "kds/catalog/oid.hpp"
 #include "kds/exec/functions.hpp"
+#include "kds/exec/index_key.hpp"
 #include "kds/parser/ast.hpp"
 #include "kds/stats/plan_key.hpp"
+#include "kds/storage/keystone.hpp"
 
 // The compiled form of a SELECT-class statement: an ordered list of steps,
 // each reading one relation with one access kind (docs/spec/parser-v2.md §1).
@@ -233,6 +235,13 @@ constexpr bool EmitsTupleKeyOrder(AccessKind kind) noexcept {
 //   kIndexKeyBackward  the same from the high end down, ties by descending
 //                      tuple key (CV-Q4 (a)): `ORDER BY` those keys `DESC`
 //                      (O3)
+//   kIndexKeyStream    entries resolved as they are read, a bounded batch at
+//                      a time, where a few rows end the step
+//                      (PLAN-AG-001, `index.md` IX8d): a `LIMIT` with no
+//                      `ORDER BY` over an index pinned whole, or a sub-chain
+//                      that stops at a row. **No sort rests on it**: the rows
+//                      are the collection's, each tuple key resolved once,
+//                      and its decline is the plain walk
 //
 // Ascending tuple key order needs no annotation: every kind
 // `EmitsTupleKeyOrder` lists already emits it.
@@ -241,9 +250,11 @@ enum class EmitOrder : std::uint8_t {
     kTupleKeyBackward,
     kIndexKeyForward,
     kIndexKeyBackward,
+    kIndexKeyStream,
 };
 
-// Whether a step walks its index in its order for an elided `ORDER BY`.
+// Whether a step walks its index in its order for an elided `ORDER BY`: the
+// orders that owe CV-R2's key check. A stream owes none.
 constexpr bool IsIndexOrder(EmitOrder order) noexcept {
     return order == EmitOrder::kIndexKeyForward || order == EmitOrder::kIndexKeyBackward;
 }
@@ -371,6 +382,13 @@ struct IndexProbe {
     std::uint8_t eq_prefix = 0;
     bool ranged = false;
 
+    // **An index entered without its leading column** (`INDEX (SKIP)`,
+    // PLAN-AG-001, index.md IX8f): that column's encoded width, 0 on every
+    // probe a plan did not ask this of. `eq_prefix` then counts the leading
+    // column too, which no conjunct pins, and `low` and `high` hold padding in
+    // its bytes: the step walks once for each value it finds there.
+    std::uint16_t skip_width = 0;
+
     // The inclusive sort-key bounds the walk runs between, both a whole
     // entry's `entry_width` bytes.
     //
@@ -383,26 +401,17 @@ struct IndexProbe {
     std::vector<std::byte> low;
     std::vector<std::byte> high;
 
-    // The index's key columns in declared order, and its covered columns.
-    // Carried for the access statistics and for IX11's entry-side filtering.
+    // The index's key columns in declared order.
     std::vector<std::uint16_t> key_cols;
-    std::vector<std::uint16_t> covered_cols;
+
+    // The conjuncts on key columns that the bounds do not hold already, each
+    // asked of an entry before its row is fetched (index.md §7). A union
+    // branch's are its own conjuncts' and the step's.
+    std::vector<EntryTest> entry_tests;
 
     // The correlated form (docs/spec/index.md §8a) is `Step::index_key_from`,
     // held on the step's cold side so this struct, which sits among the hot
     // fields, keeps its size (EB's close).
-
-    // **A hashed primary key's home** (DR-S3f, `exec/hashed_key.hpp`): set
-    // on a literal `kIndexProbe` over a hashed relation whose residual pins
-    // every primary key column by an equality, whichever index the ladder
-    // chose. The executor descends to this tuple key first and, where the
-    // row there passes the step's residual, is done: the residual holds the
-    // key's equalities, the key is unique, so no other row can pass it. Any
-    // other outcome runs the probe as if this were unset (DR-R11) - an
-    // annotation over the probe, as the probe is over the residual. Tried
-    // only under a view that is a commit point (`RunIndexStep`). 0, which
-    // is no id, on every other step.
-    std::uint64_t home = 0;
 };
 
 // ---- The index union (PLAN-AD-001) ----------------------------------------
@@ -436,10 +445,23 @@ inline constexpr std::size_t kMaxUnionBranches = 8;
 // suit: at 8,192 a statement past it cost 1.2 times its walk of 20,000 rows
 // (docs/spec/index.md §8b).
 inline constexpr std::size_t kMaxUnionReads = 4096;
-// The bits a branch's number takes below a 48-bit tuple key (invariant 7) in
+// The bits a branch's number takes below a tuple key (invariant 7) in
 // the union's sort.
 inline constexpr unsigned kUnionBranchBits = 3;
 static_assert(kMaxUnionBranches <= std::size_t{1} << kUnionBranchBits);
+static_assert(kKeystoneIdBits + kUnionBranchBits <= 64);
+
+// The refusal of an index entry whose tuple key no row can carry, asked
+// before a pack below the key would shift its top bits out unseen.
+inline Status IndexEntryPastTheIdSpace() {
+    return Status::Corruption("an index entry names a tuple key wider than " +
+                              std::to_string(kKeystoneIdBits) + " bits");
+}
+
+// The most values of its leading column an `INDEX (SKIP)` step with no `CAP`
+// seeks before it walks its relation instead (PLAN-AG-001-Q9): it bounds what a
+// wrong belief about that column costs, and not the rows looked up.
+inline constexpr std::size_t kMaxSkipValues = 1024;
 
 // The walked-join annotation (docs/spec/join-inner-build.md §5): the
 // statement-local inner build's compile half.
@@ -508,6 +530,13 @@ struct StepPredicate {
     // conjuncts imply it, so the join planner prices it there alone.
     bool drawn = false;
 
+    // The bits `lhs`'s primary key column is bounded to, where the conjunct
+    // compares it with a literal; 0 for no bound (`SysColumnRow::key_bits`).
+    // `EmptyBy` judges the literal as it stands by it. **The bound and never a
+    // verdict is kept** `[quiet-wrong]`: a kept step takes a new literal at
+    // each execution (KEY-AB-001-R6).
+    std::uint8_t key_bits = 0;
+
     // Where a report of this conjunct points: its literal, an `IS [NOT] NULL`'s
     // column, or the view reference that spliced it in.
     std::uint32_t byte_offset = 0;
@@ -538,7 +567,18 @@ struct EmptyConjuncts {
 // build annotation.
 struct FunctionTerm {
     const FunctionEntry* fn = nullptr;
-    std::vector<ColumnRef> args;
+    std::vector<ColumnRef> args;    // the columns, in written order
+    std::uint32_t byte_offset = 0;  // the call's, for a refusal it makes on a row
+    // A distance's constant in the column's own form, and its place among the
+    // arguments (PLAN-AF-001); null for none. Shared: it is as long as a
+    // vector, and a chain is copied. **A reader that makes another structure of
+    // a call from `args` alone makes one of a call without it**
+    // `[quiet-wrong]`.
+    std::uint32_t constant_at = 0;
+    std::shared_ptr<const parser::AstValue> constant;
+    // In a conjunct of a step: the computed value (`StepChain::computed`) that
+    // is this same call, which evaluating the conjunct fills.
+    std::optional<std::uint16_t> fills;
 };
 
 // One side of a function conjunct: a call, or what a `StepPredicate`'s
@@ -684,8 +724,10 @@ struct KeySet {
 };
 
 // A conjunct leaf's index fits these bits, which an index set's step packs
-// below a 48-bit tuple key (invariant 7) to carry the leaf through its sort.
-inline constexpr std::size_t kKeySetLeafBits = 16;
+// below a tuple key (invariant 7) to carry the leaf through its sort. Twelve
+// name each of the 4,096 conditions a `WHERE` may hold; a longer list, which
+// no statement can write, is no key set (`IsListOn`).
+inline constexpr std::size_t kKeySetLeafBits = 64 - kKeystoneIdBits;
 
 struct Step;
 
@@ -870,6 +912,19 @@ struct Step {
     // than the compiler decodes everything and is merely slow.
     std::uint64_t read_columns = kAllColumns;
 
+    // **What a top-N asks of a row before the rest of it is decoded**
+    // (PLAN-AF-001 §2.3). On the last step of a block ordered by a distance
+    // under a `LIMIT`: the columns its sort keys and its computed values read,
+    // where `read_columns` holds others. A surviving row is then decoded in two
+    // parts, and the second - a spilled text among the columns a search answers
+    // - only for a row the heap does not already beat (`OutputSort::Beaten`).
+    // 0 everywhere else: nothing is asked. Every computed value is named, those
+    // no key reads too, so which rows the heap beats, and with it the order they
+    // arrived in, decides no refusal of a distance `[quiet-wrong]`. A corrupt
+    // cell among the columns left is another matter: a beaten row's is not read
+    // and so not reported, as no column a statement does not read is.
+    std::uint64_t ask_columns = 0;
+
     // The walked-join annotation, or a correlated Cabin probe's miss
     // fallback (DQ). Unlike the per-kind fields above it marks no kind.
     // `BuildKey` owns the contract.
@@ -928,7 +983,7 @@ struct Step {
     // step's or an enclosing chain's column of the same descriptor. The
     // executor computes the id by `exec::EmbeddedKeyId`, the encoder
     // `CREATE TABLE`'s form fixed and every insert calls (EB-R3), and descends
-    // by it; a key that does not encode - a NULL, the one key 48 bits cannot
+    // by it; a key that does not encode - a NULL, the one key an id cannot
     // name - is no match. A step carrying one records and replays no trail
     // (EB-Q10 (a)).
     //
@@ -938,17 +993,20 @@ struct Step {
     // `IndexKeyFromOf` and `EmbeddedProbeOf`.
     //
     // `branches`: a kIndexUnion step's, in written order (`UnionBranchesOf`).
+    //
+    // `cap`: the most tuple keys a collecting index step resolves before it
+    // walks its relation instead (`ArmPin::cap`, `CapOf`); 0, no bound.
     struct Boxed {
         std::vector<IndexKeyFrom> index;
         std::vector<Operand> embedded;
         std::vector<UnionBranch> branches;
+        std::uint32_t cap = 0;
     };
     ColdBox<Boxed> boxed;
 
     // The order this step emits in where a statement's `ORDER BY` rests on
-    // it (CV, `parser-v2.md` I11): set by the compiler on the driving step
-    // only, and only where it dropped the chain's `sort_keys` for it.
-    // `kAny` is every other step, which runs as it always has.
+    // it (CV, `parser-v2.md` I11), or `kIndexKeyStream`: set by the compiler
+    // on a chain's driving step only. `kAny` is every other step.
     EmitOrder emit_order = EmitOrder::kAny;
 };
 
@@ -973,6 +1031,16 @@ inline const std::vector<Operand>* EmbeddedProbeOf(const Step& step) noexcept {
 inline std::span<const UnionBranch> UnionBranchesOf(const Step& step) noexcept {
     return step.boxed.has_value() ? std::span<const UnionBranch>(step.boxed->branches)
                                   : std::span<const UnionBranch>();
+}
+
+// An index step's bound on its descents, or 0 (`Step::boxed`).
+inline std::uint32_t CapOf(const Step& step) noexcept {
+    return step.boxed.has_value() ? step.boxed->cap : 0;
+}
+
+// Whether the step enters its index without the leading column (`INDEX (SKIP)`).
+inline bool SkipsLeadingColumn(const Step& step) noexcept {
+    return step.index.has_value() && step.index->skip_width != 0;
 }
 
 inline bool IsTrailReplayable(const Step& step) noexcept {
@@ -1214,6 +1282,19 @@ struct StepChain {
     // it. A step's `step_id` is its relation's written position either way.
     std::vector<Step> steps;
 
+    // The calls the select list and the sort keys read, each distinct one once
+    // (PLAN-AF-001 §2.2): call `k`'s value is the frame's
+    // `ColumnRef{0, steps.size(), k}`, computed once a row that reached the
+    // sink. `[quiet-wrong]` That slot is no step's, so what a step must decode
+    // for a call is noted from here (`ReadColumnsOf`) and never from the
+    // reference.
+    struct Computed {
+        FunctionTerm call;
+        // A conjunct every emitted row passed is this call and filled the slot.
+        bool by_conjunct = false;
+    };
+    std::vector<Computed> computed;
+
     // The select list, resolved. Empty means `SELECT *`, which the
     // grammar only admits for a single relation (V06) and which therefore
     // means "every column of steps[0]".
@@ -1266,10 +1347,12 @@ struct StepChain {
     // ---- The pagination tail (docs/spec/parser-v2.md I11, workplan V09) ------
     //
     // `LIMIT n` / `OFFSET m`, copied from the AST and read only by the
-    // dispatcher's emission quota - no execute path looks at either,
-    // exactly as `aggregate` above, and for AG1's reason: the quota is a
-    // sink decorator, so the steps, kinds and residuals of a limited
-    // statement are its unlimited twin's, bit for bit.
+    // dispatcher's emission quota, exactly as `aggregate` above, and for AG1's
+    // reason: the quota is a sink decorator, so the steps, kinds and residuals
+    // of a limited statement are its unlimited twin's. Its driving step's
+    // `emit_order` may not be: a `LIMIT` is what a `kIndexKeyStream` step
+    // stops for, and the executor reads the two for how much one collects
+    // before it resolves.
     std::optional<std::uint64_t> limit;
     std::uint64_t offset = 0;
 
@@ -1286,6 +1369,9 @@ struct StepChain {
     // thing, `Step::read_columns` - a key must be decoded to be compared -
     // and that is the single respect in which a sorted chain differs from
     // its unsorted twin.
+    //
+    // **Keys that hold a distance end in each relation's tuple key**, ascending
+    // and in written order, which the statement did not write (PLAN-AF-001-R1).
     std::vector<SortKey> sort_keys;
 
     bool sorted() const noexcept { return !sort_keys.empty(); }

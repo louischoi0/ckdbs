@@ -1,0 +1,125 @@
+{
+ "load_avg": "2.21 1.32 1.50 1/2055 1478567",
+ "building": "0",
+ "probe_syncs_per_s": 13386.0,
+ "backup_s": 7.06255879701348,
+ "meta": [
+  {
+   "wal_append_lsn": "527630776",
+   "wal_archived": "7",
+   "wal_archive_lag_segments": "0",
+   "wal_archive_failures": "0",
+   "wal_first_segment": null,
+   "wal_rolls": "7",
+   "checkpoint_log_since_mark": "53371480"
+  },
+  {
+   "wal_append_lsn": "652676984",
+   "wal_archived": "9",
+   "wal_archive_lag_segments": "0",
+   "wal_archive_failures": "0",
+   "wal_first_segment": null,
+   "wal_rolls": "9",
+   "checkpoint_log_since_mark": "178417656"
+  }
+ ],
+ "window_s": 8.002729853033088,
+ "log_bytes": 125046208,
+ "archived_segments": 9,
+ "crash_mount": {
+  "ready_s": 7.270083884010091,
+  "records": 6028827,
+  "committed": 31044,
+  "aborted": 175,
+  "losers": 0,
+  "applied": 1472204,
+  "skipped": 4904284,
+  "healed": 0,
+  "compensations": 0,
+  "analysis_us": 1217085,
+  "redo_us": 2022052,
+  "high_water_us": 0,
+  "undo_us": 0
+ },
+ "restores": [
+  {
+   "cell": "warm",
+   "frames": 131072,
+   "wall_s": 14.30229911900824,
+   "start_lsn": 4096,
+   "log_bytes": 603975680,
+   "records": 5690536,
+   "committed": 22744,
+   "aborted": 127,
+   "losers": 8,
+   "applied": 2617816,
+   "skipped": 3335189,
+   "healed": 0,
+   "compensations": 69,
+   "analysis_us": 1035545,
+   "redo_us": 1852462,
+   "high_water_us": 0,
+   "undo_us": 709988
+  },
+  {
+   "cell": "cold",
+   "frames": 131072,
+   "wall_s": 24.44804607500555,
+   "start_lsn": 4096,
+   "log_bytes": 603975680,
+   "records": 5690536,
+   "committed": 22744,
+   "aborted": 127,
+   "losers": 8,
+   "applied": 2617816,
+   "skipped": 3335189,
+   "healed": 0,
+   "compensations": 69,
+   "analysis_us": 1042160,
+   "redo_us": 1845423,
+   "high_water_us": 0,
+   "undo_us": 1455658
+  },
+  {
+   "cell": "small",
+   "frames": 8192,
+   "wall_s": 13.908658962987829,
+   "start_lsn": 4096,
+   "log_bytes": 603975680,
+   "records": 5690536,
+   "committed": 22744,
+   "aborted": 127,
+   "losers": 8,
+   "applied": 2617816,
+   "skipped": 3335189,
+   "healed": 0,
+   "compensations": 69,
+   "analysis_us": 1010908,
+   "redo_us": 2226639,
+   "high_water_us": 0,
+   "undo_us": 1037448
+  }
+ ],
+ "checks": [
+  {
+   "name": "1 W_YTD = sum(D_YTD)",
+   "ok": true,
+   "detail": "0 of 1 warehouses off"
+  },
+  {
+   "name": "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+   "ok": true,
+   "detail": "0 of 10 districts off"
+  },
+  {
+   "name": "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+   "ok": true,
+   "detail": "0 of 10 districts off"
+  },
+  {
+   "name": "4 sum(O_OL_CNT) = ORDER-LINE rows",
+   "ok": true,
+   "detail": "0 of 10 districts off"
+  }
+ ]
+}

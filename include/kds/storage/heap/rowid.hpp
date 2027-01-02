@@ -17,7 +17,7 @@
 //
 // Layout, explicit shift and mask (invariant 6's rule for a persisted
 // format): `page_id << 16 | slot`. A page id is 32 bits and a slot index 16,
-// so every rowid fits the 48 a Keystone id has, and the upper 16 bits of
+// so every rowid fits a Keystone id's bits, and the upper 16 bits of
 // the stored word are 0 (invariant 7's zero-extension).
 namespace kds::heap {
 

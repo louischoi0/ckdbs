@@ -1,0 +1,209 @@
+Thu Dec 31 12:24:41 AM UTC 2026
+
+== load 1 ==
+loadavg 14.79 12.93 10.73 1/1326 1433551
+
+CREATE INDEX x ON t (acct, kd, grp)
+  old a conjunct keeps all: ['step 0 IndexProbe t opens=1 examined=1983 matched=1983 sel=100% pages=1984 index_scanned=1983 index_resolved=1983
+  old ordered, a conjunct keeps all: ['step 0 IndexProbe t opens=1 examined=100 matched=100 sel=100% pages=101 index_scanned=215 index_resolved=100
+  old an UPDATE, a conjunct keeps all, no row passes: ['analyze rows=0 class=Update']
+  new a conjunct keeps all: ['step 0 IndexProbe t opens=1 examined=1983 matched=1983 sel=100% pages=1984 index_scanned=1983 index_resolved=1983
+  new ordered, a conjunct keeps all: ['step 0 IndexProbe t opens=1 examined=100 matched=100 sel=100% pages=101 index_scanned=215 index_resolved=100
+  new an UPDATE, a conjunct keeps all, no row passes: ['analyze rows=0 class=Update']
+  a conjunct keeps all
+      SELECT id, ts FROM t WHERE acct = 7 AND grp > 0
+      replies equal: True
+      pair 1: old 1389.8 / 1477.5 / 1670.4   new 1233.3 / 1397.3 / 1652.2 us (p0/p50/p99, n=67, 72)   p50 -5.4 %  p99 -1.1 %
+      pair 2: old 1341.5 / 1557.5 / 2068.8   new 1251.5 / 1469.3 / 1664.7 us (p0/p50/p99, n=65, 69)   p50 -5.7 %  p99 -19.5 %
+      pair 3: old 1390.6 / 1558.9 / 1655.9   new 1340.2 / 1488.2 / 1855.5 us (p0/p50/p99, n=65, 68)   p50 -4.5 %  p99 +12.1 %
+  ordered, a conjunct keeps all
+      SELECT id, ts FROM t WHERE acct = 7 AND grp > 0 ORDER BY kd, grp LIMIT 100
+      replies equal: True
+      pair 1: old 72.4 / 74.2 / 79.4   new 72.6 / 74.6 / 79.9 us (p0/p50/p99, n=1331, 1332)   p50 +0.5 %  p99 +0.7 %
+      pair 2: old 72.2 / 74.2 / 79.8   new 72.4 / 74.7 / 79.9 us (p0/p50/p99, n=1340, 1332)   p50 +0.7 %  p99 +0.1 %
+      pair 3: old 71.8 / 73.7 / 78.8   new 72.4 / 74.6 / 79.8 us (p0/p50/p99, n=1349, 1334)   p50 +1.2 %  p99 +1.2 %
+  an UPDATE, a conjunct keeps all, no row passes
+      UPDATE t SET ts = 0 WHERE acct = 7 AND grp > 0 AND st = 9
+      replies equal: True
+      pair 1: old 727.1 / 820.0 / 892.0   new 712.8 / 823.9 / 885.3 us (p0/p50/p99, n=122, 123)   p50 +0.5 %  p99 -0.8 %
+      pair 2: old 725.9 / 825.6 / 905.7   new 726.8 / 832.9 / 925.7 us (p0/p50/p99, n=121, 119)   p50 +0.9 %  p99 +2.2 %
+      pair 3: old 720.1 / 825.2 / 888.2   new 728.1 / 837.9 / 924.5 us (p0/p50/p99, n=121, 120)   p50 +1.5 %  p99 +4.1 %
+
+CREATE INDEX x ON t (acct, kd) COVERING (grp)
+  old covered: a conjunct keeps all: ['step 0 IndexProbe t opens=1 examined=1983 matched=1983 sel=100% pages=1984 index_scanned=1983 index_resolved=1983
+  new covered: a conjunct keeps all: ['step 0 IndexProbe t opens=1 examined=1983 matched=1983 sel=100% pages=1984 index_scanned=1983 index_resolved=1983
+  covered: a conjunct keeps all
+      SELECT id, ts FROM t WHERE acct = 7 AND grp > 0
+      replies equal: True
+      pair 1: old 1328.3 / 1556.0 / 1742.0   new 1277.6 / 1499.0 / 1648.2 us (p0/p50/p99, n=65, 67)   p50 -3.7 %  p99 -5.4 %
+      pair 2: old 1394.0 / 1534.8 / 1708.4   new 1258.9 / 1492.0 / 1655.2 us (p0/p50/p99, n=65, 68)   p50 -2.8 %  p99 -3.1 %
+      pair 3: old 1367.3 / 1558.5 / 1695.8   new 1342.6 / 1500.8 / 1614.4 us (p0/p50/p99, n=65, 67)   p50 -3.7 %  p99 -4.8 %
+
+CREATE INDEX x ON t (grp, kd, st)
+  old EXISTS 2000 x 100, a conjunct keeps all: ['step 1 IndexProbe t opens=2000 examined=2000 matched=2000 sel=100% pages=4097 sub_runs=2000 index_scanned=16000 index_resolved=2000
+  new EXISTS 2000 x 100, a conjunct keeps all: ['step 1 IndexProbe t opens=2000 examined=2000 matched=2000 sel=100% pages=4097 sub_runs=2000 index_scanned=16000 index_resolved=2000
+  EXISTS 2000 x 100, a conjunct keeps all
+      SELECT p.id FROM p WHERE EXISTS (SELECT * FROM t WHERE t.grp = p.id AND t.st >= 0)
+      replies equal: True
+      pair 1: old 2758.9 / 3012.7 / 3264.5   new 2760.9 / 2866.3 / 3019.1 us (p0/p50/p99, n=34, 35)   p50 -4.9 %  p99 -7.5 %
+      pair 2: old 2926.1 / 3002.4 / 3110.3   new 2750.1 / 2844.9 / 3062.2 us (p0/p50/p99, n=34, 35)   p50 -5.2 %  p99 -1.5 %
+      pair 3: old 2939.5 / 2999.7 / 3162.3   new 2780.5 / 2897.0 / 3102.9 us (p0/p50/p99, n=34, 35)   p50 -3.4 %  p99 -1.9 %
+
+== load 2 ==
+loadavg 10.61 12.10 10.51 1/1332 1433943
+
+CREATE INDEX x ON t (acct, kd, grp)
+  a conjunct keeps all
+      SELECT id, ts FROM t WHERE acct = 7 AND grp > 0
+      replies equal: True
+      pair 1: old 1283.4 / 1440.7 / 1744.7   new 1314.4 / 1468.7 / 1914.8 us (p0/p50/p99, n=69, 68)   p50 +1.9 %  p99 +9.7 %
+      pair 2: old 1253.6 / 1497.8 / 1842.5   new 1303.8 / 1464.5 / 1688.8 us (p0/p50/p99, n=68, 69)   p50 -2.2 %  p99 -8.3 %
+      pair 3: old 1294.5 / 1547.2 / 2088.0   new 1358.8 / 1508.7 / 1686.6 us (p0/p50/p99, n=66, 67)   p50 -2.5 %  p99 -19.2 %
+  ordered, a conjunct keeps all
+      SELECT id, ts FROM t WHERE acct = 7 AND grp > 0 ORDER BY kd, grp LIMIT 100
+      replies equal: True
+      pair 1: old 75.3 / 77.5 / 85.0   new 72.6 / 74.9 / 80.1 us (p0/p50/p99, n=1269, 1328)   p50 -3.3 %  p99 -5.7 %
+      pair 2: old 75.1 / 77.0 / 82.3   new 72.7 / 74.8 / 79.8 us (p0/p50/p99, n=1290, 1330)   p50 -2.9 %  p99 -3.0 %
+      pair 3: old 75.1 / 77.0 / 82.0   new 72.7 / 74.5 / 79.9 us (p0/p50/p99, n=1293, 1333)   p50 -3.2 %  p99 -2.7 %
+  an UPDATE, a conjunct keeps all, no row passes
+      UPDATE t SET ts = 0 WHERE acct = 7 AND grp > 0 AND st = 9
+      replies equal: True
+      pair 1: old 736.5 / 838.6 / 911.4   new 733.2 / 838.0 / 931.8 us (p0/p50/p99, n=119, 120)   p50 -0.1 %  p99 +2.2 %
+      pair 2: old 732.8 / 845.2 / 921.8   new 726.1 / 830.4 / 901.1 us (p0/p50/p99, n=118, 121)   p50 -1.7 %  p99 -2.2 %
+      pair 3: old 745.0 / 838.4 / 926.1   new 722.6 / 834.4 / 935.4 us (p0/p50/p99, n=119, 120)   p50 -0.5 %  p99 +1.0 %
+
+CREATE INDEX x ON t (acct, kd) COVERING (grp)
+  covered: a conjunct keeps all
+      SELECT id, ts FROM t WHERE acct = 7 AND grp > 0
+      replies equal: True
+      pair 1: old 1332.8 / 1458.6 / 1641.9   new 1325.4 / 1452.1 / 1640.3 us (p0/p50/p99, n=69, 69)   p50 -0.4 %  p99 -0.1 %
+      pair 2: old 1302.4 / 1480.0 / 1704.7   new 1338.3 / 1469.7 / 1639.7 us (p0/p50/p99, n=68, 68)   p50 -0.7 %  p99 -3.8 %
+      pair 3: old 1339.7 / 1478.4 / 1667.0   new 1377.6 / 1523.6 / 1679.4 us (p0/p50/p99, n=68, 66)   p50 +3.1 %  p99 +0.7 %
+
+CREATE INDEX x ON t (grp, kd, st)
+  EXISTS 2000 x 100, a conjunct keeps all
+      SELECT p.id FROM p WHERE EXISTS (SELECT * FROM t WHERE t.grp = p.id AND t.st >= 0)
+      replies equal: True
+      pair 1: old 2835.8 / 2982.0 / 3129.4   new 2886.8 / 2995.7 / 3167.5 us (p0/p50/p99, n=34, 34)   p50 +0.5 %  p99 +1.2 %
+      pair 2: old 2868.6 / 2939.6 / 3137.3   new 2895.4 / 2989.9 / 3172.7 us (p0/p50/p99, n=34, 34)   p50 +1.7 %  p99 +1.1 %
+      pair 3: old 2772.1 / 2936.2 / 3153.3   new 2894.8 / 2982.7 / 3235.0 us (p0/p50/p99, n=34, 34)   p50 +1.6 %  p99 +2.6 %
+
+== load 3 ==
+loadavg 8.77 11.59 10.38 1/1322 1434203
+
+CREATE INDEX x ON t (acct, kd, grp)
+  a conjunct keeps all
+      SELECT id, ts FROM t WHERE acct = 7 AND grp > 0
+      replies equal: True
+      pair 1: old 1298.4 / 1471.0 / 1642.2   new 1339.4 / 1448.1 / 1628.0 us (p0/p50/p99, n=68, 69)   p50 -1.6 %  p99 -0.9 %
+      pair 2: old 1279.1 / 1511.4 / 1622.9   new 1293.4 / 1463.4 / 1691.8 us (p0/p50/p99, n=68, 68)   p50 -3.2 %  p99 +4.2 %
+      pair 3: old 1304.8 / 1523.4 / 1692.1   new 1336.6 / 1498.5 / 1654.1 us (p0/p50/p99, n=67, 68)   p50 -1.6 %  p99 -2.2 %
+  ordered, a conjunct keeps all
+      SELECT id, ts FROM t WHERE acct = 7 AND grp > 0 ORDER BY kd, grp LIMIT 100
+      replies equal: True
+      pair 1: old 71.8 / 73.8 / 260.7   new 72.5 / 74.5 / 80.0 us (p0/p50/p99, n=1273, 1333)   p50 +1.0 %  p99 -69.3 %
+      pair 2: old 71.9 / 74.1 / 79.2   new 72.5 / 74.5 / 79.8 us (p0/p50/p99, n=1342, 1335)   p50 +0.6 %  p99 +0.8 %
+      pair 3: old 71.8 / 74.1 / 79.2   new 72.6 / 74.8 / 79.9 us (p0/p50/p99, n=1343, 1330)   p50 +1.0 %  p99 +0.9 %
+  an UPDATE, a conjunct keeps all, no row passes
+      UPDATE t SET ts = 0 WHERE acct = 7 AND grp > 0 AND st = 9
+      replies equal: True
+      pair 1: old 754.2 / 858.2 / 923.9   new 724.7 / 823.9 / 889.4 us (p0/p50/p99, n=116, 122)   p50 -4.0 %  p99 -3.7 %
+      pair 2: old 751.9 / 853.4 / 921.6   new 714.3 / 825.5 / 905.1 us (p0/p50/p99, n=118, 121)   p50 -3.3 %  p99 -1.8 %
+      pair 3: old 759.7 / 865.5 / 943.4   new 727.0 / 829.8 / 905.6 us (p0/p50/p99, n=116, 121)   p50 -4.1 %  p99 -4.0 %
+
+CREATE INDEX x ON t (acct, kd) COVERING (grp)
+  covered: a conjunct keeps all
+      SELECT id, ts FROM t WHERE acct = 7 AND grp > 0
+      replies equal: True
+      pair 1: old 1234.5 / 1459.8 / 1637.2   new 1319.8 / 1453.0 / 1646.0 us (p0/p50/p99, n=69, 69)   p50 -0.5 %  p99 +0.5 %
+      pair 2: old 1343.3 / 1463.2 / 1683.6   new 1325.0 / 1473.9 / 1639.5 us (p0/p50/p99, n=68, 68)   p50 +0.7 %  p99 -2.6 %
+      pair 3: old 1336.2 / 1466.3 / 1691.8   new 1307.2 / 1523.0 / 1651.6 us (p0/p50/p99, n=68, 67)   p50 +3.9 %  p99 -2.4 %
+
+CREATE INDEX x ON t (grp, kd, st)
+  EXISTS 2000 x 100, a conjunct keeps all
+      SELECT p.id FROM p WHERE EXISTS (SELECT * FROM t WHERE t.grp = p.id AND t.st >= 0)
+      replies equal: True
+      pair 1: old 2699.9 / 2913.2 / 3130.1   new 2793.8 / 3006.6 / 3214.7 us (p0/p50/p99, n=35, 34)   p50 +3.2 %  p99 +2.7 %
+      pair 2: old 2844.7 / 2940.6 / 3124.1   new 2984.4 / 3065.6 / 3305.5 us (p0/p50/p99, n=34, 33)   p50 +4.3 %  p99 +5.8 %
+      pair 3: old 2815.5 / 2956.6 / 3164.8   new 2996.8 / 3109.5 / 3325.9 us (p0/p50/p99, n=34, 32)   p50 +5.2 %  p99 +5.1 %
+
+== load 4 ==
+loadavg 7.66 11.20 10.27 2/1344 1434470
+
+CREATE INDEX x ON t (acct, kd, grp)
+  a conjunct keeps all
+      SELECT id, ts FROM t WHERE acct = 7 AND grp > 0
+      replies equal: True
+      pair 1: old 1366.9 / 1530.7 / 1734.9   new 1404.3 / 1542.2 / 1684.5 us (p0/p50/p99, n=66, 65)   p50 +0.8 %  p99 -2.9 %
+      pair 2: old 1372.1 / 1507.8 / 1684.7   new 1377.0 / 1536.6 / 1670.3 us (p0/p50/p99, n=66, 65)   p50 +1.9 %  p99 -0.9 %
+      pair 3: old 1425.2 / 1560.5 / 1720.5   new 1298.8 / 1548.9 / 1715.4 us (p0/p50/p99, n=65, 66)   p50 -0.7 %  p99 -0.3 %
+  ordered, a conjunct keeps all
+      SELECT id, ts FROM t WHERE acct = 7 AND grp > 0 ORDER BY kd, grp LIMIT 100
+      replies equal: True
+      pair 1: old 72.6 / 74.9 / 81.4   new 72.7 / 75.2 / 80.6 us (p0/p50/p99, n=1317, 1325)   p50 +0.4 %  p99 -1.0 %
+      pair 2: old 72.4 / 75.1 / 81.0   new 72.7 / 75.2 / 80.0 us (p0/p50/p99, n=1325, 1324)   p50 +0.1 %  p99 -1.3 %
+      pair 3: old 72.7 / 74.7 / 79.7   new 72.7 / 74.7 / 80.2 us (p0/p50/p99, n=1331, 1331)   p50 -0.0 %  p99 +0.5 %
+  an UPDATE, a conjunct keeps all, no row passes
+      UPDATE t SET ts = 0 WHERE acct = 7 AND grp > 0 AND st = 9
+      replies equal: True
+      pair 1: old 717.4 / 826.6 / 895.1   new 758.0 / 856.6 / 916.5 us (p0/p50/p99, n=122, 117)   p50 +3.6 %  p99 +2.4 %
+      pair 2: old 725.9 / 822.9 / 882.5   new 754.6 / 851.6 / 912.7 us (p0/p50/p99, n=121, 118)   p50 +3.5 %  p99 +3.4 %
+      pair 3: old 719.9 / 817.6 / 875.9   new 772.1 / 856.0 / 904.2 us (p0/p50/p99, n=122, 117)   p50 +4.7 %  p99 +3.2 %
+
+CREATE INDEX x ON t (acct, kd) COVERING (grp)
+  covered: a conjunct keeps all
+      SELECT id, ts FROM t WHERE acct = 7 AND grp > 0
+      replies equal: True
+      pair 1: old 1388.0 / 1541.6 / 1691.6   new 1412.7 / 1562.3 / 1761.5 us (p0/p50/p99, n=65, 64)   p50 +1.3 %  p99 +4.1 %
+      pair 2: old 1396.2 / 1540.7 / 1699.7   new 1274.7 / 1546.2 / 1741.9 us (p0/p50/p99, n=65, 65)   p50 +0.4 %  p99 +2.5 %
+      pair 3: old 1299.5 / 1544.5 / 1686.6   new 1306.5 / 1539.2 / 1717.3 us (p0/p50/p99, n=66, 65)   p50 -0.3 %  p99 +1.8 %
+
+CREATE INDEX x ON t (grp, kd, st)
+  EXISTS 2000 x 100, a conjunct keeps all
+      SELECT p.id FROM p WHERE EXISTS (SELECT * FROM t WHERE t.grp = p.id AND t.st >= 0)
+      replies equal: True
+      pair 1: old 2892.2 / 3016.3 / 3139.0   new 3174.7 / 3252.7 / 3411.2 us (p0/p50/p99, n=34, 31)   p50 +7.8 %  p99 +8.7 %
+      pair 2: old 2851.9 / 3000.8 / 3130.2   new 3105.8 / 3210.9 / 3389.3 us (p0/p50/p99, n=34, 31)   p50 +7.0 %  p99 +8.3 %
+      pair 3: old 2801.7 / 2977.6 / 3181.6   new 3101.6 / 3265.6 / 3442.7 us (p0/p50/p99, n=34, 31)   p50 +9.7 %  p99 +8.2 %
+
+== load 5 ==
+loadavg 6.44 10.55 10.08 1/1323 1434838
+
+CREATE INDEX x ON t (acct, kd, grp)
+  a conjunct keeps all
+      SELECT id, ts FROM t WHERE acct = 7 AND grp > 0
+      replies equal: True
+      pair 1: old 1209.5 / 1443.0 / 1630.2   new 1337.6 / 1453.3 / 1702.1 us (p0/p50/p99, n=70, 69)   p50 +0.7 %  p99 +4.4 %
+      pair 2: old 1224.8 / 1499.8 / 1615.9   new 1330.4 / 1487.1 / 1636.5 us (p0/p50/p99, n=68, 68)   p50 -0.8 %  p99 +1.3 %
+      pair 3: old 1311.6 / 1487.1 / 1676.6   new 1260.0 / 1502.8 / 1679.4 us (p0/p50/p99, n=68, 67)   p50 +1.1 %  p99 +0.2 %
+  ordered, a conjunct keeps all
+      SELECT id, ts FROM t WHERE acct = 7 AND grp > 0 ORDER BY kd, grp LIMIT 100
+      replies equal: True
+      pair 1: old 72.1 / 74.8 / 256.1   new 73.0 / 75.9 / 81.0 us (p0/p50/p99, n=1269, 1312)   p50 +1.5 %  p99 -68.4 %
+      pair 2: old 72.0 / 74.3 / 79.8   new 72.8 / 74.8 / 80.8 us (p0/p50/p99, n=1337, 1327)   p50 +0.6 %  p99 +1.3 %
+      pair 3: old 72.0 / 74.5 / 79.6   new 73.2 / 75.5 / 80.7 us (p0/p50/p99, n=1336, 1318)   p50 +1.3 %  p99 +1.4 %
+  an UPDATE, a conjunct keeps all, no row passes
+      UPDATE t SET ts = 0 WHERE acct = 7 AND grp > 0 AND st = 9
+      replies equal: True
+      pair 1: old 716.8 / 819.9 / 903.0   new 712.3 / 838.2 / 910.7 us (p0/p50/p99, n=124, 120)   p50 +2.2 %  p99 +0.9 %
+      pair 2: old 734.1 / 830.0 / 930.5   new 723.7 / 825.0 / 923.9 us (p0/p50/p99, n=121, 121)   p50 -0.6 %  p99 -0.7 %
+      pair 3: old 724.6 / 831.0 / 901.3   new 716.5 / 834.7 / 916.6 us (p0/p50/p99, n=121, 120)   p50 +0.4 %  p99 +1.7 %
+
+CREATE INDEX x ON t (acct, kd) COVERING (grp)
+  covered: a conjunct keeps all
+      SELECT id, ts FROM t WHERE acct = 7 AND grp > 0
+      replies equal: True
+      pair 1: old 1320.9 / 1460.9 / 1674.0   new 1359.8 / 1452.1 / 1653.7 us (p0/p50/p99, n=68, 68)   p50 -0.6 %  p99 -1.2 %
+      pair 2: old 1329.1 / 1439.7 / 1715.0   new 1300.3 / 1481.5 / 1655.9 us (p0/p50/p99, n=69, 68)   p50 +2.9 %  p99 -3.4 %
+      pair 3: old 1358.8 / 1467.1 / 1646.0   new 1254.3 / 1483.4 / 1662.7 us (p0/p50/p99, n=68, 68)   p50 +1.1 %  p99 +1.0 %
+
+CREATE INDEX x ON t (grp, kd, st)
+  EXISTS 2000 x 100, a conjunct keeps all
+      SELECT p.id FROM p WHERE EXISTS (SELECT * FROM t WHERE t.grp = p.id AND t.st >= 0)
+      replies equal: True
+      pair 1: old 2906.9 / 2977.1 / 3197.6   new 2679.7 / 2902.0 / 3104.0 us (p0/p50/p99, n=34, 35)   p50 -2.5 %  p99 -2.9 %
+      pair 2: old 2898.8 / 2970.0 / 3130.6   new 2804.8 / 2894.2 / 3137.3 us (p0/p50/p99, n=34, 35)   p50 -2.6 %  p99 +0.2 %
+      pair 3: old 2894.6 / 2981.8 / 3142.8   new 2792.2 / 2882.3 / 3066.4 us (p0/p50/p99, n=34, 35)   p50 -3.3 %  p99 -2.4 %
+
+loadavg 6.55 10.37 10.03 5/1340 1435094
+Thu Dec 31 12:26:30 AM UTC 2026

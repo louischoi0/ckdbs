@@ -14,6 +14,7 @@
 #include "kds/catalog/well_known.hpp"
 #include "kds/exec/type_literals.hpp"
 #include "kds/parser/fingerprint.hpp"
+#include "kds/parser/plan_clause.hpp"
 
 // The KWP/1 session (`docs/spec/protocol.md`). Every rule is argued on
 // the header; this file is the frames.
@@ -45,6 +46,25 @@ constexpr std::uint8_t kTxnOkRelaxed = 0x1;
 
 wire::WireError Protocol(ProtocolDetail detail, std::string message) {
     return wire::ProtocolError(detail, std::move(message), Severity::kError);
+}
+
+// A vector parameter's bytes, admitted (`exec::AdmitVector`): 4 a dimension, N
+// the description's `type_mod` or, where that is 0, the bytes' own. Both roads
+// of a bind ask here, so one value is refused or taken by both.
+StatusOr<std::string> VectorOf(const wire::BoundParam& param) {
+    const std::span<const std::byte> bytes = *param.bytes;
+    const std::size_t own = bytes.size() / catalog::kVectorElementBytes;
+    const std::size_t dimensions = param.type_mod != 0 ? param.type_mod : own;
+    if (!catalog::IsVectorDimensions(dimensions)) {
+        return Status::InvalidArgument("C_BIND: a vector parameter of " +
+                                       std::to_string(dimensions) + " dimensions, not 1 to " +
+                                       std::to_string(catalog::kMaxVectorDimensions));
+    }
+    auto admitted = exec::AdmitVector(
+        std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+        static_cast<std::uint32_t>(dimensions));
+    if (!admitted.ok()) return admitted.status().WithContext("C_BIND");
+    return admitted;
 }
 
 // ---- A bound parameter as a SQL literal ---------------------------------
@@ -140,6 +160,11 @@ StatusOr<std::string> LiteralOf(const wire::BoundParam& param) {
             return "'" +
                    exec::FormatBytes({reinterpret_cast<const char*>(bytes.data()), bytes.size()}) +
                    "'";
+        case catalog::kTypeValVector: {
+            auto value = VectorOf(param);
+            if (!value.ok()) return value.status();
+            return "'" + exec::FormatVector(value.value()) + "'";
+        }
         case catalog::kTypeValVarchar:
         case catalog::kTypeValChar: {
             std::string text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
@@ -243,10 +268,10 @@ StatusOr<std::string> Substitute(std::string_view sql,
 // the form its substituted literal lexes to - a number through `LiteralOf`'s
 // own spelling, a string from its bytes, so a quote binds - and the text the
 // dispatch is handed, each `?` its literal or, for a string no literal can
-// spell, left a `?`. Null where the text path answers the bind instead: a
-// NULL among the values (a NULL literal is shape, the header's last rule),
-// or a count the kept parse disagrees with, whose refusal is the text
-// path's.
+// spell and a vector held as its bytes, left a `?`. Null where the text path
+// answers the bind instead: a NULL among the values (a NULL literal is shape,
+// the header's last rule), or a count the kept parse disagrees with, whose
+// refusal is the text path's.
 //
 // The `?`s stand at `hole_offsets()`, in marker order, so the text is spans
 // appended and no scan. `Paste`'s space is never owed: a `?` against a `-`
@@ -276,6 +301,19 @@ StatusOr<std::shared_ptr<const parser::BoundStatement>> BindKept(
                 text += '?';
             }
             values.push_back(parser::HoleValueOfString(std::move(value)));
+            continue;
+        }
+        // A vector a write gives a column whole, as its bytes: its text, and the
+        // lexing and the parse of it, cost a write more than the write
+        // (TYPE-AC-001-S0, H5). Anywhere else it is its literal, below.
+        if (param.type_oid == catalog::kTypeValVector && kept->TakesBytes(i)) {
+            auto bytes = VectorOf(param);
+            if (!bytes.ok()) return bytes.status();
+            text += '?';
+            parser::HoleValue value;
+            value.value.type = parser::ValueType::kVector;
+            value.value.str_val = std::move(bytes.value());
+            values.push_back(std::move(value));
             continue;
         }
         // Every other value through its own spelling.
@@ -726,8 +764,14 @@ FrameAction KwpSession::OnParse(std::span<const std::byte> payload, std::vector<
     // session statements, anything that will not lex - and 0 is what a
     // client sees then, which is the same "no pattern" a `sys.patterns`
     // row can never carry (its version pin reserves 0).
-    if (auto fp = parser::FingerprintOf(stmt.sql); fp.has_value()) {
-        stmt.pattern_id = fp->pattern_id;
+    const auto fp = parser::FingerprintOf(stmt.sql);
+    if (fp.has_value()) stmt.pattern_id = fp->pattern_id;
+    // A `?` in a `PLAN` clause is no parameter of the statement's shape, so a
+    // count the fingerprint does not share is what asks for the second read.
+    if (stmt.param_count > (fp.has_value() ? fp->param_count : 0)) {
+        if (Status s = parser::CheckNoBoundCap(stmt.sql); !s.ok()) {
+            return Refuse(out, wire::ErrorFromStatus(s));
+        }
     }
     if (!name->empty()) {
         if (auto kept = parser::KeptParse::Of(stmt.sql); kept.has_value()) {

@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -33,6 +34,7 @@
 #include "kds/base/status.hpp"
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/sched/clock.hpp"
+#include "kds/sched/scheduler.hpp"
 #include "kds/server/page_reclaim.hpp"
 #include "kds/server/superblock_checkpoint_anchor.hpp"
 #include "kds/server/command_dispatcher.hpp"
@@ -42,6 +44,7 @@
 #include "kds/stats/trail_recorder.hpp"
 #include "kds/storage/device_page_store.hpp"
 #include "kds/storage/memory_page_device.hpp"
+#include "kds/storage/varheap_reuse.hpp"
 #include "kds/storage/sim_disk_queue.hpp"
 #include "kds/txn/manager.hpp"
 #include "kds/txn/trx_id.hpp"
@@ -110,6 +113,20 @@ struct SimInstanceOptions {
     // the run-again, under every crash the harness takes.
     bool read_off_reactor = false;
 
+    // **The window over the rows a statement has named** (IO-AF-001, `page.md` §12.1), in
+    // pages; 0 is off. The loop runs it with the switch above, whose device
+    // makes a page wait: every second page asked is there in time.
+    std::uint32_t read_ahead_pages = 0;
+    // **`WARM`'s task, run between statements** (IO-AE-001 H5, H6;
+    // `docs/spec/page.md` §12.3): the instance gets a scheduler over its
+    // manual clock, B-sim **deferred**, and the page device's "would wait",
+    // so a warm the loop issues parks on a read `TurnWarms` completes later
+    // or never. A `SELECT` run by `Dispatch` reads in place beside a queue
+    // that completes later (`MissRefusalAdmitted`). A parked warm is a unit
+    // whose stamp holds the free of an unlinked leaf and of a superseded
+    // value, so under `lock_table` the scheduler publishes this core's word.
+    bool warm = false;
+
     // **The lock family, as a server has it** (DD): a lock table given to the
     // transaction manager and the dispatcher, so a statement whose fence is
     // a row's tuple unit - `PURGE INDEX` - runs here instead of being refused
@@ -155,6 +172,17 @@ struct SimBackupImage {
     std::vector<std::vector<std::byte>> segments;  // first_segment onward, to the stop's
 };
 
+// A log device holding `segments` from `first` onward, synced: a backup's
+// window, or a standby's log directory.
+StatusOr<std::unique_ptr<wal::MemoryLogDevice>> LogDeviceOf(
+    std::uint64_t segment_size, std::uint64_t first,
+    const std::vector<std::vector<std::byte>>& segments);
+
+// A page device holding `image`'s copy as a restore lays it out: page 0 marked
+// owed, the unwritten pages forgotten.
+StatusOr<std::unique_ptr<storage::MemoryPageDevice>> LayOutBackup(
+    const SimInstanceOptions& options, const SimBackupImage& image);
+
 class SimInstance {
 public:
     using Options = SimInstanceOptions;
@@ -164,6 +192,16 @@ public:
     // recovers past the stop or refuses.
     static StatusOr<std::unique_ptr<SimInstance>> CreateFromBackup(Options options,
                                                                    const SimBackupImage& image);
+
+    // **An instance over devices something else wrote**, booted as a restart
+    // boots its own: what a promotion of a standby's volume is (`standby.hpp`).
+    static StatusOr<std::unique_ptr<SimInstance>> CreateOverDevices(
+        Options options, std::unique_ptr<storage::MemoryPageDevice> pages,
+        std::unique_ptr<wal::MemoryLogDevice> log);
+    // The same, not booted: `Reboot` does it, and may be cut and run again.
+    static std::unique_ptr<SimInstance> OverDevices(Options options,
+                                                    std::unique_ptr<storage::MemoryPageDevice> pages,
+                                                    std::unique_ptr<wal::MemoryLogDevice> log);
 
     // **A base backup, taken the way `BackupControl` takes one** (BR-S2,
     // S5): `BackupStart` reads the anchor's durable redo start and pins it
@@ -177,6 +215,17 @@ public:
     Status BackupCopy(std::uint32_t pages);
     StatusOr<SimBackupImage> BackupStop();
     bool backup_open() const noexcept { return backup_.has_value(); }
+
+    // **The WAL archive** (HA-AA-001): from `StartArchive` on, every segment
+    // sealed and durable, as the archiver takes them - before the recycler
+    // can, which waits for it. The first is the segment `from` lies in.
+    void StartArchive(wal::Lsn from);
+    void ArchiveSealed();
+    const std::map<std::uint64_t, std::vector<std::byte>>& archive() const { return archive_; }
+    void StopArchive() {
+        archive_next_.reset();
+        archive_.clear();
+    }
 
     // Fresh devices, fresh database (bootstrap's fresh path).
     static StatusOr<std::unique_ptr<SimInstance>> Create(Options options = {});
@@ -249,6 +298,11 @@ public:
     // cadence's task takes them in across its yields.
     Status RunLiveCheckpoint();
 
+    // **Another core's checkpoint** (HA-AA-001), whole: its begin record
+    // lists no transaction, none of this instance's being that core's, and it
+    // snapshots no assertion, core 0 alone doing so. Its anchor is its own.
+    Status RunPeerCheckpoint();
+
     // Recycling's counts over the instance's life (BC-S4): advances of the
     // durable redo start the recycler was handed, and segments the log
     // device removed. Both survive a reboot; the device does.
@@ -264,6 +318,14 @@ public:
     // BTREE-AB-001 F3: leaves unlinked and freed, across boots.
     std::uint64_t leaves_unlinked() const noexcept { return leaves_unlinked_; }
     std::uint64_t leaves_freed() const noexcept { return leaves_freed_; }
+    std::uint64_t owed_released() const noexcept { return owed_released_; }
+    std::uint64_t varheap_set_back() const noexcept { return varheap_set_back_; }
+    std::uint64_t varheap_handed() const noexcept {
+        return varheap_handed_ + (varheap_reuse_ ? varheap_reuse_->counters().slots_handed : 0);
+    }
+    std::uint64_t varheap_filled() const noexcept {
+        return varheap_filled_ + (varheap_reuse_ ? varheap_reuse_->counters().slots_filled : 0);
+    }
     std::uint64_t segments_recycled() const noexcept { return log_device_->segments_removed(); }
     // Bodies the log's pool handed to creations, over every run of this
     // instance (`pool_bodies`).
@@ -300,6 +362,18 @@ public:
     // tombstones this boot found pending, freed before the harness reads.
     // Null after a boot that skipped recovery.
     server::PageReclaimer* reclaimer() { return reclaimer_ ? &*reclaimer_ : nullptr; }
+    // `SimInstanceOptions::warm`: `reads` of the reads asked for are made, the
+    // clock moves on, and the reactor turns once.
+    void TurnWarms(std::size_t reads);
+    // Every frame a sweep may take, the dirty ones written back first.
+    void EmptyPool();
+    // Page reads the reactor stood still for in every turn, which warms alone
+    // run in: H6 asks for none.
+    std::uint64_t reads_waited_in_turns() const noexcept { return reads_waited_in_turns_; }
+    const server::WarmCounters& warm_counters() const noexcept {
+        return dispatcher_->warm_counters();
+    }
+
     // One bounded step, as core 0's tick runs it (`Expeditor::ReclaimStep`);
     // and every job driven to its end, which the harness owes a reboot
     // before it reads the volume.
@@ -358,6 +432,8 @@ private:
         std::uint32_t copied = 0;
     };
     std::optional<OpenBackup> backup_;
+    std::map<std::uint64_t, std::vector<std::byte>> archive_;
+    std::optional<std::uint64_t> archive_next_;  // null: no archive
     wal::Lsn Pinned(wal::Lsn d) const noexcept {
         return backup_.has_value() ? std::min(d, backup_->image.start) : d;
     }
@@ -375,6 +451,13 @@ private:
     // One boot's start stamps (`sched/unit_stamps.hpp`), where the unlink
     // is on; nothing in them outlives a crash, as nothing in a server's does.
     std::optional<sched::UnitStamps> unit_stamps_;
+    std::optional<txn::OwedValues> owed_values_;  // where a lock table is
+    std::optional<varheap::PageReuse> varheap_reuse_;  // the same
+    std::uint64_t owed_asks_ = 0;
+    std::uint64_t varheap_set_back_ = 0;          // across every boot
+    std::uint64_t varheap_handed_ = 0;            // as the next
+    std::uint64_t varheap_filled_ = 0;            // of the boots before this one
+    std::uint64_t owed_released_ = 0;             // across every boot
     bool last_tear_imaged_ = false;
     std::uint64_t crashes_reviving_segments_ = 0;
     std::uint64_t detach_refusals_ = 0;
@@ -402,6 +485,14 @@ private:
     std::optional<stats::TrailRecorder> trail_recorder_;
     std::optional<stats::CabinStore> cabin_store_;
     std::optional<server::CommandDispatcher> dispatcher_;
+    // `warm`: the reactor its tasks run on. Its tasks go first of all
+    // (`TearDown`), since a parked one borrows the dispatcher.
+    sched::NullIoBackend io_;
+    std::optional<sched::Scheduler> scheduler_;
+    void Turn();
+    // This core's word, as its reactor's iteration publishes it.
+    void PublishUnits();
+    std::uint64_t reads_waited_in_turns_ = 0;
     server::Session session_;
     server::MountRecovery recovery_;
     // **One anchor object per boot** (BF-R12), as `Expeditor` holds one:

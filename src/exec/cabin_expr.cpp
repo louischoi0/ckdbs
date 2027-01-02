@@ -109,6 +109,7 @@ void AppendLiteral(std::string& out, const parser::AstValue& v, bool masked) {
             out += std::to_string(digits.size()) + ":" + digits;
             return;
         }
+        case parser::ValueType::kVector:
         case parser::ValueType::kNull:
         case parser::ValueType::kParam:
             // Refused at compile; never written.
@@ -197,6 +198,12 @@ StatusOr<std::uint16_t> ResolveColumn(const catalog::Schema& schema,
         return Status::InvalidArgument("column '" + name.name + "' was declared NO CABIN" +
                                        At(name.byte_offset));
     }
+    // `[quiet-wrong]` Every column a cabin's key reads comes through here, a
+    // call's arguments too: keyed on a distance between two vectors, its
+    // maintenance would read two spilled values a write.
+    if (found.value()->type_val == catalog::kTypeValVector) {
+        return VectorIsNoKey("a cabin's key", At(name.byte_offset));
+    }
     return static_cast<std::uint16_t>(found.value()->pos);
 }
 
@@ -218,10 +225,11 @@ StatusOr<CabinTerm> CompileCall(const parser::FunctionCall& call, const catalog:
                                        At(call.byte_offset));
     }
     // A Cabin's key runs the entry's row form on the write path; an entry
-    // with a value form alone (`UPPER`, FP-M1) has none to run.
+    // with a value form alone (`UPPER`, FP-M1) has none to run, and one that may
+    // refuse its row (`evaluate_or_refuse`) has no statement to refuse there.
     if (fn->evaluate == nullptr) {
         return Status::NotImplemented("function '" + std::string(fn->name) +
-                                      "' cannot key a cabin: it has no row form" +
+                                      "' cannot key a cabin: it has no row form that answers every row" +
                                       At(call.byte_offset));
     }
     // AQ-R4: `F` runs on the write path, once per row, and its value is
@@ -307,7 +315,9 @@ StatusOr<CabinConjunct> CompileConjunct(const parser::Condition& cond,
 
     if (out.op == parser::CompareOp::kLike) return not_admitted("LIKE", at);
     if (!TakesLiteral(out.op)) return out;
-    if (OrdersIntervals(out.type_val, out.op)) return IntervalHasNoOrder("this comparison", At(at));
+    if (OrdersTheUnordered(out.type_val, out.op)) {
+        return HasNoOrder(out.type_val, "this comparison", At(at));
+    }
 
     out.literal = cond.val;
     if (out.literal.type == parser::ValueType::kNull) {

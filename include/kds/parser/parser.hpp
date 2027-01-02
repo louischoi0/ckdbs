@@ -119,6 +119,9 @@ public:
     // `CREATE VIEW ...` or `DROP VIEW ...`, the whole statement (`ViewStmt`).
     StatusOr<ViewStmt> ParseView();
 
+    // `WARM <relation> WHERE ...`, the whole statement (`WarmStmt`).
+    StatusOr<WarmStmt> ParseWarm();
+
     // One value expression to the end of the text, by a SET value's grammar
     // (BJ-S2's levels): a templated transaction's `CHECK` predicate (GB-S2,
     // `docs/spec/template.md` §4a). The text is the caller's, so every byte
@@ -236,10 +239,18 @@ private:
     // item is an aggregate - neither of which is known here - so the parse
     // stages them and `ParseSelect` decides between `projection` and
     // `agg_items` once both are in hand.
-    Status ParseSelectList(std::vector<SelectItem>& items, bool& star);
+    // `outermost` is a statement's own block, where an item may be a distance
+    // to a constant and, in a text that holds a distance, carry an alias.
+    Status ParseSelectList(std::vector<SelectItem>& items, bool& star, bool outermost);
 
-    // One entry of a select list: a column, or `<agg>( [DISTINCT] col | * )`.
-    StatusOr<SelectItem> ParseSelectItem();
+    // One entry of a select list: a column, or `<agg>( [DISTINCT] col | * )`,
+    // or where `distances` a distance to a constant.
+    StatusOr<SelectItem> ParseSelectItem(bool distances = false);
+    // Whether the text from here on calls a distance by name.
+    bool DistanceAhead() const;
+    // The text from `begin` to the next token, as an unaliased output column
+    // is headed.
+    std::string WrittenFrom(std::uint32_t begin);
 
     // `GROUP BY <col> [, ...]`, with the two words already consumed.
     Status ParseGroupBy(SelectStmt& stmt);
@@ -291,8 +302,8 @@ private:
     StatusOr<BoolExpr> ParseOneCondition(std::uint32_t depth);
 
     // AP-S4's call, its head already read as `head`: `(`, column
-    // arguments, `)`. Whether `head` names a function at all is the
-    // compiler's to answer (exec/functions.hpp).
+    // arguments and a distance's one constant, `)`. Whether `head` names a
+    // function at all is the compiler's to answer (exec/functions.hpp).
     StatusOr<FunctionCall> ParseFunctionCall(ColumnName head);
     // Whether a name just read, with `(` next, is a call this grammar
     // admits in a predicate: unqualified, and not an aggregate's name -
@@ -437,6 +448,7 @@ private:
     std::uint32_t query_depth_ = 0;
     // Set once `ParseLockClause` consumes a `FOR` (`met_lock_clause()`).
     bool met_lock_clause_ = false;
+    bool met_distance_ = false;  // `SelectStmt::distances`
     bool admit_holes_ = false;
     bool admit_null_tests_ = false;
     std::vector<NullTest> null_tests_;

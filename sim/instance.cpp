@@ -150,9 +150,21 @@ Status SimInstance::Boot() {
     leaves_unlinked_seen_ = 0;
     leaves_freed_seen_ = 0;
     unit_stamps_.reset();
-    if (options_.unlink_emptied_leaves) {
+    owed_values_.reset();
+    if (varheap_reuse_.has_value()) {
+        varheap_filled_ += varheap_reuse_->counters().slots_filled;
+        varheap_handed_ += varheap_reuse_->counters().slots_handed;
+    }
+    varheap_reuse_.reset();
+    store_->SetVarHeapReuse(nullptr);
+    if (options_.lock_table) {
+        // What was owed at the crash is leaked, as at a server's restart.
         unit_stamps_.emplace(1U);
         txn_->SetUnitStamps(&*unit_stamps_);
+        owed_values_.emplace(1U);
+        txn_->SetOwedValues(&*owed_values_);
+        varheap_reuse_.emplace(1U);
+        store_->SetVarHeapReuse(&*varheap_reuse_);
     }
 
     // The advisory features, wired exactly as Expeditor::Open wires them
@@ -161,7 +173,7 @@ Status SimInstance::Boot() {
     if (options_.waystone) trail_recorder_.emplace(boot_->catalog, *store_, &clock_);
 
     dispatcher_.emplace(boot_->superblock, boot_->catalog, *store_, /*log=*/nullptr,
-                        /*clock=*/nullptr, wal_.get(), options_.durability,
+                        options_.warm ? &clock_ : nullptr, wal_.get(), options_.durability,
                         exec::Budget(),
                         trail_recorder_ ? &*trail_recorder_ : nullptr,
                         /*replay_enabled=*/options_.waystone,
@@ -172,8 +184,8 @@ Status SimInstance::Boot() {
     dispatcher_->SetHeapSpace(&dispatcher_->heap_space());
     if (options_.unlink_emptied_leaves) {
         dispatcher_->SetUnlinkEmptiedLeaves(true);
-        dispatcher_->SetUnitStamps(&*unit_stamps_);
     }
+    if (unit_stamps_.has_value()) dispatcher_->SetUnitStamps(&*unit_stamps_);
     if (options_.index_purge_driver) {
         // The driver's signal is the process's relation statistics, which a
         // server's restart empties: emptied here at every boot, so a pass is
@@ -183,12 +195,24 @@ Status SimInstance::Boot() {
         dispatcher_->EnableIndexPurgeDriver(/*min_writes=*/1);
     }
     session_ = server::Session();
+    store_->SetReadAhead(options_.read_ahead_pages);
     if (options_.read_off_reactor) {
         // DE-Q12. The mode outlives a crash - it is the device's - and is set
         // again here so a reboot's first statement meets it too.
         page_device_->SetNoWait(storage::MemoryPageDevice::NoWait::kUntilWarmed);
         disk_queue_.emplace(*page_device_, /*seed=*/0, /*deferred=*/false);
         dispatcher_->set_disk_queue(&*disk_queue_);
+    }
+
+    if (options_.warm) {
+        page_device_->SetNoWait(storage::MemoryPageDevice::NoWait::kUntilWarmed);
+        disk_queue_.emplace(*page_device_, /*seed=*/0, /*deferred=*/true);
+        dispatcher_->set_disk_queue(&*disk_queue_);
+        scheduler_.emplace(clock_, io_);
+        if (unit_stamps_.has_value()) scheduler_->AttachUnitStamps(&*unit_stamps_, /*core=*/0);
+        dispatcher_->set_scheduler(&*scheduler_);
+        // Past the widest a server takes: a turn is 100 us of this clock.
+        dispatcher_->warm_rate().Set(1'000'000);
     }
 
     // Assertion enforcement and the completion checkpoint, in the expeditor's
@@ -244,7 +268,23 @@ Status SimInstance::Boot() {
     return Status::OK();
 }
 
+void SimInstance::StartArchive(wal::Lsn from) {
+    archive_.clear();
+    archive_next_ = from / log_device_->segment_size();
+}
+
+void SimInstance::ArchiveSealed() {
+    if (!archive_next_.has_value() || wal_ == nullptr) return;
+    const std::uint64_t size = log_device_->segment_size();
+    for (; *archive_next_ < wal_->durable_lsn() / size; ++*archive_next_) {
+        std::vector<std::byte> bytes(size);
+        if (!log_device_->ReadAt(*archive_next_, 0, bytes).ok()) return;
+        archive_[*archive_next_] = std::move(bytes);
+    }
+}
+
 void SimInstance::Recycle(wal::Lsn durable_redo_start) {
+    ArchiveSealed();
     durable_redo_start = Pinned(durable_redo_start);  // an open backup's start
     ++recycles_;
     if (recycles_ % 4 != 0) {
@@ -288,15 +328,26 @@ Status SimInstance::ReclaimStep() {
         if (!owed.ok()) return owed.status();
     }
     // And the unlinked leaves' free (BTREE-AB-001 Q5 (a')). Between
-    // statements nothing runs on the harness's one core, so its word is the
-    // counter, as a reactor's iteration publishes it.
+    // statements nothing runs on the harness's one core but a parked `WARM`,
+    // so its word is the counter or that warm's stamp (`PublishUnits`).
     if (unit_stamps_.has_value() && anchor_.has_value()) {
-        unit_stamps_->PublishUnits(0, unit_stamps_->Now());
+        PublishUnits();
         auto freed = exec::FreePendingLeaves(*store_, dispatcher_->retire_queue(), &*unit_stamps_,
                                              Pinned(anchor_->durable_redo_start()), wal_.get());
         if (!freed.ok()) return freed.status();
     }
     CountLeaves();
+    // And the superseded values (VHEAP-AA-001), against the same word. Once in
+    // sixteen: a slot is handed over where an append of its length came since the
+    // step before, and between two statements none does.
+    if (owed_values_.has_value() && ++owed_asks_ % 16 == 0) {
+        PublishUnits();
+        const std::uint64_t before = owed_values_->counters().released.values;
+        const std::uint64_t set_back = varheap_reuse_->counters().set_back;
+        if (auto owed = dispatcher_->StepOwedRelease(64); !owed.ok()) return owed.status();
+        owed_released_ += owed_values_->counters().released.values - before;
+        varheap_set_back_ += varheap_reuse_->counters().set_back - set_back;
+    }
     // And the unasked index purge (DW), where the seed runs one.
     if (const exec::IndexPurgeDriver* driver = dispatcher_->index_purge_driver()) {
         dispatcher_->QueueIndexPurges();
@@ -307,6 +358,34 @@ Status SimInstance::ReclaimStep() {
     }
     if (!reclaimer_.has_value() || reclaim_counters_.pending.load() == 0) return Status::OK();
     return reclaimer_->Step(Pinned(anchor_->durable_redo_start()));
+}
+
+void SimInstance::PublishUnits() {
+    if (scheduler_.has_value()) {
+        Turn();  // the reactor publishes, a parked warm's stamp counted
+    } else {
+        unit_stamps_->PublishUnits(0, unit_stamps_->Now());
+    }
+}
+
+void SimInstance::TurnWarms(std::size_t reads) {
+    for (; reads > 0 && disk_queue_->CompleteOne(); --reads) {
+    }
+    clock_.Advance(100'000);  // half a warm's back-off
+    Turn();
+}
+
+void SimInstance::EmptyPool() {
+    const std::size_t all = options_.buffer_pool_frames;
+    (void)store_->EvictColdFrames(all);
+    // A refused write leaves its frame dirty and resident, as a tick's does.
+    if (store_->DrainDirtyEvictionQueue().ok()) (void)store_->EvictColdFrames(all);
+}
+
+void SimInstance::Turn() {
+    const std::uint64_t before = page_device_->waited_reads();
+    scheduler_->RunOnce();
+    reads_waited_in_turns_ += page_device_->waited_reads() - before;
 }
 
 StatusOr<server::VolumeCensus> SimInstance::RunCensus() {
@@ -349,6 +428,13 @@ Status SimInstance::RunLiveCheckpoint() {
     wal::Checkpointer checkpointer(*wal_, target, *txn_, *anchor_);
     checkpointer.SetAssertionSource(&dispatcher_->assertions());
     return checkpointer.RunToCompletion();
+}
+
+Status SimInstance::RunPeerCheckpoint() {
+    storage::PageStoreCheckpointTarget target(*store_);
+    wal::NoActiveTransactions none;
+    wal::InMemoryCheckpointAnchor anchor;
+    return wal::Checkpointer(*wal_, target, none, anchor).RunToCompletion();
 }
 
 namespace {
@@ -405,6 +491,11 @@ void SimInstance::TearDown() {
     reclaimer_.reset();
     reclaim_counters_.Reset();
     anchor_.reset();
+    if (scheduler_.has_value()) {
+        scheduler_->DiscardTasks();
+        dispatcher_->set_scheduler(nullptr);
+        scheduler_.reset();
+    }
     dispatcher_.reset();
     disk_queue_.reset();
     trail_recorder_.reset();
@@ -588,48 +679,67 @@ StatusOr<SimBackupImage> SimInstance::BackupStop() {
     return taken;
 }
 
-StatusOr<std::unique_ptr<SimInstance>> SimInstance::CreateFromBackup(Options options,
-                                                                     const SimBackupImage& image) {
-    std::unique_ptr<SimInstance> instance(new SimInstance());
-    instance->options_ = options;
-    auto page_device = storage::MemoryPageDevice::Create(options.extent_pages,
-                                                         options.initial_pages);
-    if (!page_device.ok()) return page_device.status();
-    instance->page_device_ = std::move(page_device.value());
-    if (Status s = instance->page_device_->EnsureCapacity(image.pages); !s.ok()) return s;
-    if (Status s = instance->page_device_->WritePageRun(0, image.pages, image.data); !s.ok()) {
-        return s;
-    }
-    if (Status s = instance->page_device_->Sync(); !s.ok()) return s;
-
-    auto log_device = wal::MemoryLogDevice::Create(options.wal_segment_bytes);
-    if (!log_device.ok()) return log_device.status();
-    instance->log_device_ = std::move(log_device.value());
-    wal::MemoryLogDevice& log = *instance->log_device_;
-    // Numbered from 0, as the device numbers them; the ones below the start
-    // are created empty and detached, so the live run begins at the start.
-    const std::uint64_t last = image.first_segment + image.segments.size();
-    for (std::uint64_t seg = 0; seg < last; ++seg) {
+StatusOr<std::unique_ptr<wal::MemoryLogDevice>> LogDeviceOf(
+    std::uint64_t segment_size, std::uint64_t first,
+    const std::vector<std::vector<std::byte>>& segments) {
+    auto created = wal::MemoryLogDevice::Create(segment_size);
+    if (!created.ok()) return created.status();
+    wal::MemoryLogDevice& log = *created.value();
+    // Numbered from 0, as the device numbers them; the ones below the first
+    // are created empty and detached, so the live run begins at it.
+    for (std::uint64_t seg = 0; seg < first + segments.size(); ++seg) {
         if (Status s = log.CreateSegment(seg); !s.ok()) return s;
-        if (seg >= image.first_segment) {
-            if (Status s = log.WriteAt(seg, 0, image.segments[seg - image.first_segment]);
-                !s.ok()) {
-                return s;
-            }
-        }
+        if (seg < first) continue;
+        if (Status s = log.WriteAt(seg, 0, segments[seg - first]); !s.ok()) return s;
     }
     if (Status s = log.Sync(); !s.ok()) return s;
-    if (image.first_segment > 0) {
-        if (Status s = log.DetachBelow(image.first_segment); !s.ok()) return s;
+    if (first > 0) {
+        if (Status s = log.DetachBelow(first); !s.ok()) return s;
         if (Status s = log.ReclaimDetached(); !s.ok()) return s;
     }
+    return created;
+}
+
+StatusOr<std::unique_ptr<storage::MemoryPageDevice>> LayOutBackup(
+    const SimInstanceOptions& options, const SimBackupImage& image) {
+    auto device = storage::MemoryPageDevice::Create(options.extent_pages, options.initial_pages);
+    if (!device.ok()) return device.status();
+    if (Status s = device.value()->EnsureCapacity(image.pages); !s.ok()) return s;
+    if (Status s = device.value()->WritePageRun(0, image.pages, image.data); !s.ok()) return s;
+    if (Status s = device.value()->Sync(); !s.ok()) return s;
     // `LayOutRestore`'s preparation; the mount's discard is `Boot`'s, as
     // at every mount (`restore.hpp`).
-    if (Status s = server::PrepareRestoredVolume(*instance->page_device_,
+    if (Status s = server::PrepareRestoredVolume(*device.value(),
                                                  {image.start, image.stop, image.backup_id});
         !s.ok()) {
         return s;
     }
+    return device;
+}
+
+StatusOr<std::unique_ptr<SimInstance>> SimInstance::CreateFromBackup(Options options,
+                                                                     const SimBackupImage& image) {
+    auto pages = LayOutBackup(options, image);
+    if (!pages.ok()) return pages.status();
+    auto log = LogDeviceOf(options.wal_segment_bytes, image.first_segment, image.segments);
+    if (!log.ok()) return log.status();
+    return CreateOverDevices(options, std::move(pages.value()), std::move(log.value()));
+}
+
+std::unique_ptr<SimInstance> SimInstance::OverDevices(
+    Options options, std::unique_ptr<storage::MemoryPageDevice> pages,
+    std::unique_ptr<wal::MemoryLogDevice> log) {
+    std::unique_ptr<SimInstance> instance(new SimInstance());
+    instance->options_ = options;
+    instance->page_device_ = std::move(pages);
+    instance->log_device_ = std::move(log);
+    return instance;
+}
+
+StatusOr<std::unique_ptr<SimInstance>> SimInstance::CreateOverDevices(
+    Options options, std::unique_ptr<storage::MemoryPageDevice> pages,
+    std::unique_ptr<wal::MemoryLogDevice> log) {
+    auto instance = OverDevices(options, std::move(pages), std::move(log));
     if (Status s = instance->Boot(); !s.ok()) return s;
     return instance;
 }

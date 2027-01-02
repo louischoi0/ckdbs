@@ -1,0 +1,236 @@
+N 384
+   ['plan_clause=PLAN (ACCESS d INDEX d_tenant (RANGE))', 'step 0 IndexRange d opens=1 examined=200 matched=200 sel=100% pages=201 spills=200 vector_pages=200 index_scanned=200 index_resolved=200 ahead_asked=187 ahead_resident=0', 'DB time 22.85 ms = CPU 1.46 + io.page_read 1.96 + io.var_heap_read 19.43']
+   ['plan_clause=PLAN (ACCESS d INDEX d_tenant (RANGE))', 'step 0 IndexRange d opens=1 examined=1000 matched=1000 sel=100% pages=1001 spills=1000 vector_pages=1000 index_scanned=1000 index_resolved=1000 ahead_asked=810 ahead_resident=46', 'DB time 101.12 ms = CPU 4.60 + io.page_read 3.35 + io.var_heap_read 93.17']
+N 768
+   ['plan_clause=PLAN (ACCESS d INDEX d_tenant (RANGE))', 'step 0 IndexRange d opens=1 examined=200 matched=200 sel=100% pages=201 spills=200 vector_pages=200 index_scanned=200 index_resolved=200 ahead_asked=190 ahead_resident=0', 'DB time 22.70 ms = CPU 1.53 + io.page_read 2.18 + io.var_heap_read 18.99']
+   ['plan_clause=PLAN (ACCESS d INDEX d_tenant (RANGE))', 'step 0 IndexRange d opens=1 examined=1000 matched=1000 sel=100% pages=1001 spills=1000 vector_pages=1000 index_scanned=1000 index_resolved=1000 ahead_asked=811 ahead_resident=49', 'DB time 106.72 ms = CPU 4.86 + io.page_read 3.36 + io.var_heap_read 98.50']
+N 1536
+   ['plan_clause=PLAN (ACCESS d INDEX d_tenant (RANGE))', 'step 0 IndexRange d opens=1 examined=200 matched=200 sel=100% pages=201 spills=200 vector_pages=200 index_scanned=200 index_resolved=200 ahead_asked=192 ahead_resident=0', 'DB time 23.27 ms = CPU 1.89 + io.page_read 2.16 + io.var_heap_read 19.22']
+   ['plan_clause=PLAN (ACCESS d INDEX d_tenant (RANGE))', 'step 0 IndexRange d opens=1 examined=1000 matched=1000 sel=100% pages=1001 spills=1000 vector_pages=1000 index_scanned=1000 index_resolved=1000 ahead_asked=811 ahead_resident=49', 'DB time 101.43 ms = CPU 4.73 + io.page_read 3.27 + io.var_heap_read 93.43']
+
+cold N 1536
+  run      10    1,708.3 tps  us 417/505/545/692/837/1,324 of 3418, p99 by round 797, 874  cpu 237 us  reads a row 2.02
+        sampled WAITING/io.var_heap_read/User I/O 67 %, RUNNABLE/cpu.on_cpu/CPU 33 % of 6; cpu.on_cpu/CPU 163 us, io.var_heap_read/User I/O 144 us, io.page_read/User I/O 143 us, sched.run_queue/Scheduler 1 us
+  run      20    1,130.3 tps  us 324/788/844/1,028/1,201/1,511 of 2261, p99 by round 1,155, 1,235  cpu 331 us  reads a row 2.03
+        sampled WAITING/io.var_heap_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 % of 6; io.var_heap_read/User I/O 310 us, cpu.on_cpu/CPU 247 us, io.page_read/User I/O 199 us, sched.run_queue/Scheduler 1 us
+  run      30      955.1 tps  us 770/936/995/1,222/1,864/2,594 of 1912, p99 by round 1,882, 1,812  cpu 413 us  reads a row 2.04
+        sampled WAITING/io.var_heap_read/User I/O 67 %, RUNNABLE/cpu.on_cpu/CPU 33 % of 6; io.var_heap_read/User I/O 399 us, cpu.on_cpu/CPU 309 us, io.page_read/User I/O 171 us, sched.run_queue/Scheduler 1 us
+  run      40      768.6 tps  us 1,008/1,165/1,242/1,553/2,233/2,750 of 1538, p99 by round 2,180, 2,316  cpu 510 us  reads a row 2.04
+        sampled WAITING/io.var_heap_read/User I/O 80 %, RUNNABLE/cpu.on_cpu/CPU 20 % of 5; io.var_heap_read/User I/O 569 us, cpu.on_cpu/CPU 394 us, io.page_read/User I/O 209 us, sched.run_queue/Scheduler 1 us
+  run      70      440.2 tps  us 1,526/1,979/2,135/2,898/3,917/4,512 of 1762, p99 by round 3,921, 3,824  cpu 791 us  reads a row 2.04
+        sampled WAITING/io.var_heap_read/User I/O 75 %, RUNNABLE/cpu.on_cpu/CPU 25 % of 4; io.var_heap_read/User I/O 925 us, cpu.on_cpu/CPU 636 us, io.page_read/User I/O 295 us, sched.run_queue/Scheduler 1 us
+  run     100      331.7 tps  us 2,245/2,662/2,867/3,901/4,667/5,738 of 1328, p99 by round 4,347, 4,748  cpu 1,064 us  reads a row 2.04
+        sampled WAITING/io.var_heap_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 % of 6; io.var_heap_read/User I/O 1,441 us, cpu.on_cpu/CPU 854 us, io.page_read/User I/O 306 us, sched.run_queue/Scheduler 1 us
+  run     130      281.0 tps  us 2,709/3,254/3,411/4,260/5,049/6,010 of 1125, p99 by round 4,931, 5,176  cpu 1,321 us  reads a row 2.04
+        sampled WAITING/io.var_heap_read/User I/O 80 %, RUNNABLE/cpu.on_cpu/CPU 20 % of 5; io.var_heap_read/User I/O 2,011 us, cpu.on_cpu/CPU 1,018 us, io.page_read/User I/O 523 us, sched.run_queue/Scheduler 1 us
+  run     160      240.4 tps  us 1,663/3,834/4,004/4,811/5,793/7,238 of 963, p99 by round 5,566, 6,127  cpu 1,583 us  reads a row 2.04
+        sampled WAITING/io.var_heap_read/User I/O 100 % of 5; io.var_heap_read/User I/O 2,032 us, cpu.on_cpu/CPU 1,295 us, io.page_read/User I/O 388 us, sched.run_queue/Scheduler 1 us
+  run     190      211.1 tps  us 3,910/4,358/4,570/5,620/6,216/7,295 of 845, p99 by round 6,018, 6,228  cpu 1,851 us  reads a row 2.04
+        sampled WAITING/io.var_heap_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 % of 6; io.var_heap_read/User I/O 2,539 us, cpu.on_cpu/CPU 1,493 us, io.page_read/User I/O 394 us, sched.run_queue/Scheduler 1 us
+  run     220      182.4 tps  us 4,340/5,042/5,308/6,395/6,961/8,586 of 731, p99 by round 6,813, 6,978  cpu 2,098 us  reads a row 2.04
+        sampled WAITING/io.var_heap_read/User I/O 100 % of 6; io.var_heap_read/User I/O 3,286 us, cpu.on_cpu/CPU 1,667 us, io.page_read/User I/O 638 us, sched.run_queue/Scheduler 2 us
+  run     250      156.3 tps  us 2,509/5,814/6,239/7,533/7,979/8,292 of 626, p99 by round 7,725, 8,068  cpu 2,321 us  reads a row 2.04
+        sampled WAITING/io.var_heap_read/User I/O 67 %, RUNNABLE/cpu.on_cpu/CPU 33 % of 6; io.var_heap_read/User I/O 3,445 us, cpu.on_cpu/CPU 1,912 us, io.page_read/User I/O 551 us, sched.run_queue/Scheduler 2 us
+  run     280      141.1 tps  us 5,889/6,490/6,938/8,356/9,065/10,028 of 566, p99 by round 8,912, 9,304  cpu 2,619 us  reads a row 2.05
+        sampled WAITING/io.var_heap_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 % of 6; io.var_heap_read/User I/O 3,523 us, cpu.on_cpu/CPU 2,168 us, io.page_read/User I/O 641 us, sched.run_queue/Scheduler 2 us
+  run     310      131.9 tps  us 6,338/7,053/7,451/8,651/9,309/9,735 of 529, p99 by round 8,984, 9,604  cpu 2,874 us  reads a row 2.05
+        sampled WAITING/io.var_heap_read/User I/O 67 %, RUNNABLE/cpu.on_cpu/CPU 33 % of 6; io.var_heap_read/User I/O 4,390 us, cpu.on_cpu/CPU 2,341 us, io.page_read/User I/O 810 us, sched.run_queue/Scheduler 2 us
+  run     350      119.8 tps  us 7,124/7,829/8,202/9,341/10,059/10,539 of 481, p99 by round 9,374, 10,315  cpu 3,220 us  reads a row 2.04
+        sampled WAITING/io.var_heap_read/User I/O 100 % of 6; io.var_heap_read/User I/O 4,864 us, cpu.on_cpu/CPU 2,550 us, io.page_read/User I/O 1,084 us, sched.run_queue/Scheduler 2 us
+  run   1,000       42.5 tps  us 21,212/22,752/23,401/25,149/26,392/26,772 of 171, p99 by round 26,089, 26,772  cpu 8,630 us  reads a row 1.94
+        sampled WAITING/io.var_heap_read/User I/O 86 %, RUNNABLE/cpu.on_cpu/CPU 14 % of 7; io.var_heap_read/User I/O 13,028 us, cpu.on_cpu/CPU 6,793 us, io.page_read/User I/O 3,146 us, sched.run_queue/Scheduler 2 us
+  line  1,000       42.6 tps  us 20,675/22,630/23,287/25,450/27,430/27,822 of 171, p99 by round 26,093, 27,822  cpu 8,525 us  reads a row 1.94
+        sampled WAITING/io.var_heap_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 % of 6; io.var_heap_read/User I/O 12,878 us, cpu.on_cpu/CPU 6,847 us, io.page_read/User I/O 3,096 us, sched.run_queue/Scheduler 2 us
+  p99 under 1 ms: to 10 rows, in every round and at every smaller count; the largest count under it pooled 10
+  p99 under 5 ms: to 100 rows, in every round and at every smaller count; the largest count under it pooled 100
+  p99 under 10 ms: to 310 rows, in every round and at every smaller count; the largest count under it pooled 310
+
+cold N 384
+  run      10    2,370.6 tps  us 294/367/393/491/699/925 of 4743, p99 by round 814, 567  cpu 137 us  reads a row 2.24
+        sampled RUNNABLE/cpu.on_cpu/CPU 67 %, WAITING/io.var_heap_read/User I/O 33 % of 6; io.page_read/User I/O 136 us, io.var_heap_read/User I/O 128 us, cpu.on_cpu/CPU 100 us, sched.run_queue/Scheduler 1 us
+  run      20    1,495.3 tps  us 476/584/624/810/984/1,383 of 2992, p99 by round 974, 991  cpu 239 us  reads a row 2.24
+        sampled RUNNABLE/cpu.on_cpu/CPU 50 %, WAITING/io.var_heap_read/User I/O 50 % of 6; io.var_heap_read/User I/O 252 us, cpu.on_cpu/CPU 182 us, io.page_read/User I/O 150 us, sched.run_queue/Scheduler 1 us
+  run      30    1,144.7 tps  us 590/765/838/1,060/1,400/2,034 of 2291, p99 by round 1,647, 1,182  cpu 328 us  reads a row 2.25
+        sampled WAITING/io.var_heap_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 % of 6; io.var_heap_read/User I/O 315 us, cpu.on_cpu/CPU 255 us, io.page_read/User I/O 195 us, sched.run_queue/Scheduler 1 us
+  run      40      897.9 tps  us 793/967/1,056/1,414/2,309/2,925 of 1797, p99 by round 2,396, 1,969  cpu 426 us  reads a row 2.25
+        sampled WAITING/io.var_heap_read/User I/O 80 %, RUNNABLE/cpu.on_cpu/CPU 20 % of 5; io.var_heap_read/User I/O 522 us, cpu.on_cpu/CPU 320 us, io.page_read/User I/O 293 us, sched.run_queue/Scheduler 1 us
+  run     100      420.8 tps  us 1,821/2,124/2,230/3,306/4,147/4,842 of 1684, p99 by round 4,262, 3,988  cpu 974 us  reads a row 2.25
+        sampled WAITING/io.var_heap_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 % of 6; io.var_heap_read/User I/O 1,051 us, cpu.on_cpu/CPU 747 us, io.page_read/User I/O 279 us, sched.run_queue/Scheduler 1 us
+  run     130      342.4 tps  us 2,378/2,664/2,756/3,685/4,585/5,272 of 1371, p99 by round 4,773, 4,354  cpu 1,220 us  reads a row 2.25
+        sampled WAITING/io.var_heap_read/User I/O 57 %, RUNNABLE/cpu.on_cpu/CPU 43 % of 7; io.var_heap_read/User I/O 1,304 us, cpu.on_cpu/CPU 971 us, io.page_read/User I/O 373 us, sched.run_queue/Scheduler 2 us
+  run     160      301.5 tps  us 2,731/3,056/3,172/3,987/4,841/5,744 of 1207, p99 by round 4,841, 4,915  cpu 1,490 us  reads a row 2.25
+        sampled WAITING/io.var_heap_read/User I/O 67 %, RUNNABLE/cpu.on_cpu/CPU 33 % of 6; io.var_heap_read/User I/O 1,519 us, cpu.on_cpu/CPU 1,150 us, io.page_read/User I/O 420 us, sched.run_queue/Scheduler 1 us
+  run     190      249.6 tps  us 3,260/3,684/3,822/4,764/5,107/5,968 of 999, p99 by round 5,175, 5,099  cpu 1,707 us  reads a row 2.26
+        sampled WAITING/io.var_heap_read/User I/O 67 %, RUNNABLE/cpu.on_cpu/CPU 33 % of 6; io.var_heap_read/User I/O 1,827 us, cpu.on_cpu/CPU 1,363 us, io.page_read/User I/O 510 us, sched.run_queue/Scheduler 1 us
+  run     220      217.6 tps  us 3,881/4,252/4,407/5,310/5,815/6,728 of 872, p99 by round 5,502, 5,932  cpu 1,949 us  reads a row 2.25
+        sampled WAITING/io.var_heap_read/User I/O 100 % of 6; io.var_heap_read/User I/O 2,250 us, cpu.on_cpu/CPU 1,563 us, io.page_read/User I/O 587 us, sched.run_queue/Scheduler 1 us
+  run     280      176.6 tps  us 4,760/5,321/5,510/6,419/6,876/7,404 of 707, p99 by round 6,745, 6,937  cpu 2,520 us  reads a row 2.25
+        sampled WAITING/io.var_heap_read/User I/O 100 % of 6; io.var_heap_read/User I/O 2,741 us, cpu.on_cpu/CPU 2,079 us, io.page_read/User I/O 548 us, sched.run_queue/Scheduler 2 us
+  run     320      157.8 tps  us 5,459/5,952/6,179/7,027/7,475/9,519 of 632, p99 by round 7,415, 7,636  cpu 2,809 us  reads a row 2.25
+        sampled WAITING/io.var_heap_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 % of 6; io.var_heap_read/User I/O 3,576 us, cpu.on_cpu/CPU 2,300 us, io.page_read/User I/O 805 us, sched.run_queue/Scheduler 2 us
+  run     360      141.2 tps  us 6,057/6,681/6,899/8,124/8,960/10,126 of 566, p99 by round 8,233, 9,262  cpu 3,223 us  reads a row 2.25
+        sampled WAITING/io.var_heap_read/User I/O 100 % of 6; io.var_heap_read/User I/O 3,586 us, cpu.on_cpu/CPU 2,640 us, io.page_read/User I/O 689 us, sched.run_queue/Scheduler 2 us
+  run     400      124.0 tps  us 6,620/7,466/7,914/9,257/9,896/11,518 of 497, p99 by round 9,582, 10,064  cpu 3,531 us  reads a row 2.25
+        sampled WAITING/io.var_heap_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 % of 6; io.var_heap_read/User I/O 3,826 us, cpu.on_cpu/CPU 2,922 us, io.page_read/User I/O 691 us, sched.run_queue/Scheduler 1 us
+  run     450      111.9 tps  us 7,949/8,543/8,831/9,604/10,093/10,887 of 448, p99 by round 9,840, 10,145  cpu 3,896 us  reads a row 2.25
+        sampled WAITING/io.var_heap_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 % of 6; io.var_heap_read/User I/O 4,622 us, cpu.on_cpu/CPU 3,286 us, io.page_read/User I/O 1,015 us, sched.run_queue/Scheduler 2 us
+  run   1,000       47.1 tps  us 18,643/20,200/21,004/23,658/24,322/24,360 of 189, p99 by round 24,360, 23,199  cpu 8,465 us  reads a row 2.14
+        sampled WAITING/io.var_heap_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 % of 6; io.var_heap_read/User I/O 10,698 us, cpu.on_cpu/CPU 6,844 us, io.page_read/User I/O 2,801 us, sched.run_queue/Scheduler 3 us
+  line  1,000       46.1 tps  us 18,733/20,532/21,556/23,844/26,164/27,831 of 186, p99 by round 27,831, 24,210  cpu 8,208 us  reads a row 2.14
+        sampled WAITING/io.var_heap_read/User I/O 100 % of 6; io.var_heap_read/User I/O 10,579 us, cpu.on_cpu/CPU 6,884 us, io.page_read/User I/O 3,082 us, sched.run_queue/Scheduler 3 us
+  p99 under 1 ms: to 20 rows, in every round and at every smaller count; the largest count under it pooled 20
+  p99 under 5 ms: to 160 rows, in every round and at every smaller count; the largest count under it pooled 160
+  p99 under 10 ms: to 360 rows, in every round and at every smaller count; the largest count under it pooled 400
+
+cold N 768
+  run      10    1,926.7 tps  us 372/455/485/598/738/1,504 of 3855, p99 by round 726, 759  cpu 174 us  reads a row 2.08
+        sampled WAITING/io.var_heap_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 % of 6; io.page_read/User I/O 159 us, io.var_heap_read/User I/O 152 us, cpu.on_cpu/CPU 123 us, sched.run_queue/Scheduler 1 us
+  run      20    1,183.9 tps  us 564/757/805/989/1,194/1,446 of 2369, p99 by round 1,172, 1,200  cpu 272 us  reads a row 2.09
+        sampled WAITING/io.var_heap_read/User I/O 67 %, RUNNABLE/cpu.on_cpu/CPU 33 % of 6; io.var_heap_read/User I/O 359 us, cpu.on_cpu/CPU 201 us, io.page_read/User I/O 189 us, sched.run_queue/Scheduler 1 us
+  run      30      990.8 tps  us 707/902/961/1,200/1,625/1,911 of 1983, p99 by round 1,739, 1,485  cpu 360 us  reads a row 2.10
+        sampled WAITING/io.var_heap_read/User I/O 67 %, RUNNABLE/cpu.on_cpu/CPU 33 % of 6; io.var_heap_read/User I/O 438 us, cpu.on_cpu/CPU 270 us, io.page_read/User I/O 195 us, sched.run_queue/Scheduler 1 us
+  run      40      759.6 tps  us 915/1,180/1,258/1,586/2,273/2,661 of 1520, p99 by round 2,281, 2,211  cpu 448 us  reads a row 2.10
+        sampled RUNNABLE/cpu.on_cpu/CPU 67 %, WAITING/io.var_heap_read/User I/O 33 % of 6; io.var_heap_read/User I/O 648 us, cpu.on_cpu/CPU 338 us, io.page_read/User I/O 207 us, sched.run_queue/Scheduler 1 us
+  run     100      334.2 tps  us 2,328/2,754/2,887/3,388/4,371/5,099 of 1337, p99 by round 4,371, 4,380  cpu 1,000 us  reads a row 2.09
+        sampled WAITING/io.var_heap_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 % of 6; io.var_heap_read/User I/O 1,629 us, cpu.on_cpu/CPU 767 us, io.page_read/User I/O 326 us, sched.run_queue/Scheduler 2 us
+  run     130      258.1 tps  us 3,054/3,554/3,725/4,463/5,803/6,779 of 1033, p99 by round 4,844, 6,357  cpu 1,270 us  reads a row 2.09
+        sampled WAITING/io.var_heap_read/User I/O 67 %, RUNNABLE/cpu.on_cpu/CPU 33 % of 6; io.var_heap_read/User I/O 2,063 us, cpu.on_cpu/CPU 982 us, io.page_read/User I/O 415 us, sched.run_queue/Scheduler 2 us
+  run     160      224.5 tps  us 3,574/4,128/4,295/5,205/5,715/6,324 of 899, p99 by round 5,957, 5,451  cpu 1,509 us  reads a row 2.10
+        sampled WAITING/io.var_heap_read/User I/O 100 % of 6; io.var_heap_read/User I/O 2,499 us, cpu.on_cpu/CPU 1,181 us, io.page_read/User I/O 539 us, sched.run_queue/Scheduler 1 us
+  run     190      194.9 tps  us 4,300/4,786/4,971/5,928/6,645/7,435 of 781, p99 by round 6,603, 6,829  cpu 1,778 us  reads a row 2.10
+        sampled WAITING/io.var_heap_read/User I/O 100 % of 6; io.var_heap_read/User I/O 3,237 us, cpu.on_cpu/CPU 1,342 us, io.page_read/User I/O 784 us, sched.run_queue/Scheduler 2 us
+  run     220      167.8 tps  us 4,943/5,532/5,790/7,024/7,492/7,864 of 672, p99 by round 7,322, 7,606  cpu 2,035 us  reads a row 2.10
+        sampled WAITING/io.var_heap_read/User I/O 100 % of 6; io.var_heap_read/User I/O 3,370 us, cpu.on_cpu/CPU 1,614 us, io.page_read/User I/O 599 us, sched.run_queue/Scheduler 1 us
+  run     250      150.4 tps  us 5,435/6,207/6,504/7,548/8,312/8,994 of 603, p99 by round 8,460, 7,943  cpu 2,280 us  reads a row 2.10
+        sampled WAITING/io.var_heap_read/User I/O 67 %, RUNNABLE/cpu.on_cpu/CPU 33 % of 6; io.var_heap_read/User I/O 3,959 us, cpu.on_cpu/CPU 1,851 us, io.page_read/User I/O 665 us, sched.run_queue/Scheduler 2 us
+  run     290      129.7 tps  us 6,372/7,238/7,595/8,550/9,092/10,254 of 520, p99 by round 9,092, 9,171  cpu 2,620 us  reads a row 2.11
+        sampled WAITING/io.var_heap_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 % of 6; io.var_heap_read/User I/O 4,855 us, cpu.on_cpu/CPU 2,119 us, io.page_read/User I/O 820 us, sched.run_queue/Scheduler 2 us
+  run     330      116.4 tps  us 7,285/8,109/8,397/9,856/10,529/11,601 of 467, p99 by round 10,487, 10,529  cpu 3,016 us  reads a row 2.10
+        sampled WAITING/io.var_heap_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 % of 6; io.var_heap_read/User I/O 5,142 us, cpu.on_cpu/CPU 2,445 us, io.page_read/User I/O 834 us, sched.run_queue/Scheduler 2 us
+  run     370      104.2 tps  us 8,181/9,134/9,451/10,659/11,164/12,000 of 418, p99 by round 11,083, 11,310  cpu 3,348 us  reads a row 2.10
+        sampled WAITING/io.var_heap_read/User I/O 100 % of 6; io.var_heap_read/User I/O 5,688 us, cpu.on_cpu/CPU 2,734 us, io.page_read/User I/O 900 us, sched.run_queue/Scheduler 2 us
+  run     410       94.3 tps  us 9,094/10,168/10,476/11,531/12,305/13,245 of 379, p99 by round 11,769, 12,696  cpu 3,619 us  reads a row 2.11
+        sampled WAITING/io.var_heap_read/User I/O 100 % of 6; io.var_heap_read/User I/O 6,920 us, cpu.on_cpu/CPU 2,892 us, io.page_read/User I/O 1,151 us, sched.run_queue/Scheduler 2 us
+  run   1,000       42.9 tps  us 20,787/22,694/23,069/25,118/26,371/26,430 of 173, p99 by round 26,430, 26,050  cpu 8,547 us  reads a row 2.00
+        sampled WAITING/io.var_heap_read/User I/O 100 % of 6; io.var_heap_read/User I/O 13,029 us, cpu.on_cpu/CPU 6,878 us, io.page_read/User I/O 3,518 us, sched.run_queue/Scheduler 2 us
+  line  1,000       43.1 tps  us 21,484/22,480/23,059/24,797/26,681/29,120 of 173, p99 by round 25,610, 29,120  cpu 8,429 us  reads a row 1.99
+        sampled WAITING/io.var_heap_read/User I/O 100 % of 6; io.var_heap_read/User I/O 12,769 us, cpu.on_cpu/CPU 6,816 us, io.page_read/User I/O 3,765 us, sched.run_queue/Scheduler 3 us
+  p99 under 1 ms: to 10 rows, in every round and at every smaller count; the largest count under it pooled 10
+  p99 under 5 ms: to 100 rows, in every round and at every smaller count; the largest count under it pooled 100
+  p99 under 10 ms: to 290 rows, in every round and at every smaller count; the largest count under it pooled 290
+
+warm N 1536
+  run     400    1,648.4 tps  us 493/542/572/678/762/1,069 of 3298, p99 by round 749, 762  cpu 540 us  reads a row 0.00
+        sampled  of 0; cpu.on_cpu/CPU 521 us, sched.run_queue/Scheduler 0 us
+  run     500    1,426.1 tps  us 574/631/669/736/979/1,614 of 2854, p99 by round 916, 1,017  cpu 626 us  reads a row 0.00
+        sampled  of 0; cpu.on_cpu/CPU 601 us, sched.run_queue/Scheduler 0 us
+  run     600      959.3 tps  us 766/983/1,019/1,125/1,175/1,368 of 1920, p99 by round 1,120, 1,177  cpu 983 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 4; cpu.on_cpu/CPU 963 us, sched.run_queue/Scheduler 1 us
+  run     700      853.7 tps  us 861/1,115/1,150/1,207/1,236/1,452 of 1709, p99 by round 1,187, 1,243  cpu 1,104 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 5; cpu.on_cpu/CPU 1,106 us, sched.run_queue/Scheduler 1 us
+  run     800      767.8 tps  us 946/1,238/1,286/1,336/1,445/1,658 of 1537, p99 by round 1,319, 1,487  cpu 1,237 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 3; cpu.on_cpu/CPU 1,229 us, sched.run_queue/Scheduler 1 us
+  run   1,000      619.9 tps  us 1,136/1,496/1,541/1,889/1,992/2,101 of 1241, p99 by round 1,723, 2,012  cpu 1,514 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 2; cpu.on_cpu/CPU 1,503 us, sched.run_queue/Scheduler 1 us
+  run   3,000      227.8 tps  us 3,904/4,214/4,318/4,537/4,664/5,699 of 913, p99 by round 4,598, 4,682  cpu 4,020 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 4; cpu.on_cpu/CPU 4,092 us, sched.run_queue/Scheduler 5 us
+  run   3,500      198.0 tps  us 4,464/4,782/4,939/5,578/6,062/6,348 of 793, p99 by round 5,473, 6,257  cpu 4,699 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 4; cpu.on_cpu/CPU 4,849 us, sched.run_queue/Scheduler 5 us
+  run   4,000      179.9 tps  us 4,990/5,307/5,458/5,776/5,843/6,815 of 720, p99 by round 5,723, 5,938  cpu 5,150 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 4; cpu.on_cpu/CPU 5,301 us, sched.run_queue/Scheduler 6 us
+  run   4,500      163.2 tps  us 5,637/5,887/6,037/6,352/6,594/7,191 of 653, p99 by round 6,308, 6,695  cpu 5,712 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 5,897 us, sched.run_queue/Scheduler 7 us
+  run   5,000      149.4 tps  us 5,986/6,363/6,615/7,169/7,629/8,243 of 598, p99 by round 7,274, 7,766  cpu 6,294 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 5; cpu.on_cpu/CPU 6,452 us, sched.run_queue/Scheduler 7 us
+  run   7,000      114.6 tps  us 8,094/8,424/8,700/8,987/9,308/9,588 of 460, p99 by round 9,310, 9,084  cpu 8,352 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 8,587 us, sched.run_queue/Scheduler 9 us
+  run   8,000      102.2 tps  us 9,077/9,442/9,646/10,141/10,806/11,321 of 410, p99 by round 9,688, 11,308  cpu 9,391 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 9,584 us, sched.run_queue/Scheduler 9 us
+  run   9,000       92.3 tps  us 10,219/10,436/10,781/11,222/12,182/12,496 of 370, p99 by round 12,257, 12,182  cpu 10,438 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 3; cpu.on_cpu/CPU 10,696 us, sched.run_queue/Scheduler 10 us
+  run  10,000       85.2 tps  us 11,044/11,315/11,737/12,166/12,436/12,524 of 342, p99 by round 12,080, 12,470  cpu 11,311 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 4; cpu.on_cpu/CPU 11,596 us, sched.run_queue/Scheduler 11 us
+  run  11,000       77.8 tps  us 12,127/12,336/12,758/13,626/14,843/15,541 of 312, p99 by round 13,257, 15,239  cpu 12,462 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 12,744 us, sched.run_queue/Scheduler 13 us
+  line  1,000      638.2 tps  us 1,434/1,471/1,537/1,780/1,916/2,314 of 1278, p99 by round 1,946, 1,672  cpu 1,494 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 3; cpu.on_cpu/CPU 1,554 us, sched.run_queue/Scheduler 2 us
+  p99 under 1 ms: to 400 rows, in every round and at every smaller count; the largest count under it pooled 500
+  p99 under 5 ms: to 3,000 rows, in every round and at every smaller count; the largest count under it pooled 3,000
+  p99 under 10 ms: to 7,000 rows, in every round and at every smaller count; the largest count under it pooled 7,000
+
+warm N 384
+  run     700    1,343.8 tps  us 606/709/714/734/770/1,030 of 2688, p99 by round 775, 749  cpu 669 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 1; cpu.on_cpu/CPU 651 us, sched.run_queue/Scheduler 2 us
+  run     800    1,205.5 tps  us 693/793/799/822/870/1,113 of 2412, p99 by round 872, 854  cpu 754 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 736 us, sched.run_queue/Scheduler 1 us
+  run     900    1,098.3 tps  us 751/875/881/911/955/1,138 of 2198, p99 by round 978, 933  cpu 838 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 5; cpu.on_cpu/CPU 826 us, sched.run_queue/Scheduler 1 us
+  run   1,000    1,024.0 tps  us 821/945/955/986/1,096/1,287 of 4081, p99 by round 1,008, 1,154, 1,016, 1,045  cpu 919 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 3; cpu.on_cpu/CPU 898 us, sched.run_queue/Scheduler 1 us
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 3; cpu.on_cpu/CPU 903 us, sched.run_queue/Scheduler 1 us
+  run   1,100      931.1 tps  us 902/1,029/1,038/1,150/1,342/1,996 of 1863, p99 by round 1,158, 1,369  cpu 1,007 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 982 us, sched.run_queue/Scheduler 2 us
+  run   5,000      226.6 tps  us 3,933/4,255/4,342/4,533/4,666/4,752 of 908, p99 by round 4,671, 4,623  cpu 4,005 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 5; cpu.on_cpu/CPU 3,965 us, sched.run_queue/Scheduler 7 us
+  run   5,500      209.3 tps  us 4,236/4,615/4,713/4,876/5,004/6,111 of 838, p99 by round 4,924, 5,032  cpu 4,390 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 4,401 us, sched.run_queue/Scheduler 7 us
+  run   6,000      197.2 tps  us 4,586/4,903/4,964/5,247/5,466/5,643 of 790, p99 by round 5,437, 5,470  cpu 4,714 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 4,710 us, sched.run_queue/Scheduler 8 us
+  run   6,500      182.5 tps  us 5,173/5,316/5,400/5,598/5,698/5,774 of 731, p99 by round 5,698, 5,714  cpu 5,085 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 5,142 us, sched.run_queue/Scheduler 8 us
+  run   7,000      172.5 tps  us 5,426/5,644/5,725/5,884/5,986/6,136 of 691, p99 by round 5,986, 5,976  cpu 5,430 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 5; cpu.on_cpu/CPU 5,464 us, sched.run_queue/Scheduler 8 us
+  run  11,000      115.6 tps  us 8,123/8,466/8,544/8,816/9,659/9,916 of 464, p99 by round 9,659, 9,511  cpu 8,261 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 8,554 us, sched.run_queue/Scheduler 12 us
+  run  12,000      107.4 tps  us 8,876/9,126/9,220/9,498/10,084/10,394 of 431, p99 by round 9,621, 10,238  cpu 8,896 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 5; cpu.on_cpu/CPU 8,916 us, sched.run_queue/Scheduler 13 us
+  run  13,000      100.8 tps  us 9,417/9,732/9,832/10,148/10,378/10,454 of 404, p99 by round 10,186, 10,378  cpu 9,539 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 9,606 us, sched.run_queue/Scheduler 13 us
+  run  14,000       93.9 tps  us 10,028/10,407/10,525/11,136/12,312/14,056 of 376, p99 by round 11,884, 12,488  cpu 10,286 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 10,274 us, sched.run_queue/Scheduler 14 us
+  run  15,000       88.8 tps  us 10,815/11,073/11,167/11,465/11,725/13,572 of 356, p99 by round 11,697, 12,202  cpu 10,821 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 10,942 us, sched.run_queue/Scheduler 16 us
+  line  1,000    1,047.3 tps  us 898/923/932/957/1,006/1,477 of 2096, p99 by round 1,149, 974  cpu 897 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 3; cpu.on_cpu/CPU 879 us, sched.run_queue/Scheduler 1 us
+  p99 under 1 ms: to 900 rows, in every round and at every smaller count; the largest count under it pooled 900
+  p99 under 5 ms: to 5,000 rows, in every round and at every smaller count; the largest count under it pooled 5,000
+  p99 under 10 ms: to 11,000 rows, in every round and at every smaller count; the largest count under it pooled 11,000
+
+warm N 768
+  run     500    2,034.8 tps  us 414/448/467/501/682/942 of 4071, p99 by round 661, 707  cpu 436 us  reads a row 0.00
+        sampled  of 0; cpu.on_cpu/CPU 423 us, sched.run_queue/Scheduler 0 us
+  run     600    1,216.4 tps  us 596/777/791/818/830/1,050 of 2434, p99 by round 824, 833  cpu 744 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 5; cpu.on_cpu/CPU 746 us, sched.run_queue/Scheduler 3 us
+  run     700    1,088.0 tps  us 676/876/892/928/947/1,081 of 2177, p99 by round 907, 962  cpu 848 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 843 us, sched.run_queue/Scheduler 1 us
+  run     800      974.3 tps  us 778/976/1,002/1,049/1,123/1,539 of 1949, p99 by round 1,123, 1,120  cpu 959 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 2; cpu.on_cpu/CPU 948 us, sched.run_queue/Scheduler 1 us
+  run     900      885.7 tps  us 847/1,071/1,101/1,149/1,517/1,788 of 1773, p99 by round 1,156, 1,560  cpu 1,061 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 3; cpu.on_cpu/CPU 1,055 us, sched.run_queue/Scheduler 1 us
+  run   1,000      808.7 tps  us 909/1,160/1,189/1,436/1,613/2,251 of 1618, p99 by round 1,231, 1,647  cpu 1,171 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 5; cpu.on_cpu/CPU 1,161 us, sched.run_queue/Scheduler 1 us
+  run   4,000      225.2 tps  us 3,966/4,248/4,339/4,648/4,846/5,515 of 902, p99 by round 4,490, 4,896  cpu 4,058 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 4,138 us, sched.run_queue/Scheduler 6 us
+  run   4,500      204.5 tps  us 4,490/4,714/4,798/5,083/5,228/5,445 of 819, p99 by round 5,263, 5,215  cpu 4,505 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 4,580 us, sched.run_queue/Scheduler 6 us
+  run   5,000      190.7 tps  us 4,764/4,952/5,162/5,534/5,805/6,211 of 764, p99 by round 5,390, 6,140  cpu 4,896 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 5; cpu.on_cpu/CPU 5,047 us, sched.run_queue/Scheduler 7 us
+  run   5,500      174.0 tps  us 5,140/5,560/5,677/5,956/6,069/6,260 of 697, p99 by round 5,803, 6,097  cpu 5,360 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 5; cpu.on_cpu/CPU 5,530 us, sched.run_queue/Scheduler 8 us
+  run   6,000      162.1 tps  us 5,687/5,890/6,083/6,440/6,624/6,871 of 649, p99 by round 6,646, 6,589  cpu 5,780 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 6,126 us, sched.run_queue/Scheduler 8 us
+  run   9,000      115.6 tps  us 7,993/8,296/8,568/9,070/9,715/10,470 of 464, p99 by round 8,800, 10,216  cpu 8,268 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 8,468 us, sched.run_queue/Scheduler 11 us
+  run  10,000      106.6 tps  us 8,708/8,918/9,172/9,862/10,220/11,265 of 427, p99 by round 9,373, 10,431  cpu 8,990 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 9,316 us, sched.run_queue/Scheduler 12 us
+  run  11,000       96.6 tps  us 9,586/9,891/10,279/11,163/12,197/12,525 of 387, p99 by round 11,440, 12,317  cpu 9,965 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 5; cpu.on_cpu/CPU 10,212 us, sched.run_queue/Scheduler 13 us
+  run  12,000       90.2 tps  us 10,411/10,675/11,078/11,527/11,874/12,355 of 362, p99 by round 11,527, 11,949  cpu 10,666 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 10,948 us, sched.run_queue/Scheduler 14 us
+  run  13,000       84.4 tps  us 11,126/11,386/11,789/12,371/12,716/13,047 of 339, p99 by round 12,067, 12,755  cpu 11,430 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 6; cpu.on_cpu/CPU 11,789 us, sched.run_queue/Scheduler 15 us
+  line  1,000      838.9 tps  us 1,110/1,138/1,175/1,222/1,489/1,762 of 1679, p99 by round 1,548, 1,292  cpu 1,140 us  reads a row 0.00
+        sampled RUNNABLE/cpu.on_cpu/CPU 100 % of 5; cpu.on_cpu/CPU 1,133 us, sched.run_queue/Scheduler 1 us
+  p99 under 1 ms: to 700 rows, in every round and at every smaller count; the largest count under it pooled 700
+  p99 under 5 ms: to 4,000 rows, in every round and at every smaller count; the largest count under it pooled 4,000
+  p99 under 10 ms: to 6,000 rows, in every round and at every smaller count; the largest count under it pooled 9,000

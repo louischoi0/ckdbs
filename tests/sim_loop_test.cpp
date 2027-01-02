@@ -158,6 +158,7 @@ TEST(SimLoop, ABackupTakenAcrossTheRunRestoresToItsStopOnEveryCommittedSeed) {
 // `wal_body_pool_test.cpp`'s copied-segment cell).
 TEST(SimLoop, ABackupAcrossRecycledSegmentBodiesRestoresToItsStopOnEveryCommittedSeed) {
     std::size_t taken_clean = 0;
+    std::uint64_t standby_segments = 0;
     for (const SimMode mode : {SimMode::kClean, SimMode::kSyncCrash, SimMode::kCrash}) {
         for (const std::uint64_t seed : CommittedSeeds()) {
             SimConfig config;
@@ -172,8 +173,10 @@ TEST(SimLoop, ABackupAcrossRecycledSegmentBodiesRestoresToItsStopOnEveryCommitte
             EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
             EXPECT_GT(verdict.backups_restored, 0u) << verdict.Summary(config);
             if (mode == SimMode::kClean) taken_clean += verdict.bodies_taken;
+            standby_segments += verdict.standby_segments;
         }
     }
+    EXPECT_GT(standby_segments, 0u) << "no standby followed a segment past its backup";
     EXPECT_GT(taken_clean, 0u) << "no run laid a segment over another: the pool was not met";
 }
 
@@ -254,6 +257,28 @@ TEST(SimLoop, ValuesLongerThanAPageSurviveACrashWhole) {
         const SimVerdict verdict = RunSimulation(config);
         EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
         EXPECT_EQ(verdict.gated_missing_rows, 0u);
+    }
+}
+
+// A vector column in each place (TYPE-AC-001-S2), its value written, superseded
+// and carried over a crash and over a device failing under a statement.
+TEST(SimLoop, AVectorInEitherPlaceIsReadWholeAfterACrash) {
+    for (const FaultProfile faults : {FaultProfile::kNone, FaultProfile::kIo}) {
+        for (std::uint64_t seed = 1; seed <= 8; ++seed) {
+            SimConfig config;
+            config.seed = seed;
+            config.ops = 600;
+            config.mode = SimMode::kCrash;
+            config.power_cut = PowerCut::kLog;
+            config.faults = faults;
+            config.iterations = 2;
+            config.heap = seed % 4 == 0;
+            config.conversions = seed % 2 == 1;
+            config.vectors = true;
+            const SimVerdict verdict = RunSimulation(config);
+            EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
+            EXPECT_EQ(verdict.gated_missing_rows, 0u);
+        }
     }
 }
 
@@ -435,11 +460,11 @@ TEST_F(SimIntegrityCorruption, AValidInstancePassesWithCoverage) {
 TEST_F(SimIntegrityCorruption, NonzeroKeystoneReservedBitsAreAKeystoneFinding) {
     MakeTables();
     const InsertedAt at = Insert("h", 7, "short");
-    // reserved is the top byte of the word (BK-R1: `id:48 | flags:8 |
-    // reserved:8`), byte 7 little-endian; byte 6 is flags, which the check
-    // does not judge.
+    // `reserved` is the word's top four bits (`id:52 | flags:8 | reserved:4`),
+    // byte 7's high half little-endian; its low half is `flags`, which the
+    // check does not judge.
     std::byte* keystone = TupleBase(at) + heap::kTupleHeaderOnDiskSize;
-    keystone[7] = std::byte{0xAB};
+    keystone[7] = std::byte{0xA0};
     ExpectOnly(Check(), CheckKind::kKeystone);
 }
 
@@ -1217,7 +1242,7 @@ TEST(SimLoop, ACleanRunWithTheShapesReconcilesItsLockingReads) {
     EXPECT_GT(verdict.read_only_transactions, 0u) << verdict.Summary(config);
 }
 
-// DR-S2 (DR-R8): with the shapes the stream writes and reads a heap whose
+// DR-S2 (DR-R8): with the shapes the stream writes and reads a relation whose
 // primary key is not its Keystone, every statement naming the whole key;
 // without them never, so the pinned corpus draws what it always drew.
 TEST(SimWorkload, TheShapesWriteARelationByItsPrimaryKey) {
@@ -1228,13 +1253,13 @@ TEST(SimWorkload, TheShapesWriteARelationByItsPrimaryKey) {
         for (int i = 0; i < 40; ++i) {
             const Op op = workload.Next();
             if (op.table != kKeyed || op.kind != Op::Kind::kCreateTable) continue;
-            const std::string key = "PRIMARY KEY (g, id)) ";
+            const std::string key = "PRIMARY KEY (g, id";
             const auto at = op.sql.find(key);
             ASSERT_NE(at, std::string::npos) << op.sql;
             storages.insert(op.sql.substr(at + key.size()));
         }
     }
-    EXPECT_EQ(storages, (std::set<std::string>{"BTREE", "HEAP"}));
+    EXPECT_EQ(storages, (std::set<std::string>{" BITS 20)) BTREE", ")) HEAP"}));
 
     for (const bool shapes : {false, true}) {
         Workload workload(Rng(11).Fork("workload"), Profile::kUniform, shapes);
@@ -1314,6 +1339,53 @@ TEST(SimLoop, TheAdvisoryFeaturesChangeNoAnswerOnEveryCommittedSeed) {
         EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
         EXPECT_GT(verdict.ops_run, 0u);
     }
+}
+
+// IO-AE-001 H5 and H6: a `WARM` between any two statements - of keys there and
+// not, relations dropped, inside transactions, its reads completed in a drawn
+// order or never - changes no answer, and no turn of its task reads a page in
+// place (`WarmTraffic`).
+TEST(SimLoop, AWarmBetweenStatementsChangesNoAnswerOnEveryCommittedSeed) {
+    std::size_t read = 0, used = 0;
+    for (const std::uint64_t seed : CommittedSeeds()) {
+        SimConfig config;
+        config.seed = seed;
+        config.ops = 1200;
+        config.warm = true;
+        const SimVerdict verdict = RunTogglePairing(config);
+        EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
+        EXPECT_GT(verdict.warms, 0u) << verdict.Summary(config);
+        read += verdict.warm_keys_read;
+        used += verdict.warm_pages_used;
+    }
+    EXPECT_GT(read, 0u) << "no warm brought a page in: the pairing met none";
+    EXPECT_GT(used, 0u) << "no statement met a page a warm had brought in";
+}
+
+// The same traffic under every ending, reconciled against the oracle: a
+// crash meets warms parked, and on the seeds that unlink a leaf its free
+// waits for them.
+TEST(SimLoop, AWarmUnderACrashAndTheTicksReclaimLosesAndInventsNothing) {
+    std::size_t read = 0, freed = 0;
+    // Beside the corpus one seed that unlinks leaves, which none of it does.
+    std::vector<std::uint64_t> seeds = CommittedSeeds();
+    seeds.push_back(59);
+    for (const SimMode mode : {SimMode::kClean, SimMode::kSyncCrash, SimMode::kCrash}) {
+        for (const std::uint64_t seed : seeds) {
+            SimConfig config;
+            config.seed = seed;
+            config.ops = 1500;
+            config.mode = mode;
+            config.shapes = true;
+            config.warm = true;
+            const SimVerdict verdict = RunSimulation(config);
+            EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
+            read += verdict.warm_keys_read;
+            freed += verdict.leaves_freed;
+        }
+    }
+    EXPECT_GT(read, 0u);
+    EXPECT_GT(freed, 0u) << "no unlinked leaf was freed beside a warm";
 }
 
 // The pairing's comparison has three tiers and its exceptions are where the

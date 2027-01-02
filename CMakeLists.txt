@@ -74,6 +74,7 @@ add_library(kds
     src/storage/keystone.cpp
     src/storage/tagged_cell.cpp
     src/storage/varheap.cpp
+    src/storage/varheap_reuse.cpp
     src/storage/heap/heap_page.cpp
     src/storage/heap/heap_chain.cpp
     src/storage/btree/btree_page.cpp
@@ -84,6 +85,7 @@ add_library(kds
     src/txn/undo_page.cpp
     src/txn/row_compensation.cpp
     src/txn/varheap_release.cpp
+    src/txn/owed_values.cpp
     src/txn/undo_log.cpp
     src/txn/recovery_undo.cpp
     src/txn/visibility.cpp
@@ -104,6 +106,10 @@ add_library(kds
     src/server/page_reclaim.cpp
     src/server/volume_census.cpp
     src/server/restore.cpp
+    src/server/client_security.cpp
+    src/server/standby.cpp
+    src/server/standby_endpoint.cpp
+    src/server/standby_replay.cpp
     src/server/backup.cpp
     src/server/backup_chain.cpp
     src/server/backup_manifest.cpp
@@ -188,10 +194,10 @@ add_library(kds
     src/exec/varheap_sweep.cpp
     src/exec/index_key.cpp
     src/exec/embedded_key.cpp
-    src/exec/hashed_key.cpp
     src/exec/fk_check.cpp
     src/exec/plan_printer.cpp
     src/exec/functions.cpp
+    src/exec/vector_distance.cpp
     src/exec/step_compiler.cpp
     src/exec/kept_chain.cpp
     src/exec/kept_write.cpp
@@ -209,6 +215,8 @@ add_library(kds
     src/exec/template_catalog.cpp
     src/ext/registry.cpp
     src/exec/plan_ddl.cpp
+    src/exec/advisory_lock.cpp
+    src/exec/warm_keys.cpp
     src/exec/plan_rule.cpp
     src/exec/set_expr.cpp
     src/exec/query_layer.cpp
@@ -330,6 +338,11 @@ if(KDS_WAL_SEGMENT_POOL)
     target_compile_definitions(kds PUBLIC KDS_WAL_SEGMENT_POOL=1)
 endif()
 
+# `[quiet-wrong]` A distance is the same bits on every CPU (TYPE-AC-001, M5), so
+# the compiler fuses no multiply with an add in it, whatever target it is given.
+set_source_files_properties(src/exec/vector_distance.cpp PROPERTIES
+    COMPILE_OPTIONS "-ffp-contract=off")
+
 add_executable(kds_server src/server/main.cpp)
 target_link_libraries(kds_server PRIVATE kds)
 
@@ -396,6 +409,7 @@ if(KDS_BUILD_SIM)
         sim/workload.cpp
         sim/oracle.cpp
         sim/loop.cpp
+        sim/standby.cpp
         sim/view_diff.cpp
         sim/mc_instance.cpp
         sim/mc_loop.cpp

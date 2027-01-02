@@ -167,11 +167,12 @@ inline constexpr const char* kFkChild = "c0";
 inline constexpr const char* kAsserted = "a0";
 inline constexpr std::size_t kAssertBound = 3;
 
-// **The keyed relation** (DR-S2, DR-R8): a heap whose primary key is not its
-// Keystone - `(g, id)` over a hidden one - with `g` the same in every row,
-// so the oracle's key is `id` and what the engine keys by is a composite
-// unique index. Every statement names the whole key, so its writes are the
-// ones a primary key is found by (DR-S3a) and its reads the index's. Its
+// **The keyed relation** (DR-S2, DR-R8): its primary key is not a declared
+// Keystone but `(g, id)` over a hidden one, with `g` the same in every row,
+// so the oracle's key is `id`. By the seed it is a heap, keyed by a
+// composite unique index, or a btree, whose row's id is the key's code
+// (KEY-AB-001). Every statement names the whole key, so its writes are the
+// ones a primary key is found by (DR-S3a). Its
 // own stream, in autocommit, with the shapes only; no drop, column cycle or
 // purge names it. The oracle's "tuple key" for it is the `id` column: a
 // row's id may be deleted and inserted again, and may move.
@@ -217,6 +218,13 @@ public:
     // Off, a seed's draws are the ones it always made.
     void set_conversions(bool on) noexcept { conversions_ = on; }
 
+    // `name` a `vector(256)` in every relation, in the row in the even-numbered
+    // drawn ones and out of it in the odd (TYPE-AC-001-S2); a name is then a
+    // vector its letters derive, as the engine renders it, so the oracle holds
+    // it as it holds any name. Nothing orders by `name` or indexes it. No draw
+    // moves, but under `set_conversions`, which then converts `name` too.
+    void set_vectors(bool on) noexcept { vectors_ = on; }
+
     // The next operation. The first calls yield the CREATE TABLEs; after
     // that the mix is seed-driven.
     Op Next();
@@ -252,6 +260,9 @@ private:
 
     std::int64_t NextValue();
     std::string NextName();
+    // `letters`, or the vector they derive (`set_vectors`); `name`'s type.
+    std::string Named(std::string letters) const;
+    std::string NameType(bool in_row) const;
     const Table& PickTable();
     Table& PickTableMutable();
     std::uint64_t GuessKey(const Table& table);
@@ -318,6 +329,8 @@ private:
     bool queue_deletes_ = false;
     bool long_values_ = false;
     bool conversions_ = false;
+    static constexpr std::size_t kVectorNameDimensions = 256;
+    bool vectors_ = false;
     bool heap_ = false;
     // **A hot key** (`set_heap`): one key read, deleted, named again and read
     // by key and by `v`, an op at a time among the stream's others and mostly

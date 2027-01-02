@@ -1,7 +1,8 @@
 # Work order IO-AF-002 - the window named by a plan: how far a step reads ahead said per statement shape and per range of its values, in a variant and in a statement's own `PLAN` clause, bounded by the instance
 
-Status: **WRITTEN 2026-12-29, not opened. Gated on IO-AF-001's close**
-(Q0). Follows IO-AF-001 (`workorder-io-af-001-pages-a-step-names-read-ahead-of-it.md`),
+Status: **WRITTEN 2026-12-29, not opened, and IO-AF-001's close does not open it**
+(2027-01-01): H5 stands, one width serves every shape read, which Q0 (a) reads as
+no opening. Q0 (b), the surface for its own sake, stays the operator's. Follows IO-AF-001 (`workorder-io-af-001-pages-a-step-names-read-ahead-of-it.md`),
 which builds the window behind one instance setting and leaves to this
 order who else may say its width (rule 2.4: its S4 puts "whether
 IO-AF-002 is opened" to the operator, on H5). Drafted as `IO-AE-002` and

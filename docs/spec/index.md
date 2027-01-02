@@ -491,7 +491,7 @@ often a probe pays a base descent it did not have to.
 
 ---
 
-## 7. Covering, and why there is no index-only scan
+## 7. What an entry decides, and why there is no index-only scan
 
 Covered columns are stored in the entry after the tuple key, as their **inline cell
 bytes verbatim** — tag included, so a spilled covered value stores its spill
@@ -516,13 +516,35 @@ statement: **residual predicates on covered columns are evaluated from the
 entry**, so a row that will not survive the filter never costs a tuple key descent.
 On a probe returning 10 rows from 10,000 entries, that is the whole cost.
 
-`ANALYZE` prices it directly: `index_filtered` counts descents the covered
-columns avoided, and nothing else. If it is zero, a `COVERING` clause bought
-exactly the write cost it added.
+> **IX7a — a conjunct on a key column that the bounds do not hold is asked of the
+> entry too (PLAN-AG-001).** Over an index on `(a, b, c)`, `a = 1 AND c = 3`
+> enters by `a` and drops the entries whose `c` is not 3, each a descent saved.
+
+It is any of `=`, `!=`, `<`, `<=`, `>` and `>=` between a key column and a literal,
+encoded at the compile (`IndexProbe::entry_tests`) and compared with the entry's
+bytes by `memcmp`, which orders them as the values (§5): no value is decoded and
+no page read. A range's strict end is one, its bounds holding the equal entries.
+Every reader of entries asks it: the collection, its value lists and correlated
+form (§8a), the ordered run (IX8c), the step that stops (IX8d), the step that skips
+its leading column (IX8f), an index union's
+branch and a write's collection (§9a). Two rules are correctness statements
+`[quiet-wrong]`:
+
+- **A string or `bytea` key's equal bytes decide nothing**, `!=` and an inclusive
+  end included: the values may differ past the cut or in the padding (§6). Unequal
+  bytes decide every comparison.
+- **What is not a comparison with a literal the key encoder takes is no test**: a
+  value list, a `LIKE`, an `OR`, another relation's column, an integer wider than its
+  column. The residual, which holds every conjunct still, decides the row.
+
+`ANALYZE` prices both: `index_filtered` counts the entries whose own key or covered
+bytes failed a conjunct, at most a descent saved each: a row with several entries
+counts each that fails. Where no conjunct stands on a key column past the bounds and it
+is zero, a `COVERING` clause bought exactly the write cost it added.
 
 **An entry judges itself, never its row** (AT-S22). Maintenance is
 append-only (a purge, §2.2, removes only what no reader reaches), so a row can own several entries, and a stale one can be walked
-first: its key moved with a covered column, or an update of a covered column
+first: a tested key column moved, or an update of a covered column
 alone appended an entry with the same `(key, tuple key)`, which sorts before the
 older one whenever its covered bytes do. So the probe claims a tuple key for its dedup only once one of its entries
 passes the filter, and keeps the row when **any** entry does. That is still a
@@ -530,10 +552,9 @@ superset - every version that wrote a key or covered value has an entry
 carrying it, the version a snapshot sees among them, and the base read's
 residual and visibility decide the row - where claiming the tuple key at the first
 entry dropped a row whose stale entry failed and whose current one would have
-passed. `index_filtered` counts a row once, and only if every one of its
-entries failed.
+passed.
 
-The entry-side test is **conservative by construction**: it answers "drop
+The covered columns' test is **conservative by construction**: it answers "drop
 this row" only when a residual predicate the entry's own values can decide
 says so. A predicate on an uncovered column, an operand that is not a
 literal, or a **spilled** covered value all keep the row and let the base
@@ -563,7 +584,8 @@ direction wrong is the difference between a lost row and a wasted descent.
   several indexes among them (§8b). Search-class too.
 
 > **IX8a — an index step emits its rows in tuple key order** - every index
-> step but one an elided `ORDER BY` rests on (IX8c).
+> step but one an elided `ORDER BY` rests on (IX8c), and one in a sub-chain
+> that stops at a row, whose order nothing reads (IX8d).
 
 The walk collects tuple keys in *index key* order; a scan of the same relation emits
 them in tuple key order. Without a sort between the two phases, creating an index
@@ -587,7 +609,7 @@ so the descents walk the tree forwards instead of jumping.
 > no divide moves an entry left and no maintenance removes one, so a divide
 > on another core between two leaves neither skips an entry nor repeats
 > one. Within one pass, a leaf that adds nothing - its entries past what
-> was read, or all filtered by the covering filter - is followed by its
+> was read, or all dropped by their own bytes (§7) - is followed by its
 > right sibling, as any index walk follows it. It yields at a leaf boundary
 > every `pages_per_slice` leaves while it is the statement's outermost
 > walk, holding no page.
@@ -622,6 +644,102 @@ would emit tuple key order. So the walk collects each matching row's
 encoded key and tuple key, sorts them into the index's order and resolves
 the rows in it, holding every match as IX8a's collection does.
 
+> **IX8d — an index step a few rows can end resolves its entries as it reads
+> them (PLAN-AG-001).** `EmitOrder::kIndexKeyStream`: the driving step of
+> a statement with a `LIMIT`, no `ORDER BY` and no aggregate, over an index
+> its equalities pin whole; and the first step of an `EXISTS`, `NOT EXISTS`,
+> `IN` or `NOT IN` sub-chain, over any probe or range, correlated (§8a) or
+> not.
+
+**The rows are the collection's** `[quiet-wrong]`: the entries between the
+same bounds, each tuple key resolved once in the run, each row judged by its
+visible version and the residual. So it makes no key check (IX8c): a row is
+not placed by its entry. Over an index pinned whole every entry has the same
+key bytes, so entry order is tuple key order (IX4b), and what a `LIMIT` lets
+out is byte for byte what IX8a's sort would. **Over a partial prefix or a range
+it would be other rows, so under a `LIMIT` those keep the collection.** In a
+sub-chain no order leaves; a pass's rows are sorted by tuple key for locality
+alone.
+
+**A pass is bounded**: the first collects `OFFSET + LIMIT` rows, eight where
+that is fewer and 4,096 where it is more, over as many leaves as that takes,
+and resolves them holding no page; each later pass takes eight times as
+many, to 4,096 - where the index is not pinned whole, 64 and then the rest,
+as the collection would. A pass cut by its bound resumes from the last entry
+it read, not the leaf's last. The outermost step's slice counts its leaves
+and its descents together, to the collection's `descents_per_slice()`; one
+spent on leaves ends the pass, and the yield follows with no page held.
+
+**Its decline is the plain walk**, on a heap too, which is what the collection
+declines to. **What keeps the collection**: a value list (one walk a value), a
+unique index pinned whole (one row), a scalar subquery and
+`UPDATE ... FROM` (each reads for a second row), and a step a plan pins to
+`INDEX (PROBE)`. `ANALYZE` prints `order=index_asc` and the form `ORDERED`.
+
+> **IX8e — a plan may bound the descents a step makes through its index,
+> `INDEX [<name>] [(<form>)] CAP n` (PLAN-AG-001); past `n` the step walks its
+> relation.**
+
+What is counted is the tuple keys the collection keeps: an entry a test or a
+covering clause dropped takes none, two entries of one row take one, and a value
+list's walks share the one bound. The collection stops at the `n + 1`th, what it
+holds is dropped, no row having left, and the walk answers, the conjuncts being in
+the residual. **So the entries read are not bounded**: where a filter drops most of
+a long run, the run is read whole. An index union's bound (§8b) is spent by the
+same allowance, an entry read at a time.
+
+**It changes no row** `[quiet-wrong]`, and is unmet where it would. On a heap under
+a `LIMIT` or an `OFFSET`, an `ORDER BY` beside it or not, the walk in page order would
+let out other rows than the index does; without either a heap's rows are the same and
+leave in the walk's order. Unmet too on a step that is not the first read, on an
+index union, and beside the form `ORDERED`: a step that stops has let rows out by
+then. Where such a step's pin names no form it stops as it would (IX8c, IX8d) and
+the bound is not read. A write's pin takes none (`NotImplemented`): its collection
+is bounded by `max_locks_per_txn` (§9a).
+
+**The fall is the plan, not a departure from it**: `PLAN STRICT` is met,
+`plan_declined` does not move. `ANALYZE` prints `cap=<n>` on the step and
+`cap_declined=1` where it fell, `sys.statement_stats` counts the falls
+(`cap_declined`), and `sys.indexes` counts the index's use either way. No engine
+choice sets a bound (IX9).
+
+> **IX8f — a plan may enter an index without its leading column, `INDEX [<name>]
+> (SKIP) [CAP n]` (PLAN-AG-001): the step finds each value that column holds and
+> reads one run for each.**
+
+The step is `kIndexProbe` or `kIndexRange` with `IndexProbe::skip_width` set. Its
+bounds hold the columns after the leading one - equalities, then a range whose ends
+may be strict or missing, at least one of the two - and padding in the leading one's
+bytes. The collection takes the tree's first entry, copies its leading bytes into both
+bounds, collects between them, seeks past every entry with those bytes, and so on until
+the tree ends; the sort and the resolve phase are the probe's, run once. **A seek whose
+target is in the leaf in hand is a search of that leaf, and any other a descent**, so
+where a leaf holds several values the tree is descended about once a leaf. A leaf is
+held across the values it holds and none across a descent or a yield; the collection
+yields by `descents_per_slice()`, a leaf read counting one, a long run inside it too.
+
+**One seen set across the values** `[quiet-wrong]`, for IX8b's reason: a row whose
+leading column moved has an entry under both, and the residual passes it whichever
+entry reached it. A leading value read off an entry may be one no visible row holds: it
+costs a run and answers nothing. A string's value is its key's bytes, so two that share
+the cut (§6) are one run. A conjunct on the leading column that no bound holds is an
+entry's test (IX7a).
+
+**It is the one arm no rank of §9 takes**: the engine never chooses it, reading no count
+of values (IX9). A pin asks for it, and is met only where the statement leaves the
+leading column open: no equality, value list or range with two ends on it, each of which
+enters the index as it is. An equality is one written as a conjunct of its own; one that
+every branch of an `OR` holds is an entry's test. Unnamed, it takes the index with the longest prefix past the
+leading column, then the lowest oid. The statement keeps its own sort beside it.
+
+**Its bound is IX8e's**: under `CAP n` a value found and a tuple key collected each take
+one, and past `n` the step walks. **With no `CAP` it stops at 1,024 values**
+(`kMaxSkipValues`), which bounds what a wrong belief about that column costs; the
+tuple keys looked up are then not bounded, as no index step's are. What IX8e leaves unmet is unmet here,
+a heap under a `LIMIT` or an `OFFSET` among it `[quiet-wrong]`, whether the pin has a `CAP` or
+not. `ANALYZE` prints `skip=col<n>`, `skip_values=<found>` and the form `SKIP`; a fall is
+`cap_declined`.
+
 > **IX8b — a value list on a prefix column is served by one walk per value
 > into one seen set (CU-S2).**
 
@@ -636,7 +754,7 @@ single probe's, run once over everything collected.
 statement** `[quiet-wrong]` (CU-R2). An entry an earlier version left under
 `owner = 1` names a row whose visible version may hold `owner = 9`. The
 list's conjunct, which stays in the residual, passes that row whichever
-entry reached it, so two seen sets would emit it twice. The covering filter
+entry reached it, so two seen sets would emit it twice. An entry's filter
 keeps its rule across the values too: an entry judges itself, and a row is
 kept if any entry of any value passes (§7).
 
@@ -730,9 +848,9 @@ Four things are correctness statements `[quiet-wrong]`:
   entry of one and the live entry of another name, is resolved once. The
   residual holds the `OR` whole and passes a row whichever branch found it, so
   two sets would emit it twice.
-- **A covering entry is judged by the conjuncts beside the `OR` alone** (§7),
-  never by a branch's: a row that fails there by one entry is kept if any entry
-  of any branch passes.
+- **An entry's key is judged by its branch's conjuncts and those beside the `OR`,
+  its covered bytes by those beside the `OR` alone** (§7): a row that fails there
+  by one entry is kept if any entry of any branch passes.
 - **A key range's leaf gives its live and its delete-marked slots alike**: a row
   deleted since may be the version the statement's view sees, and the
   visibility check of the resolve decides it.
@@ -874,7 +992,7 @@ Two rules that keep every existing proof standing:
   still a bare walk with no build: **a window bounded at both ends on an
   index with a strict end** - a heap's Keystone index included - is the
   index's range; then **a btree's tuple key bounded at one end** is the
-  range from the bound to the key space's end (`1` or `2^48 - 1`), a subset
+  range from the bound to the key space's end (`1` or `2^52 - 1`), a subset
   of the walk's leaves in the walk's order, which seeds the reverse walk
   under `ORDER BY <tuple key> DESC LIMIT`. An index bounded at one end is no
   range to the ladder: with no order to stop it, it would resolve entry
@@ -921,6 +1039,13 @@ Two rules that keep every existing proof standing:
   statement pinned to an index form other than `ORDERED` keeps its probe
   and its sort. An index pinned in part, a range and a key set keep IX8a's
   collection and the sort (KG-343).
+
+- **A `LIMIT` with no `ORDER BY` over an index pinned whole**, and a sub-chain
+  that stops at a row, keep the ladder's index and read it as IX8d has it
+  (PLAN-AG-001). No arm is chosen by it.
+
+- **An index is entered without its leading column only where a plan's pin asks**
+  (IX8f). No rank here tries it.
 
 - **An index union is asked last** (IX18): after the ladder and what an `OR`'s
   branches all hold (`parser-v2.md` §5), and only of a step still a bare walk or
@@ -1018,7 +1143,10 @@ it nothing is written from it and the next arm in rank answers: a heap's
 Keystone range, a btree's bounded walk, or the walk. The bound is on
 entries, which is what lets the read stop; a held row's resume reads its
 collection whole, a pause's resume reads none, and a statement run again
-whole counts its use of the index again.
+whole counts its use of the index again. **An entry its own key drops (IX7a)
+counts to the bound and to the index's use**: it was read, and it saves a descent
+and no lock, a write judging a row before it claims it. A write asks no covered
+column.
 
 **An `OR` whose every branch has a structure is collected by each** (§8b,
 PLAN-AD-001-S2; `exec::WriteUnionOf`, `CommandDispatcher::UnionArmKeys`): the
@@ -1389,7 +1517,7 @@ name[kCatalogNameMax], nkeys, ncovered, flags, reserved0,
 key_cols[kMaxIndexKeyColumns], covered_cols[kMaxIndexCoveredColumns]
 ```
 
-`kMaxIndexKeyColumns = 4` and `kMaxIndexCoveredColumns = 8` `[PROPOSED]`,
+`kMaxIndexKeyColumns = 8` and `kMaxIndexCoveredColumns = 8` `[PROPOSED]`,
 chosen to keep the row inside one catalog slot; both are refusals, never
 truncations (§11). **So is the name's length**: an index name of 64 bytes or
 more is `InvalidArgument` at its byte (`catalog.md`, "the same bound holds"),

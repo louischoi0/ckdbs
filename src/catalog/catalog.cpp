@@ -1366,18 +1366,26 @@ namespace {
 Status CheckEmbeddedKey(const Schema& schema, ClusteredType clustered) {
     const EmbeddedKeyColumns& key = schema.embedded_key;
     if ((schema.key_form == kKeyFormEmbedded) != !key.empty() ||
-        schema.key_form > kKeyFormHashed) {
+        schema.key_form > kKeyFormEmbedded) {
         return Status::InvalidArgument(
             "catalog: a relation's key form and its embedded key columns disagree");
     }
-    // A hashed key (DR-S3f) is a btree's, over a hidden Keystone, as an
-    // embedded one is; its columns are its index's.
-    if (schema.key_form == kKeyFormHashed &&
-        (clustered != ClusteredType::kBtree || !schema.hidden_keystone())) {
-        return Status::InvalidArgument(
-            "catalog: a hashed primary key is a btree's, over a hidden Keystone");
+    // A bound outside the key would reach no row of `sys.tables` and be lost.
+    for (std::size_t pos = 0; pos < schema.columns.size(); ++pos) {
+        if (schema.columns[pos].key_bits != 0 && !key.contains(static_cast<std::uint16_t>(pos))) {
+            return Status::InvalidArgument(
+                "catalog: a column bounded in bits is an embedded primary key's");
+        }
     }
-    if (key.empty()) return Status::OK();
+    if (key.empty()) {
+        // A btree's hidden Keystone is its embedded key and nothing else
+        // (KEY-AB-001-R4).
+        if (clustered == ClusteredType::kBtree && schema.hidden_keystone()) {
+            return Status::InvalidArgument(
+                "catalog: a btree with a hidden Keystone has an embedded primary key");
+        }
+        return Status::OK();
+    }
     if (clustered != ClusteredType::kBtree || !schema.hidden_keystone()) {
         return Status::InvalidArgument(
             "catalog: an embedded primary key is a btree's, over a hidden Keystone");
@@ -1394,34 +1402,37 @@ Status CheckEmbeddedKey(const Schema& schema, ClusteredType clustered) {
     for (const std::uint16_t pos : key) columns.push_back(schema.columns[pos]);
     if (!KeyEmbeds(columns)) {
         return Status::InvalidArgument(
-            "catalog: an embedded primary key is integer, date and bool columns of 48 bits "
-            "or less together");
+            "catalog: an embedded primary key is integer, date and bool columns of " +
+            std::to_string(kEmbeddedKeyMaxBits) + " bits or less together");
     }
     return Status::OK();
 }
 
-// The key form of a relation as the catalog loaded it: one this build
-// writes (`SysTableRow::CheckKeyForm`), over a key the relation can have.
-Status CheckLoadedEmbeddedKey(const SysTableRow& row, const Schema& schema) {
+// What a `sys.tables` row carries of its relation's schema, put into the
+// schema scanned from `sys.columns`, and the check of the two together: a
+// key form this build writes (`SysTableRow::CheckKeyForm`), over a key the
+// relation can have. The layout is the schema's alone, so the slot count
+// rides with it (BW-R2).
+Status LoadTableRowInto(const SysTableRow& row, Schema& schema) {
     if (Status s = row.CheckKeyForm(); !s.ok()) return s;
-    const Oid rel_id = row.oid;
-    const ClusteredType clustered = row.clustered_type;
-    const Status s = CheckEmbeddedKey(schema, clustered);
+    schema.spare_slots = row.spare_slots;
+    schema.key_form = row.key_form;
+    if (row.key_form == kKeyFormEmbedded) {
+        for (std::size_t i = 0; i < row.embedded_key_cols.size(); ++i) {
+            const std::uint8_t pos = row.embedded_key_cols[i];
+            if (pos == 0) break;
+            schema.embedded_key.push_back(pos);
+            // A position past the columns is `CheckEmbeddedKey`'s to refuse.
+            if (pos < schema.columns.size()) {
+                schema.columns[pos].key_bits = row.embedded_key_bits[i];
+            }
+        }
+    }
+    const Status s = CheckEmbeddedKey(schema, row.clustered_type);
     if (s.ok()) return s;
-    return Status::Corruption("sys.tables row for oid " + std::to_string(rel_id) +
+    return Status::Corruption("sys.tables row for oid " + std::to_string(row.oid) +
                               " carries an embedded key the relation cannot have: " +
                               s.message());
-}
-
-// The embedded key a `sys.tables` row carries, as `Schema::embedded_key`.
-EmbeddedKeyColumns EmbeddedKeyOf(const SysTableRow& row) {
-    EmbeddedKeyColumns key;
-    if (row.key_form != kKeyFormEmbedded) return key;
-    for (const std::uint8_t pos : row.embedded_key_cols) {
-        if (pos == 0) break;
-        key.push_back(pos);
-    }
-    return key;
 }
 
 }  // namespace
@@ -1429,9 +1440,7 @@ EmbeddedKeyColumns EmbeddedKeyOf(const SysTableRow& row) {
 Status Catalog::InsertRelationRow(Oid oid, Oid namespace_oid, PageId desc_page_id,
                                    ClusteredType clustered_type, PageId varheap_page_id,
                                    PageId anchor_page_id, std::uint64_t trx_id,
-                                   CatalogRowRef* where, std::uint16_t spare_slots,
-                                   const EmbeddedKeyColumns& embedded_key,
-                                   std::uint8_t key_form) {
+                                   CatalogRowRef* where, const Schema* declared) {
     SysTableRow row{};
     row.oid = oid;
     row.namespace_oid = namespace_oid;
@@ -1440,11 +1449,15 @@ Status Catalog::InsertRelationRow(Oid oid, Oid namespace_oid, PageId desc_page_i
     row.next_id = kFirstRowId;
     row.varheap_page_id = varheap_page_id;
     row.anchor_page_id = anchor_page_id;
-    row.spare_slots = spare_slots;
-    row.key_form = key_form;
-    std::copy(embedded_key.begin(), embedded_key.end(), row.embedded_key_cols.begin());
-    // A hashed relation issues only above every home (`exec/hashed_key.hpp`).
-    if (key_form == kKeyFormHashed) row.next_id = kHashedKeyIssuedBase;
+    if (declared != nullptr) {
+        row.spare_slots = declared->spare_slots;
+        row.key_form = declared->key_form;
+        const EmbeddedKeyColumns& key = declared->embedded_key;
+        for (std::size_t i = 0; i < key.size(); ++i) {
+            row.embedded_key_cols[i] = static_cast<std::uint8_t>(key[i]);
+            row.embedded_key_bits[i] = declared->columns[key[i]].key_bits;
+        }
+    }
     Status s = InsertRow(wal_, ddl_undo_hook_, store_, kCatalogPageTables, row, trx_id, where);
     if (where != nullptr) where->rel_oid = kSysTablesTable;
     if (s.ok()) BumpVersion("sys.tables insert");
@@ -1680,8 +1693,7 @@ StatusOr<Oid> Catalog::CreateTable(Oid namespace_oid, std::string_view name, con
     note(ref);
     if (Status s = InsertRelationRow(new_oid, namespace_oid, root_id, clustered,
                                       varheap_root, anchor_id, trx_id,
-                                      &ref, schema.spare_slots, schema.embedded_key,
-                                      schema.key_form);
+                                      &ref, &schema);
         !s.ok()) {
         return s;
     }
@@ -2172,7 +2184,8 @@ Status Catalog::AddColumn(Oid table_oid, const SysColumnRow& column, std::uint16
             "a column slot is " + std::to_string(kColumnSlotWidth) + " bytes and this column's " +
             "cell is " + std::to_string(width.value()) +
             "; a string column added to a relation is varchar(16) and a byte column bytea(16), "
-            "which hold a value of any length and spill one past 13 bytes");
+            "which hold a value of any length and spill one past 13 bytes, and a vector is "
+            "OUT OF ROW");
     }
     // The layout the relation will have, built before anything is written:
     // the row size it computes is the one every row already has, and a
@@ -2848,10 +2861,7 @@ StatusOr<Schema> Catalog::BuildSchemaFromColumns(Oid rel_id) {
     // as it always has (BW-R2's slot count, as `InitTableAccess` sets it).
     auto table_row = GetSysTableRow(rel_id);
     if (!table_row.ok()) return table_row.status();
-    schema.value().spare_slots = table_row.value().spare_slots;
-    schema.value().embedded_key = EmbeddedKeyOf(table_row.value());
-    schema.value().key_form = table_row.value().key_form;
-    if (Status s = CheckLoadedEmbeddedKey(table_row.value(), schema.value()); !s.ok()) return s;
+    if (Status s = LoadTableRowInto(table_row.value(), schema.value()); !s.ok()) return s;
     return schema;
 }
 
@@ -2914,6 +2924,7 @@ constexpr CodeType kCodeTypes[] = {
     {kTypeUuid, "uuid", kTypeValUuid, 16},
     {kTypeInterval, "interval", kTypeValInterval, 16},
     {kTypeBytea, "bytea", kTypeValBytea, 0},  // 0: the instance's width, as varchar's
+    {kTypeVector, "vector", kTypeValVector, 0},  // 0: a column of it names its N
 };
 
 }  // namespace
@@ -2981,13 +2992,7 @@ StatusOr<const TableAccess*> Catalog::InitTableAccess(Oid oid) {
     TableAccess access{};
     access.oid = oid;
     access.schema = std::move(schema.value());
-    // The slot count rides with the columns because the layout is the
-    // schema's alone (BW-R2).
-    access.schema.spare_slots = table_row.value().spare_slots;
-    // And so does the embedded key, the relation's for life (DR-R12).
-    access.schema.embedded_key = EmbeddedKeyOf(table_row.value());
-    access.schema.key_form = table_row.value().key_form;
-    if (Status s = CheckLoadedEmbeddedKey(table_row.value(), access.schema); !s.ok()) return s;
+    if (Status s = LoadTableRowInto(table_row.value(), access.schema); !s.ok()) return s;
     access.desc_page_id = table_row.value().desc_page_id;
     access.clustered_type = table_row.value().clustered_type;
     access.varheap_page_id = table_row.value().varheap_page_id;
@@ -3914,6 +3919,12 @@ StatusOr<std::uint64_t> Catalog::CreateCabin(Oid rel_oid, std::uint16_t col_pos,
                                        std::string(NameView(column.name)) +
                                        "' was declared NO CABIN");
     }
+    // `[quiet-wrong]` Here for every door, the optimizer's among them: a vector
+    // keys nothing (TYPE-AC-001 §2.2). The statements refuse it at its byte.
+    if (column.type_val == kTypeValVector) {
+        return Status::Unsupported("catalog: column '" + std::string(NameView(column.name)) +
+                                   "' is a vector, which keys no cabin");
+    }
 
     // Issued before the hold below, so the hold nests no other catalog
     // page; a refused create burns it, which the row-id sequence permits.
@@ -4739,6 +4750,11 @@ Status Catalog::CheckIndexDef(const IndexDef& def, std::uint64_t own_trx_id) {
         if (schema.columns[pos].dropped()) {
             return Status::InvalidArgument("catalog: " + std::string(role) + " column position " +
                                             std::to_string(pos) + " is a dropped column");
+        }
+        if (schema.columns[pos].type_val == kTypeValVector) {
+            return Status::Unsupported("catalog: " + std::string(role) + " column '" +
+                                       std::string(NameView(schema.columns[pos].name)) +
+                                       "' is a vector, which no index holds");
         }
         return Status::OK();
     };

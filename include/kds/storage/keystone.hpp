@@ -5,13 +5,15 @@
 #include <optional>
 #include <span>
 
+#include "kds/base/little_endian.hpp"
 #include "kds/base/status.hpp"
 
 // Every tuple's mandatory first column (heap-and-tuple.md section 4): one
 // 64-bit word, the "Keystone column" / "Keystone word",
-// `id:48 | flags:8 | reserved:8` - bytes 0-5 the id, byte 6 `flags`, byte
-// 7 `reserved` (BK-R1, `instructions/v3.0.0/workorder-bk-keystone-48.md`).
-// The id took eight bits of the reserved field at BK; that field was
+// `id:52 | flags:8 | reserved:4` - the id in bits 0-51, `flags` in 52-59 and
+// `reserved` in 60-63, so no field but the word is a whole byte
+// (KEY-AB-001-R1). The id took eight bits of the reserved field at BK and
+// four more at KEY-AB-001; that field was
 // `meta_handle:16` back when a bounded metadata pool handed out handles,
 // and the pool is gone and the handle retired: write 0, ignore on read,
 // repurposing is [OPEN]. This file only does encode/decode of that word -
@@ -37,9 +39,9 @@
 
 namespace kds {
 
-inline constexpr int kKeystoneIdBits = 48;
+inline constexpr int kKeystoneIdBits = 52;
 inline constexpr int kKeystoneFlagsBits = 8;
-inline constexpr int kKeystoneReservedBits = 8;
+inline constexpr int kKeystoneReservedBits = 4;
 static_assert(kKeystoneIdBits + kKeystoneFlagsBits + kKeystoneReservedBits == 64);
 
 // Bytes the word occupies at the front of every tuple payload.
@@ -64,10 +66,8 @@ struct Keystone {
 
     // Packs the three fields into one Keystone word via explicit
     // shift/mask (rules.md #5: compiler bitfields are forbidden for
-    // on-disk formats). Fails with InvalidArgument if `id` doesn't fit in
-    // kKeystoneIdBits bits; `flags` and `reserved` always fit their full
-    // width by type - a byte each, so neither can carry a bit the word has
-    // no room for.
+    // on-disk formats). Fails with InvalidArgument if `id` or `reserved`
+    // does not fit its field; `flags` always does, being a byte by type.
     static StatusOr<std::uint64_t> Encode(std::uint64_t id, std::uint8_t flags,
                                            std::uint8_t reserved);
 
@@ -85,6 +85,14 @@ struct Keystone {
     }
 };
 
+// The decode the two readers below share, which check the length it does not:
+// the id of the Keystone word at `word`, `kKeystoneWordSize` readable bytes.
+inline std::uint64_t KeystoneIdAt(const std::byte* word) noexcept {
+    return Keystone::Decode(LoadLittleEndian<kKeystoneWordSize>(word)).id;
+}
+
+Status PayloadShorterThanItsKeystone();
+
 // The id in the Keystone word at the front of a tuple payload: an explicit
 // little-endian load (rules.md #5 - no reinterpret_cast over page bytes,
 // no compiler bitfields) followed by Decode(). Fails with Corruption if
@@ -95,18 +103,20 @@ struct Keystone {
 // the builds, the row codec, the dispatcher - and a second copy of a
 // persisted format's decode is exactly what invariant 5 is guarding
 // against.
-StatusOr<std::uint64_t> KeystoneIdOfPayload(std::span<const std::byte> payload);
+//
+// Inline, and not through the `Try` form: every walked row asks it, and an
+// optional written in parts and read whole stalls (KEY-AB-001-S5).
+inline StatusOr<std::uint64_t> KeystoneIdOfPayload(std::span<const std::byte> payload) {
+    if (payload.size() < kKeystoneWordSize) return PayloadShorterThanItsKeystone();
+    return KeystoneIdAt(payload.data());
+}
 
 // `KeystoneIdOfPayload` with no Status, nullopt where it answers Corruption:
 // a leaf search asks it once a probe, and a Status holds a std::string.
 inline std::optional<std::uint64_t> TryKeystoneIdOfPayload(
     std::span<const std::byte> payload) noexcept {
     if (payload.size() < kKeystoneWordSize) return std::nullopt;
-    std::uint64_t word = 0;
-    for (std::size_t i = kKeystoneWordSize; i-- > 0;) {
-        word = (word << 8) | std::to_integer<std::uint64_t>(payload[i]);
-    }
-    return Keystone::Decode(word).id;
+    return KeystoneIdAt(payload.data());
 }
 
 // `Corruption` unless the payload's Keystone word carries `id`. An insert is

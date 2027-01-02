@@ -27,15 +27,36 @@ After each op that answered, the loop steps what core 0's tick steps
 (`SimInstance::ReclaimStep`): the dropped-relation reclaim, the purge of
 deleted heap keys' entries ahead of the slot release (runs of 1 or 3 keys by the
 seed; the verdict's `head_entries_purged`), the heap slot release, the tombstone retire's driver (`heap-and-tuple.md` §4.1e; a seed
-with a lock table only) and, where the seed runs one, the unasked index
-purge. The rows the driver retired are the verdict's
-`unasked_retired_rows`.
+with a lock table only), the superseded values' release (`heap-and-tuple.md`
+§3.4a; the same seeds, the stamps published as a reactor's iteration would)
+with the emptied var-heap pages' set-back (§3.4b) and, where the seed runs one,
+the unasked index purge. The rows the driver
+retired are the verdict's `unasked_retired_rows`, the values released its
+`owed_released`, the pages its `varheap_set_back`, and the
+released slots filled again its `varheap_filled`, and those of them a superseded value handed over its `varheap_handed`.
 
 **`--conversions`** adds `ALTER COLUMN v TYPE`, to `int32` or `int64` by the
 seed, over tables made with `SPARE
 3`; each one that answers is followed, fault-free, by a read of the whole
 relation. The last line's `conversions` and `conversions_refused` count them.
 Without it a seed's stream is what it was.
+
+**`--vectors`** makes `name` a `vector(256)` in every relation, in the row in
+the even-numbered ones and out of it in the odd, each name a vector its letters
+derive. The ops are the ones the seed draws without it, less the reads ordered
+by `name` and the indexes over it, which a vector refuses. With `--conversions`
+`name` is converted too, to a `varchar` and back to a vector out of the row.
+
+**`--warm`** puts `WARM`s between the ops (`docs/spec/page.md` §12.3), drawn
+from a fork of their own over every relation the stream has named, dropped ones
+among them. The instance then has a reactor of its own and a disk queue that
+completes a read when the loop says so, a drawn number between two ops or
+never, and its pool is emptied now and then so that a warm has pages to ask
+for. A run fails if a warm answers anything but `WARM` or a refusal, or if a
+turn of the reactor reads a page in place. With `--pair` the second instance
+alone has them, so a warm that changed an answer would diverge the pair. The
+last line's `warms`, `warm_keys_read`, `warm_pages`, `warm_pages_used` and
+`warm_relation_drops` say what they met.
 
 ## The multi-core harness - `ckdbs-sim-mc`
 
@@ -56,7 +77,10 @@ mounted instance.
 **The verdict.** The list-append history checker (`tests/bs/history.hpp`)
 over every transaction of both phases; every row of a committed
 transaction present, of an aborted one absent, of one whose `COMMIT` was in
-flight all there or all gone; no assertion group over its bound; and the
+flight all there or all gone (and a read of such a commit that the cut lost
+is no G1a for a reader whose own `COMMIT` was never answered: a `group`
+commit is published at its append, `docs/spec/txn.md` §1, EQ-R2); no
+assertion group over its bound; and the
 assertion registry agreeing with the table to the unit.
 
 **A seed is a run**: the same seed, binary and configuration give the same
@@ -100,6 +124,19 @@ none exits 1 - at the default `--txns` a run retires no segment, so a
 pooled pass names a larger one. `ckdbs-sim --pool` is the one-core
 harness's switch, the device's mechanics only, for the backup and its
 restore.
+
+**A standby** (HA-AA-001, `sim/standby.hpp`). A one-core run with `--backup`
+also lays a standby out from each backup, feeds it the segments the instance
+archived after it, and starts it again after power losses at two device
+operations the seed draws. Its pages are held to a mount's own analysis and
+redo of the same log, and an instance booted on it to a crash mount's answers. The standby is then
+promoted, and the promotion crashed at every operation of its last restart
+point and at two of the mount that follows: what is left is a standby that
+promotes again, or a volume whose crash mount gives the same answers.
+`standbys_checked` and `standby_segments` say what was reached: at 0 segments
+the standby only replayed the backup. At one core every checkpoint run names
+every transaction and assertion, so what a run of another core leaves out is
+`tests/standby_replay_test.cpp`'s, by `SimInstance::RunPeerCheckpoint`.
 
 **Where it runs.** `tests/sim_mc_test.cpp` (five cells, in the suite);
 `scripts/sim.sh` (20 seeds twice, and 8 seeds twice with `--pool` at two

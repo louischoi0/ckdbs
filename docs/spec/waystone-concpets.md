@@ -217,13 +217,13 @@ Entry — 32 bytes, one per Keystone in the trail:
 
 | Offset | Size | Field | Notes |
 |---|---|---|---|
-| 0 | 8 | `tuple_key` | zero-extended Keystone id, upper 16 bits 0 (invariant 7) |
+| 0 | 8 | `tuple_key` | zero-extended Keystone id, upper 12 bits 0 (invariant 7) |
 | 8 | 8 | `rel_oid` | **the field a per-relation structure did not need.** One page spans relations, so the entry must say which. A full 64-bit `catalog::Oid`: oids are `uint64` at the source, and a narrowed copy that happens to fit today aliases two relations onto one value the day it does not |
 | 16 | 4 | `page_id` | last observed location; advisory |
 | 20 | 4 | `page_epoch` | location trust (§2 rule 2); the page's `page_epoch` narrowed to 32 bits |
 | 24 | 2 | `slot` | last observed slot |
 | 26 | 2 | `flags` | `kWaystoneEntryValid`, rest reserved |
-| 28 | 2 | `step_id` | which step of the pattern produced it — the join position. 16 bits counts relations in a join chain, not rows |
+| 28 | 2 | `step_id` | which step of the pattern produced it — the join position. 16 bits counts relations in a join chain, not rows; a replay names steps to 4,095, the bits a 52-bit id leaves, and an execution that found a row at a later step records nothing (`exec::kMaxTrailStepId`) |
 | 30 | 2 | `reserved` | 0 |
 
 `step_id` is what makes a cross-table trail replayable rather than merely descriptive: the executor needs to know that entry 0 is the driving relation and entries 1–17 are the probe results, or the trail is an unordered bag of tuples from three tables.
@@ -238,7 +238,7 @@ Per pattern step served from a trail, against the authoritative path it replaces
 
 - **`kJoinSelect`, the case this design exists for.** Written-order nested-loop over 3 relations is 3 keyed descents, ~3 page touches each. A validated trail replay is 3 direct page reads. The saving grows with the join's length, and join length is exactly what a financial procedure has.
 - **`kPointSelect`.** One descent becomes one read. Modest, and not the reason to build this.
-- **Any step that searches.** Nothing. By §2 it still searches. Prefetching its pages is the only permitted use, and prefetch is advisory twice over.
+- **Any step that searches.** Nothing. By §2 it still searches. Prefetching its pages is the only permitted use, and prefetch is advisory twice over. Nothing takes that use: the engine's read-ahead (`docs/spec/page.md` §12.1) works from the keys a step has collected itself, never from a trail.
 
 Measured against the `bench/` tree at `1769487`: replay is 3-7% slower than a descent on a B+ tree relation. CF-S0 (§4e, at `v3.3.0-97-g3d628df4`) measured no gain on point reads and short tuple-key join chains, and a gain on a scan-driven chain with 200 tuple-key probes per statement; that finding is why recording and replay run only for the shapes an operator opts in.
 
@@ -259,7 +259,7 @@ None is recorded here. What holds today, each a fact and not a plan:
 - **Recording policy is `n = 2`, for opted patterns** (`docs/spec/parser-v2.md` J5 owns it; `TrailRecorder::kRecordThreshold`, CF-O-Q8 (a)): the first execution of an opted instance only counts; the second records. A shape nobody opted is never sighted. An execution that *collects nothing* is not counted at all, since it can never produce a trail however often it repeats. Sightings live in a bounded core-local in-memory table of `[PROPOSED]` 4096 entries (`TrailRecorder::kMaxSightings`), cleared wholesale on overflow; eviction from it merely restarts the count — a performance event, never a correctness one.
 - **A trail is one page (253 entries), and a trail that would exceed it is not recorded at all.** A truncated trail covers only the first rows of an execution and **no reader can tell it from a complete one**, so replay would serve a partial answer believing it whole. Not recording leaves the instance in the state every instance starts in, which every consumer already handles. `next_page_id` stays reserved and unused.
 - **Re-recording an instance replaces its trail wholesale, never merges.** A merge would accumulate rows from earlier executions that no longer qualify, and nothing at this layer can tell those from rows that still do.
-- **Only lookup-class steps are recorded.** §2 already says a trail may never replace a search, so a `Scan` step's rows could only ever be prefetched — and nothing prefetches. The entry format does not depend on this.
+- **Only lookup-class steps are recorded.** §2 already says a trail may never replace a search, so a `Scan` step's rows could only ever be prefetched — and nothing prefetches from a trail. The entry format does not depend on this.
 - **Trails are unlogged**, never retired, never decayed, never evicted; an `arg_hash` collision displaces (§5). The opt-in is logged; the trails under it are discarded at every mount (§4c).
 - **A directory an `OFF` or a `DROP TABLE`'s end of an opt-in clears stays allocated**: no Waystone page is freed during a run, so that leak grows with toggles (`known-gaps.md`). A mount's stale directories do not: the mount takes them back before its renewal (§4c).
 

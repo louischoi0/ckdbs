@@ -61,13 +61,6 @@ inline constexpr std::uint32_t kDefaultTcpKeepaliveS = 60;
 // rather than clamped.
 inline constexpr std::uint32_t kMaxTcpKeepaliveS = 32767;
 
-// The default of `txn_lifetime_ceiling_ms` (AN-R14, docs/spec/txn.md §1):
-// an explicit transaction older than this, counted from its `BEGIN`, is
-// rolled back by the listener's sweep. The operator's number, provisional
-// until AS-E measures the lifetime distribution; 60 s is six times the
-// 10 s envelope the engine is built for.
-inline constexpr sched::MonoTimeNs kDefaultTxnLifetimeCeilingNs = 60ull * 1000 * 1000 * 1000;
-
 // **The accept queue's depth** (CN-10 §3.1). A handshake completes into
 // this queue whether or not the server has called accept yet, and past its
 // depth the kernel drops the SYN and the client retransmits a second later -
@@ -91,6 +84,10 @@ inline constexpr int kMaxAcceptsPerEvent = 64;
 // The address every listener binds unless the default port is given
 // another by `listen_address`.
 inline constexpr const char* kLoopbackAddress = "127.0.0.1";
+
+// The bound, listening socket `TcpServer::Listen` serves, and its refusals; the
+// caller owns the descriptor.
+StatusOr<int> OpenListenSocket(std::uint16_t port, bool reuse_port, const std::string& address);
 
 class TcpServer {
 public:

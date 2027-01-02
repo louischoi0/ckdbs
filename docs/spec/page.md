@@ -120,10 +120,10 @@ Owns "which page_ids exist / are free" inside the disk-backed store, behind the 
 
 - **Headered, checksummed, logged** — an ordinary authoritative page class, with a `page_lsn` and a `VARHEAP_APPEND` record (`wal.md` §5.2). Waystone pages and the trail directory are *advisory*, and those rules must not be pattern-matched onto this one: losing a var-heap value loses a committed value, not a hint.
 - **Layout:** the same slotted shape as a heap page — common header, an 8-byte page header (`flags`, `nr_slots`, `lower`, `upper`), a slot directory of `{offset u16, length u16}` growing down, values growing up from the tail `next_page_id` reservation. What it is *not* is a heap page: no MVCC tuple header, no delete-mark, no slot retirement, because a value has no lifetime of its own — it lives and dies with the version pointing at it.
-- **Chain:** one per relation, rooted at `sys.tables.varheap_page_id` and allocated at `CREATE TABLE` for any schema that can spill, grown by tail append. The root never moves, which is what keeps it a cacheable fact (`catalog_cache.hpp`'s rule). No `min_key` and no ordering: values are reached only through the pointers in the tuples that own them, so a walk is never a search.
+- **Chain:** one per relation, rooted at `sys.tables.varheap_page_id` and allocated at `CREATE TABLE` for any schema that can spill, grown by tail append once no released slot of the value's length and no emptied page takes the value (`heap-and-tuple.md` §3.4b, §3.4c). The root never moves, which is what keeps it a cacheable fact (`catalog_cache.hpp`'s rule). No `min_key` and no ordering: values are reached only through the pointers in the tuples that own them, so a walk is never a search.
 - **Relayout-exempt by construction.** Values are immutable per version, so nothing that moves tuples has a reason to touch a `kVarHeap` page, and none may.
 - **Max slot = 8144 bytes**, one page's worth. A longer value, up to 1 MiB, is a chain of slots (`docs/rules/rule-fixed-length-tuple.md` §8b); the page knows nothing of it.
-- **Release:** a rollback releases its own appends (`VARHEAP_RELEASE`, `heap-and-tuple.md` §3.4). A superseded or deleted version's value is not released; its bytes stay, so churn-heavy string updates consume space.
+- **Release:** a rollback releases its own appends (`VARHEAP_RELEASE`, `heap-and-tuple.md` §3.4). A superseded value is released once no reader can reach it, and a deleted row's at its retire (§3.4a, §4.1e there); a released slot is filled again by a value of exactly its length, or its page set back once every slot is released (§3.4c, §3.4b there).
 
 ## 6. The Buffer Pool
 
@@ -178,16 +178,18 @@ Frames are slots in chunks of 1,024, each chunk's page bytes one allocation that
 ## 12. Read Path
 
 - **Hit path:** a probe of the frame table (`std::unordered_map<PageId, Frame>`), a pin increment and a usage-counter bump — no syscalls. **Not lock-free**: the probe and the pin are one hold of the page's stripe of the structure latch (§6), and the page latch word is taken after it. Both are armed only at `cores > 1`, so a single-core instance pays no locks and no atomics. **Armed, a read hit is two holds of its page's stripe and a write hit three, with a fourth at its stamp** (DO-S2; one stripe of 16 since goal run G1796882317000, where each was the instance's one latch): the fetch's - one hash lookup, no free-map bit asked, since a resident frame is an allocated page (E4b, E4c) - the exclusive grant's dirty mark, which also takes the frame's image debt (E4a), and the release's one (E4d).
-- **Miss path:** a slot reserved, then a read through the `PageDevice` seam (`FilePageDevice`; `MemoryPageDevice` under the simulator, with fault injection), then checksum verification (§10) — the hit path never touches it. **The read is a synchronous `pread` on the reactor's thread for every caller but four** (`storage/miss_refusal.hpp`, DE; the third FA-S2's, the fourth PLAN-AE-002-S1's):
+- **Miss path:** a slot reserved, then a read through the `PageDevice` seam (`FilePageDevice`; `MemoryPageDevice` under the simulator, with fault injection), then checksum verification (§10) — the hit path never touches it. **The read is a synchronous `pread` on the reactor's thread for every caller but six** (`storage/miss_refusal.hpp`, DE; the third FA-S2's, the fourth PLAN-AE-002-S1's, the fifth PLAN-AF-001-S4's, the sixth IO-AE-001-S3's):
   - **a statement that is itself a plain `SELECT`, whose head is a descent run inline** (a tuple key lookup, a key set, a probe), runs its body with the thread's refusal armed;
   - **a `SELECT`'s outermost walk awaited on a reactor** fetches each leaf with `PageAccess::kScanNoWait`;
   - **its outermost reverse walk** makes each step's descent with the thread's refusal armed for that call alone (below);
-  - **a step of a column gather**, which is no statement, runs with the refusal armed (`storage::MissRefusalScope`, which drops the arm and the note on every way out) and is taken again once the page was read (`plan-stats.md` PS29).
+  - **a step of a column gather**, which is no statement, runs with the refusal armed (`storage::MissRefusalScope`, which drops the arm and the note on every way out) and is taken again once the page was read (`plan-stats.md` PS29);
+  - **a search by distance's read of a surviving row's vector** runs with the refusal armed for that decode alone, and the row is set aside (§12.2);
+  - **a `WARM`'s task** makes each descent with the refusal armed, and is the one of the six that never reads where it stands (§12.3).
 
-  For those four the store first asks the device for the page **without waiting** (`PageDevice::ReadPageNoWait`; the file device's is `preadv2` with `RWF_NOWAIT`). A page the operating system's cache holds is copied into the reserved slot where the statement stands, as any miss is. **Only a read that would wait is refused**: the slot goes back and the fetch answers `StatusCode::kNotResident`, a code no client is sent. The refused page is handed to the **disk queue** (`sched/disk_queue.hpp`, IO-AA-001-S2), whose server backend is B-thread (`storage/thread_disk_queue.hpp`, the page reader of DE) or, under `disk_queue = ring`, B-ring (`storage/ring_disk_queue.hpp`, one kernel completion queue a core, IO-AA-001-S3): a thread - or the kernel, for the asking core - reads it into a buffer the backend owns and drops it — what the read leaves is the page in the operating system's cache, never a second image of a page beside the pool's — and the asker's core finds it done (B-thread wakes it; B-ring's completion is in its readiness set). **The backend is chosen once, at start, by the boot key `disk_queue`** (`thread`, the default; `ring` where the kernel admits the queue, else B-thread, said at `info`), and `SHOW META`'s `disk_queue` block names it. What each backend costs is measured, not stated here (`known-gaps.md`, the page reader's entries). The statement meanwhile is parked under `io.page_read`, holding no page, and every other session of its core runs. Then the descent's statement is **discarded and run again from its head** (`sched.md` §3), and the walk **fetches the same leaf again**, synchronously. A device whose no-wait read never answers "would wait" — `PageDevice`'s default, and `MemoryPageDevice` outside the simulator's `SetNoWait` modes — is read as before, and so is a file system that refuses the flag (the file device then reads every later page synchronously).
-- **Every other reader blocks its core for the device's time**, as before: a write and its read phase, a locking read, a `SELECT` run inside another statement, a traced or `ANALYZE` `SELECT`, a walk the query layer drives to its end, a forward walk's own descent to its first leaf, an index walk's and a join's inner fetches under a walk's leaf, an undo chain and a spilled value read under one, a build's walk, recovery and every background task (`known-gaps.md`, "Statement scheduling").
+  For those six the store first asks the device for the page **without waiting** (`PageDevice::ReadPageNoWait`; the file device's is `preadv2` with `RWF_NOWAIT`). A page the operating system's cache holds is copied into the reserved slot where the statement stands, as any miss is. **Only a read that would wait is refused**: the slot goes back and the fetch answers `StatusCode::kNotResident`, a code no client is sent. The refused page is handed to the **disk queue** (`sched/disk_queue.hpp`, IO-AA-001-S2), whose server backend is B-thread (`storage/thread_disk_queue.hpp`, the page reader of DE) or, under `disk_queue = ring`, B-ring (`storage/ring_disk_queue.hpp`, one kernel completion queue a core, IO-AA-001-S3): a thread - or the kernel, for the asking core - reads it into a buffer the backend owns and drops it — what the read leaves is the page in the operating system's cache, never a second image of a page beside the pool's — and the asker's core finds it done (B-thread wakes it; B-ring's completion is in its readiness set). **The backend is chosen once, at start, by the boot key `disk_queue`** (`thread`, the default; `ring` where the kernel admits the queue, else B-thread, said at `info`), and `SHOW META`'s `disk_queue` block names it. What each backend costs is measured, not stated here (`known-gaps.md`, the page reader's entries). The statement meanwhile is parked under `io.page_read` (a search's rows set aside under `io.var_heap_read`, §12.2), holding no page, and every other session of its core runs. Then the descent's statement is **discarded and run again from its head** (`sched.md` §3), and the walk **fetches the same leaf again**, synchronously. A device whose no-wait read never answers "would wait" — `PageDevice`'s default, and `MemoryPageDevice` outside the simulator's `SetNoWait` modes — is read as before, and so is a file system that refuses the flag (the file device then reads every later page synchronously).
+- **Every other reader blocks its core for the device's time**, as before: a write and its read phase, a locking read, a `SELECT` run inside another statement, a traced or `ANALYZE` `SELECT`, a walk the query layer drives to its end, a forward walk's own descent to its first leaf, an index walk's and a join's inner fetches under a walk's leaf, an undo chain and a spilled value read under one but for a search's vectors (§12.2), a build's walk, recovery and every background task (`known-gaps.md`, "Statement scheduling").
 - The path rests on the operating system's cache: the data file is opened without `O_DIRECT` (§9), and with it a read off the reactor would leave nothing behind for the fetch that follows.
-- There is no prefetch and no read coalescing; the one submission that leaves a reactor is the one above.
+- No read is coalesced. **Pages are read ahead at three places**: the rows a statement has already named (§12.1), 16 pages ahead by default; the vectors of the rows a search set aside (§12.2), as many at a time; and the keys a client asked for by `WARM` (§12.3), off by default. The one read that leaves a reactor to be waited for is the one above.
 
 **The outermost reverse walk parks too** (FA-S2, `RunReverseWalkStep`). A
 step left is a descent (`BtreeFetchLeafAtOrBelow`), so the page it would
@@ -199,6 +201,184 @@ handed to the page reader, the walk parked under `io.page_read`, and the
 same descent made again - **reading where it stands**, as the forward
 walk's second fetch does: what ends a park without its read is followed by a
 synchronous one, and a step hands the reader one page.
+
+### 12.1 Pages a step already names (IO-AF-001)
+
+An index step collects its rows' tuple keys before it reads the first row; a key set
+(`id IN (...)`) and a write's key loop hold theirs too. Under
+**`read_ahead_pages`** = W (0 to 32, 16 by default; 0 is off) each starts the reads of the
+rows' pages that follow, W at most asked for and not reached, and then reads each row
+exactly as without it. One window serves them all (`exec/read_ahead.hpp`).
+
+- **What is asked.** `PageStore::AskAhead` calls `PageDevice::StartRead`: the file
+  device's is `posix_fadvise(WILLNEED)`, one call a page, after which the kernel reads into its
+  own cache. It takes no frame, is told to nobody and is not waited for.
+- **No answer depends on it** `[quiet-wrong]`. No fetch is skipped, shortened or
+  re-ordered, no byte comes back through it, and a page id named for it is used for nothing
+  else: one that a split or a free has made stale starts a read nobody needs, one past the
+  file nothing. The step's own fetch is the authority. **It converts no blocking reader**: a
+  page not there in time is waited for on the core, as before.
+- **The width is the instance's**: no statement, plan or session names its own. One served each of the nine shapes
+  IO-AF-001-S4 read, on one device at one core.
+- **When.** The window opens at a row whose own read waited for the device, and moves on as the
+  rows it asked for are reached. A step whose pages are in the pool or in the operating
+  system's cache names nothing. **At a window's first asks the outermost index step gives its
+  core back once**, holding nothing, as at a slice boundary (`sched.md` §3); a stream's
+  window is a pass's, and a statement that does not yield (a traced one) does not here. To
+  tell a read that waited, the misses of a row with others behind it are first asked without
+  waiting (`ReadPageNoWait` inside `storage::ReadWatch`); every other blocking miss is read as
+  without a window, and where the file system refuses the flag no window opens.
+- **Naming.** A heap's page is in the entry's rowid. A btree's is found by
+  `btree::BtreeNameColdPage`: the descent over the pages the pool holds, ended at the first one it
+  does not - an inner page, or the leaf one level above itself. **An inner page not held is
+  asked for and the window waits at it**: what the rows under it are on is named once the step
+  has read it, so at each such page the window empties and refills, with no second yield. The descent reads no page,
+  fetches no leaf and leaves no note. `GetIfResident`, a hit like any other, and `IsResident`,
+  which counts and bumps nothing, are its two questions, under the page's stripe alone (§6).
+- **Which steps.** The index step, the union (`index.md` §8b), the stream (IX8d) and a key set, at any
+  depth of a chain; and the key loops of an `UPDATE`, a `DELETE` and a `SELECT ... FOR UPDATE`
+  (`index.md` §9a): a list on the tuple key, a unique key, an index, an `OR`'s branches. Not an
+  ordered index run, a join's probe by key, a Cabin's set, or the first rows a locking read takes.
+- **A key set and a write name a btree's rows alone.** A heap's row is found through its Keystone index,
+  whose leaf has to be read before the row's page is known, and neither keeps the rowids an
+  index step does.
+- **A key set never yields** (CU-Q8). As a top-level head it is refused at a page that would wait: it
+  asks for the values that follow before the refusal leaves, and the run made after the park goes on
+  asking from the leaf it was refused at. Refused at an inner page, it asks for what it can name, which
+  is that page where the next value lies under it too, and the window opens at the next wait. Each run asks its window again, so a page still on its
+  way is asked for a second time. Past the eight runs again it reads where it stands, behind the window.
+- **A write asks between two of its rows, where its loop holds no page**, and never inside one. A read
+  that waited anywhere in a row's write opens the window, an index's or an undo page's included. The
+  loop gives its core back at its slices as without a window (`sched.md` §3), not at the first asks;
+  the resume goes on ahead of where it stopped, and as a key set's run does it may ask for a page a
+  second time.
+- **What it did**: `ahead_asked` and `ahead_resident` in `ANALYZE`'s step line and in its `write` line, and
+  `read_ahead_asked` in `sys.meta` (`sys-views.md`). Nothing is counted while it is off.
+
+### 12.2 A search's vectors, read while its core runs others (PLAN-AF-001-S4)
+
+A `SELECT` ordered by a distance to a constant computes it for every row its `WHERE` keeps, and a vector out of its
+row is a page of its own or nearly. **A row whose vector's page would have to be waited for is set aside**: its visible
+version's bytes and the page's id are kept, and the step goes on; a walk lets its leaf go at the leaf's end as ever, and no page is held at the park. Once the rows set aside wait on
+**`read_ahead_pages`** = W pages (§12.1's setting, and no second name for it; 0 reads each vector where the step stands) the
+step's next slice boundary reads them (`ChainRunner::ReadSetAside`, `exec/step_vm.cpp`), and its end reads what is left:
+
+- **A round** takes the rows of at most W pages, in page order. Each page but the last is asked of the kernel (`AskAhead`),
+  the last is handed to the disk queue, and **the statement parks once, for that one**, under `io.var_heap_read`, holding no
+  page. Then each row is answered: its columns decoded from the bytes kept, its distance, the heap, the sink. The slice's
+  count and its 2 ms hold inside a round too.
+- **That the last page came says nothing of the others** `[quiet-wrong]`: a row whose page would still be waited for is
+  set aside again, and after four parks it is read where the statement stands, so a device that never answers ends a
+  search slowly and never holds it.
+- **The order the rows come back in reaches no answer** `[quiet-wrong]`: a sort whose keys hold a distance ends in the
+  tuple key (`types.md` §2g), so it is total. No other statement sets a row aside. What may differ is which of two
+  refusals a statement that has two reports.
+- **The bytes kept name values that stay** `[quiet-wrong]`: a value is released once no reader can reach its version
+  (`heap-and-tuple.md` §3.4a), and the statement's view is registered until it ends, its parks included.
+- **Where.** A chain of one step whose run is awaited on a reactor, whatever the step but a tuple key, a key set or a probe by it (those run inline, as
+  above) and an ordered index run. Not: a distance the `WHERE` compares, which the filter reads first; a join; a distance in
+  the list with none in the `ORDER BY`; a statement whose subquery is asked of each row (one run once, ahead of the chain, bars nothing); a traced one; `ANALYZE`, the query layer and a write.
+  A Cabin's set is gathered with no boundary: past 1,024 rows set aside the rest are read where they stand.
+
+### 12.3 A key warmed ahead: `WARM` (IO-AE-001)
+
+`WARM <relation> WHERE <keys>` asks for the pages a descent to each key's leaf
+meets to be **resident in the pool, on a best effort**, and is answered `WARM`
+before any is asked for. It says nothing of how many keys exist or how many
+pages were resident, and no later statement can read its outcome but in
+`sys.meta`.
+
+**It is an option, off by default.** `warm_keys_per_second`, 0 to 1,000, is how
+many keys the instance's `WARM`s together may ask for in a second, and 0 is off: a `WARM` is
+then parsed, bound, answered `WARM` and let go whole, counted `warm_dropped_off`.
+It is not refused, since a refusal would fail the transaction of a client that
+sends one wherever an operator had switched it off. Nothing of it runs in an
+instance no client sends one to: what such an instance pays is one byte of the
+frame tested at a pool hit.
+
+**What it takes.** `<keys>` is the tuple key with `=`, a value list on it, or
+every column of an embedded primary key with `=`, and nothing beside it: a warm
+tests no row, so any other conjunct is refused `NotImplemented` at its byte, a
+subquery, a view and a heap relation too. A relation or a column that does not
+exist is refused as any statement's is. A key no row can have is let go
+silently. `WARM` is a dispatcher verb: it reserves no word. Any rank that may
+`SELECT` sends it; it is admitted in a transaction, a `READ ONLY` one included,
+takes nothing of that transaction's and is not undone with it, and is refused
+in a failed one. Its names resolve as any statement's do, so while a DDL is open
+it is handed a `REPEATABLE READ` transaction's view, and a `LOCK ADVISORY` after
+it that adds a hold is refused (`txn.md` §5a).
+
+**What it may not do `[quiet-wrong]`.** No statement's answer depends on a warm.
+It takes no view and no row lock, reads no slot of a leaf, and writes no page,
+no log record and no statistic a plan reads; a spilled value's page and the
+undo chain are therefore not warmed. A page it brings in is published by the
+store's own fetch. The notes its refused fetches leave on the thread (miss,
+structural, pool) are cleared before its step ends, or the reactor's next
+statement would obey them.
+
+**How it runs.** A task in the `maintenance` group. In passes:
+
+1. every key not yet done is descended with the thread's miss refusal armed, in
+   steps of at most 64 keys and 2 ms. A step takes the relation `IS` without
+   waiting and gives everything back before it ends. A key whose leaf is reached
+   is done;
+2. each page a descent was refused is submitted to the disk queue as a **hint**
+   (`DiskQueue::TrySubmitHint`), every one before the task waits for any;
+3. the task parks under `io.page_read` until all are read, holding no page and
+   no lock, and passes again. Where the queue took none it waits 200 us or more: an
+   idle core turns when its next timer is due.
+
+**It never reads on the reactor.** A hint is refused, not read in place, where
+no thread runs, the ring is full, or the kernel refuses the submission; and a
+warm whose device cannot answer "would wait" is dropped whole. A file system is
+known to refuse the flag only once it has: the one descent that meets that first
+refusal reads its pages in place, and no key after it is asked. Resolving the
+relation at acceptance reads the catalog as any statement's does.
+
+**It is bounded, by its rate first.** What a warm costs the sessions beside it is a
+descent, a page copied in and a page gone from the pool for each key, so the
+instance's keys a second are what bounds it: keys past `warm_keys_per_second` are
+let go at acceptance, counted `warm_dropped_rate`, one rate for every core and
+session. 128 keys may be taken at once after an idle time, and no more however long it was.
+A bound on reads in flight is not one on the rate: a refused
+read that does not wait starts the device's own. Beside the rate: at most 128 keys a
+statement, 8 passes and 1 s; at most 32 warms live on a core, one past them
+dropped at acceptance; and at most 64 hints in flight for the instance, over every
+core and warm. Those are constants, and every figure here is `[provisional]`. A key refused for want of
+room is asked again at the next pass. **A live warm is a unit**
+(`sched/unit_stamps.hpp`): until it ends, a second or little more, no leaf unlinked and no
+superseded value noted since it began is given back.
+
+**What it is worth is the client's to judge.** It gives the statement that uses
+the key a lower p50 where the page is on the device and the ask is sent ahead of
+it by more than a read's time; no throughput gain was shown, a `SELECT` of the
+same keys sent far enough ahead does as much, and asks sent back to back raised
+the p50 of other sessions' point reads (`manual/sql/sql.md`, `WARM`, has the
+figures).
+
+**A foreground read is not queued behind a hint.** B-thread takes a hint only
+when no statement's read waits, and keeps one thread out of them, so with one
+thread it takes none. B-ring keeps a quarter of the ring's entries, at least
+one, out of them. The device itself orders what it was given: a hint already
+submitted shares the drive with a statement's read.
+
+**Heat.** A page a warm faults in enters as an ordinary miss does, at usage 1; a
+page it finds resident keeps the usage it had, so repeating a `WARM` holds no
+page (`eviction.md` EV3, EV7).
+
+**Counters**, in `sys.meta`'s `warm` section:
+
+| field | counts |
+|---|---|
+| `warm_keys_per_second` | the rate in force; 0 is off |
+| `warm_statements`, `warm_keys` | warms accepted, and the keys they named |
+| `warm_keys_no_read`, `warm_keys_read` | keys whose leaf was reached with nothing asked of the disk queue, and through it. The first is not "resident": a page the operating system's cache held was copied in |
+| `warm_parks` | parks, each one `io.page_read` event: to be taken out of that event's count to read the statements' own |
+| `warm_pages_read`, `warm_pages_used`, `warm_pages_untouched` | pages a warm faulted in; those a foreground fetch then hit; those that left the pool unhit |
+| `warm_reads_asked`, `warm_reads_refused` | hints the disk queue took and refused |
+| `warm_dropped_<cause>` | keys let go: `key_cap` (past 128), `busy` (32 warms live on the core), `no_reader` (no reactor, clock or disk queue that completes later), `rate` (past the keys a second), `off` (`warm_keys_per_second = 0`), `device` (cannot refuse a read), `relation` (held by a DDL, dropped, or not in this core's memo), `pool` (no frame), `moved` (the tree divided faster than the descent), `room` (no queue room within the passes), `deadline`, `failed` (the descent failed; the statement that needs the key says how) |
+
+A drop is never an error, and a stop drops every warm.
 
 ## 13. Write Path
 

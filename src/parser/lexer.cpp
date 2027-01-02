@@ -126,7 +126,7 @@ Token Lexer::ReadToken() {
     // a token comes into existence, so it is the only place that contract
     // can be kept without the caller's cooperation.
     fingerprint_.Feed(tok);
-    if (collect_arguments_) AppendArgument(arguments_, tok);
+    if (collect_arguments_ && !in_plan_clause()) AppendArgument(arguments_, tok);
     return tok;
 }
 
@@ -324,13 +324,14 @@ std::string ShapeText(std::string_view sql) {
         end_of_last = static_cast<std::size_t>(tok.byte_offset) + tok.length;
         switch (tok.type) {
             case TokenType::kIntLit:
+                if (lexer.in_plan_clause()) {
+                    out.append(sql.substr(tok.byte_offset, tok.length));
+                    break;
+                }
+                [[fallthrough]];
             case TokenType::kNumLit:
-            case TokenType::kStrLit:
-                out.push_back('?');
-                break;
-            default:
-                out.append(sql.substr(tok.byte_offset, tok.length));
-                break;
+            case TokenType::kStrLit: out.push_back('?'); break;
+            default: out.append(sql.substr(tok.byte_offset, tok.length)); break;
         }
     }
     return out;
@@ -341,7 +342,7 @@ std::vector<StatementArgument> ArgumentsOf(std::string_view sql) {
     Lexer lexer(sql);
     for (Token tok = lexer.Next(); tok.type != TokenType::kEof && tok.type != TokenType::kError;
          tok = lexer.Next()) {
-        AppendArgument(out, tok);
+        if (!lexer.in_plan_clause()) AppendArgument(out, tok);
     }
     return out;
 }

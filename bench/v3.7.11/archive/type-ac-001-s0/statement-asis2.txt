@@ -1,0 +1,31 @@
+2027-01-01 11:18:29 UTC log on /home/ukjin/bench-runs/type-ac-001/s0/asis2
+loadavg 1.09 1.54 2.23 1/1452 120756
+idle server 1.5 % of a CPU
+
+== N 128, a value of 512 bytes ==
+  insert, bytes                      p50    150.1 us  p99  10745.3 us  server CPU    31.2 us
+  update, bytes                      p50    155.2 us  p99  11144.6 us  server CPU    24.3 us
+  keyed read, no value               p50     15.7 us  p99     30.1 us  server CPU     6.4 us
+  search, 100 rows                   p50     83.3 us  p99     95.8 us  server CPU    65.4 us
+  search, 1,000 rows                 p50    966.7 us  p99   1989.2 us  server CPU   385.7 us
+  insert, literal                    p50    174.4 us  p99  11053.0 us  server CPU    37.3 us
+  update, literal                    p50    160.7 us  p99  10970.4 us  server CPU    34.5 us
+
+== N 768, a value of 3072 bytes ==
+  insert, bytes                      p50    164.9 us  p99  11292.1 us  server CPU    42.1 us
+  update, bytes                      p50    156.7 us  p99  10977.0 us  server CPU    34.2 us
+  keyed read, no value               p50     14.5 us  p99     16.2 us  server CPU     3.1 us
+  search, 100 rows                   p50    145.2 us  p99    161.6 us  server CPU    97.8 us
+  search, 1,000 rows                 p50   2540.2 us  p99   7251.4 us  server CPU   961.0 us
+  insert, literal                    p50    179.7 us  p99  13427.5 us  server CPU    46.9 us
+  update, literal                    p50    170.7 us  p99  13547.7 us  server CPU    43.2 us
+
+== N 4096, a value of 16384 bytes ==
+  insert, bytes                      p50    350.3 us  p99  13969.1 us  server CPU    92.9 us
+  update, bytes                      p50    202.1 us  p99   3218.8 us  server CPU    53.5 us
+  keyed read, no value               p50     14.5 us  p99     16.4 us  server CPU     3.1 us
+  search, 100 rows                   p50   1042.3 us  p99   1189.1 us  server CPU   350.9 us
+  search, 1,000 rows                 p50  13999.4 us  p99  19289.5 us  server CPU  6488.6 us
+  insert, literal                    p50    441.2 us  p99  10758.7 us  server CPU   137.9 us
+  update, literal                    p50    228.7 us  p99  11102.2 us  server CPU   104.4 us
+loadavg 1.35 1.56 2.22 1/1390 121075

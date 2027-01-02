@@ -2,6 +2,7 @@
 
 #include <array>
 #include <atomic>
+#include <cassert>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -18,6 +19,7 @@
 #include "kds/storage/page_store.hpp"
 #include "kds/txn/instance_visibility.hpp"
 #include "kds/txn/lock_table.hpp"
+#include "kds/txn/owed_values.hpp"
 #include "kds/txn/read_view.hpp"
 #include "kds/txn/trx_id.hpp"
 #include "kds/txn/undo_log.hpp"
@@ -146,9 +148,28 @@ public:
     bool active() const noexcept { return active_; }
 
     // The view this transaction reads through *right now*. Under
-    // REPEATABLE READ it was taken at BEGIN and never moves; under READ
-    // COMMITTED the manager re-mints it at each statement.
-    const ReadView& view() const noexcept { return view_; }
+    // REPEATABLE READ it was taken at BEGIN, or at its last advisory grant
+    // (`TransactionManager::RetakeView`), and never moves once a statement
+    // was handed it; under READ COMMITTED the manager re-mints it at each
+    // statement.
+    const ReadView& view() const noexcept {
+        assert(ViewHandedOut());
+        return view_;
+    }
+    // The highest LSN its views reached, for the decide: not a reader of the
+    // view, so not one that owes it a statement boundary.
+    wal::Lsn view_lsn() const noexcept { return view_.snapshot_lsn; }
+
+    // **A statement has been handed this REPEATABLE READ transaction's view**
+    // (`txn.md` §5a, `[quiet-wrong]`): set where `StartStatement` keeps the
+    // view, which every read and write of the transaction passes, and never
+    // cleared. From then on the view may not be taken again - one transaction
+    // would read under two. Never set under READ COMMITTED.
+    bool view_used() const noexcept { return view_used_; }
+    // `Session::Adopt`'s: this is an explicit transaction, so its view is
+    // reached through a statement boundary. An autocommit statement's own
+    // transaction reads the view `Begin` took, with none.
+    void NoteAdopted() noexcept { adopted_ = true; }
 
     const std::vector<TrailEntry>& trail() const noexcept { return trail_; }
 
@@ -169,26 +190,41 @@ public:
 
     // **Nothing was written under this transaction** (EQ-R1): no trail
     // entry - every row, catalog row, var-heap and index write leaves one
-    // (`txn.md` §3.6) - no undo record, no catalog write, and no unit held
-    // above `S`, which every write holds to the decide. The assertion
-    // reservations are the dispatcher's to ask (`AssertionEnforcer::
-    // HasPending`). Such a transaction has nothing to make durable and
-    // nothing for any reader to see, so its end needs no commit record.
+    // (`txn.md` §3.6) - no undo record, no catalog write, and no unit but an
+    // advisory key held above `S`, which every write holds to the decide.
+    // The assertion reservations are the dispatcher's to ask
+    // (`AssertionEnforcer::HasPending`). Such a transaction has nothing to
+    // make durable and nothing for any reader to see, so its end needs no
+    // commit record.
     bool wrote_nothing() const noexcept {
         return trail_.empty() && last_undo_ptr_ == kNoUndoPtr && !wrote_catalog_ &&
-               borrows_.HoldsOnlyReadModes();
+               borrows_.HoldsNoWriteUnit();
     }
 
 private:
     friend class TransactionManager;
 
+    // What every reader of `view_` asserts: a reader added without its
+    // statement boundary would leave `view_used` false, and a later advisory
+    // grant would move the view under it.
+    bool ViewHandedOut() const noexcept {
+        return !adopted_ || !active_ || isolation_ != IsolationLevel::kRepeatableRead ||
+               view_used_;
+    }
+
     std::uint64_t id_ = 0;
     IsolationLevel isolation_ = IsolationLevel::kReadCommitted;
+    bool adopted_ = false;
+    bool view_used_ = false;
     ReadView view_;
     // When `view_` was minted, as its minter stamped it (`Begin`,
     // `StartStatement`); `kNoMintStamp` where it passed none. A statistic.
     std::uint64_t view_minted_ns_ = kNoMintStamp;
     std::vector<TrailEntry> trail_;
+    // The spilled values its writes left with no live version
+    // (`owed_values.hpp`): handed over by its commit, dropped by every other
+    // end.
+    std::vector<OwedValue> owed_;
     // **The borrows this transaction holds** (AO-R6). Bounded by
     // `max_locks_per_txn`, released as the last act of a decide - after the
     // commit is published, so a waiter woken by the release re-checks
@@ -206,6 +242,9 @@ private:
     // this core's log word while it is unended. `kNoLsn` with no log.
     wal::Lsn begin_lsn_ = wal::kNoLsn;
     bool active_ = false;
+    // Set by an `Abort` one of whose compensations failed (`txn.md` §6): the
+    // transaction stays active and in flight, undecided until the next mount.
+    bool uncompensated_ = false;
     // A deferred commit's first half (`TransactionManager::CommitDeferred`):
     // its marker, held until `FinishDeferredCommit`, and its record's LSN.
     std::optional<InstanceVisibility::PendingCommit> deferred_marker_;
@@ -398,6 +437,12 @@ public:
         if (unit_stamps_ != nullptr) unit_stamps_->PublishTxns(core_, live_stamps_.Min());
     }
 
+    // **The instance's queue of superseded values** (`owed_values.hpp`): what
+    // `NoteOwed` notes for and a commit hands to. Before the first `Begin`,
+    // and it must outlive this; null - a fixture's - notes nothing.
+    void SetOwedValues(OwedValues* owed) noexcept { owed_values_ = owed; }
+    OwedValues* owed_values() const noexcept { return owed_values_; }
+
     // **This core's log word** (WAL-AI-001, `wal::CheckpointAnchor::
     // TxnFloorSlot`): stored at each transaction end whose terminal record
     // was appended, to the lower of that record's LSN and the oldest unended
@@ -436,7 +481,18 @@ public:
     // REPEATABLE READ, which is the entire difference between the two
     // levels (section 1) - stated as one branch in one function so it
     // cannot drift - and the view then keeps the stamp it was minted with.
+    // What it does there is note that the view was handed out
+    // (`Transaction::view_used`).
     Status StartStatement(Transaction& txn, std::uint64_t now_ns = kNoMintStamp);
+
+    // **Takes a REPEATABLE READ transaction's view again**, for an advisory
+    // lock's grant (`txn.md` §5a): what is read under the lock then includes
+    // the key's earlier holders' commits. The caller has waited until the
+    // snapshot ceiling covers them. Refused, the view untouched, once a
+    // statement was handed the one it would replace `[quiet-wrong]`. A later
+    // view only raises the bound the earlier one held, and no copy of that
+    // one exists.
+    Status RetakeView(Transaction& txn, std::uint64_t now_ns = kNoMintStamp);
 
     // Ends the transaction. The trail is dropped: a committed write needs
     // no compensation, and the undo records stay for readers whose
@@ -519,6 +575,11 @@ public:
     // durability wait - a transaction whose abort record did not survive is
     // a transaction with no commit record, which recovery rolls back
     // anyway. Undo pages are not freed here; the undo purge recycles them.
+    //
+    // **A compensation that fails** is returned, and the transaction is not
+    // ended: no `TXN_ABORT` is appended, the log is stopped, and the id stays
+    // active and in flight, so its rows read as an undecided writer's until
+    // the next mount's undo takes them (`txn.md` §6). Its borrows are released.
     Status Abort(Transaction& txn, const RowLocator& locate_row = {});
 
     // **A refused statement's spills, released so it can wait or re-run**
@@ -640,6 +701,24 @@ public:
                         std::uint16_t slot, std::uint64_t tuple_key,
                         std::uint64_t deleter_trx_id, std::uint64_t prior_undo_ptr,
                         std::span<const std::byte> image);
+
+    // **`[quiet-wrong]` Only once the write can no longer be taken back**
+    // (VHEAP-AA-001 OW2): the spilled value at `first`, of `len` bytes, was
+    // named by the version `txn` just replaced and is named by no newer one.
+    // Noted earlier, a write that put the old version back would leave a live
+    // value to be released.
+    void NoteOwed(Transaction& txn, std::uint32_t rel_oid, varheap::VarHeapPtr first,
+                  std::uint32_t len);
+
+    // Runs between a mint's read of the ceiling and its store of the bound
+    // (`stored` false), and again after the store.
+    void SetMintSeamForTest(std::function<void(bool stored)> hook) {
+        mint_seam_for_test_ = std::move(hook);
+    }
+    // Runs in an abort between its last compensation and its `TXN_ABORT`.
+    void SetBeforeAbortRecordSeamForTest(std::function<void()> hook) {
+        before_abort_seam_for_test_ = std::move(hook);
+    }
 
     // The snapshot a reader hands the step VM.
     //
@@ -901,6 +980,10 @@ private:
     // first also on a READ COMMITTED statement boundary and on a reader
     // registering or releasing.
     void PublishCoreBounds() noexcept;
+
+    // `txn`'s view taken again and the bounds republished: `StartStatement`'s
+    // under READ COMMITTED, and `RetakeView`'s.
+    void Remint(Transaction& txn, std::uint64_t now_ns);
     // The log word's store (`SetLogFloor`), at a transaction's end:
     // `terminal` is its commit or abort record's LSN.
     void PublishLogFloor(wal::Lsn terminal) noexcept;
@@ -958,6 +1041,9 @@ private:
     sched::UnitStamps* unit_stamps_ = nullptr;
     sched::LiveStamps live_stamps_;
     std::atomic<wal::Lsn>* log_floor_ = nullptr;  // WAL-AI-001
+    OwedValues* owed_values_ = nullptr;
+    std::function<void(bool)> mint_seam_for_test_;
+    std::function<void()> before_abort_seam_for_test_;
     void EndStamp(Transaction& txn) noexcept;
 
     // Leased readers: slot value is the view's `snapshot_lsn`, and the

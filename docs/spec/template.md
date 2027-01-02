@@ -51,8 +51,8 @@ END
   namespace.
 - **Parameters**: at most 16 (`exec::kMaxTemplateParameters`), each a name
   and one of `int8`, `int16`, `int32`, `int64`, `decimal`, `decimal128`,
-  `char`, `varchar`, `date`, `timestamp`, `uuid`, `float64`, `interval`, `bytea`, `bool`, with the type's
-  arguments as written. A parameter is named in the body as `$name`; `?` is refused.
+  `char`, `varchar`, `date`, `timestamp`, `uuid`, `float64`, `interval`, `bytea`, `vector(N)`, `bool`, with the type's
+  arguments as written (a `vector` needs its N, and a call's value is held to it). A parameter is named in the body as `$name`; `?` is refused.
 - **The body**: 1 to 64 statements (`exec::kMaxTemplateStatements`), each
   ended by `;`, then `END`. A statement is an `INSERT`, an `UPDATE`, a
   `DELETE`, a `SELECT` or a `CHECK` (§4a). Refused, each at its byte:
@@ -83,7 +83,7 @@ END
     through the views it reads; a `SELECT ... FOR UPDATE`: its `WHERE` as an
     `UPDATE`'s and its select list.
 - **A parameter is what it was declared**: the placeholder of a `date`, a
-  `timestamp`, a `uuid`, an `interval` or a `bytea` parameter is a value of that type, of every other string
+  `timestamp`, a `uuid`, an `interval`, a `bytea` or a `vector(N)` parameter is a value of that type, of every other string
   type a one-character string, of an integer type `1`, of a decimal the
   integer literal `0` (which a decimal of every scale takes, as it takes
   the integer a call may give), of a `bool` `TRUE`, of a `float64` a number
@@ -113,7 +113,7 @@ END
   locking read whose text the native grammar refuses, `FOR UPDATE` being
   that grammar's alone. **A clause names no parameter**: a `$name` inside a
   statement's `PLAN` clause is refused `InvalidArgument` at its byte (a
-  clause holds no literal and no argument, FO-R7). **A `SELECT` left to the
+  clause holds no argument, its `CAP` an integer of its own, FO-R7). **A `SELECT` left to the
   call takes no clause**: one the query layer answers, or one from a `sys`
   view, that carries a `PLAN` clause is refused `NotImplemented` at the
   clause's byte - neither reads one, so every call of it would be refused.
@@ -195,7 +195,7 @@ Before anything begins, in this order, a call is refused:
 4. for an argument count that is not the parameter count, or an argument
    that is not a literal of its parameter's class (an integer literal for
    the integer types; an integer or numeric literal for the decimals; a
-   string literal for `char`, `varchar`, `date`, `timestamp`, `uuid`, `interval` and `bytea`; an
+   string literal for `char`, `varchar`, `date`, `timestamp`, `uuid`, `interval`, `bytea` and `vector`; an
    integer, numeric or string literal for `float64`, read as one at the call; `TRUE` or
    `FALSE` for `bool`; `NULL` for any) - `InvalidArgument` at the
    argument's byte. The class is lexical: the statement the value lands in
@@ -365,7 +365,7 @@ byte:
 - **A carried item is a column, by name, that always has a value of a kind
   a later statement can take**: `NOT NULL`, and `int8`, `int16`, `int32`,
   `int64`, `decimal`, `decimal128`, `char`, `varchar`, `date`,
-  `timestamp`, `uuid`, `float64`, `interval` or `bytea`. A nullable column, a `bool` and a `uint64` are refused
+  `timestamp`, `uuid`, `float64`, `interval`, `bytea` or `vector`. A nullable column, a `bool` and a `uint64` are refused
   `NotImplemented`; `*`, an expression, and a list and names that do not
   count the same are refused.
 - **A carried name is typed at registration as every call will bind it**:

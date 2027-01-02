@@ -80,6 +80,7 @@
 #include "kds/storage/device_page_store.hpp"
 #include "kds/storage/file_page_device.hpp"
 #include "kds/storage/memory_page_device.hpp"
+#include "kds/storage/varheap_reuse.hpp"
 #include "kds/txn/instance_visibility.hpp"
 #include "kds/txn/lock_table.hpp"
 #include "kds/wal/file_log_device.hpp"
@@ -196,7 +197,10 @@ public:
         std::size_t buffer_pool_frames = 4096;
         // **The instance's start stamps** (BTREE-AB-001 Q5 (a')), as
         // `Expeditor` wires them: both reactors publish their units' and
-        // transactions' words, and core 0's dispatcher stamps an unlink.
+        // transactions' words, and core 0's dispatcher stamps an unlink. With
+        // them the instance's queue of superseded values
+        // (`txn/owed_values.hpp`), on both cores' managers, and its emptied
+        // var-heap pages (`storage/varheap_reuse.hpp`), on the store.
         bool unit_stamps = false;
     };
 
@@ -272,6 +276,12 @@ public:
     // `Options::unit_stamps`' instance; null when it is off.
     sched::UnitStamps* unit_stamps() noexcept {
         return unit_stamps_.has_value() ? &*unit_stamps_ : nullptr;
+    }
+    txn::OwedValues* owed_values() noexcept {
+        return owed_values_.has_value() ? &*owed_values_ : nullptr;
+    }
+    varheap::PageReuse* varheap_reuse() noexcept {
+        return varheap_reuse_.has_value() ? &*varheap_reuse_ : nullptr;
     }
     // The volume's device, and - unless the rig is file-backed - the memory
     // device it is, for a cell that sets its modes.
@@ -483,6 +493,11 @@ private:
         }
 
         if (options_.unit_stamps) unit_stamps_.emplace(/*cores=*/2);
+        if (options_.unit_stamps) owed_values_.emplace(/*cores=*/2);
+        if (options_.unit_stamps) {
+            varheap_reuse_.emplace(/*cores=*/2);
+            store_->SetVarHeapReuse(&*varheap_reuse_);
+        }
         for (std::uint32_t id = 0; id < 2; ++id) {
             CoreRuntime::Config config;
             config.core_id = id;
@@ -526,6 +541,7 @@ private:
             config.wal_drain_interval_ns = options_.wal_drain_interval_ns;
             config.scheduler.max_idle_block_ms = options_.max_idle_block_ms;
             if (unit_stamps_.has_value()) config.unit_stamps = &*unit_stamps_;
+            if (owed_values_.has_value()) config.owed_values = &*owed_values_;
             auto core = CoreRuntime::Open(config, *device_, clock_, /*log=*/nullptr);
             if (!core.ok()) return core.status();
             cores_[id] = std::move(core.value());
@@ -572,6 +588,8 @@ private:
     Latch superblock_latch_{LatchKind::kSuperblock};  // AT-S10b: the one ceiling both cores carve from
     std::array<std::thread, 2> threads_;
     std::optional<sched::UnitStamps> unit_stamps_;  // `Options::unit_stamps`
+    std::optional<txn::OwedValues> owed_values_;    // `Options::unit_stamps`
+    std::optional<varheap::PageReuse> varheap_reuse_;  // `Options::unit_stamps`
     // Before the runtimes, which hold the pumps that read them.
     std::array<Inbox, 2> inboxes_;
     // Last, so they die first: every runtime borrows everything above.

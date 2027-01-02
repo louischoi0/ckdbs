@@ -60,7 +60,7 @@ correct.
 | AS8 | v1 assertions target exactly one relation. Multi-relation assertions: `Unsupported`. |
 | AS9 | A violation is a **statement error** that poisons like every other write failure (§4.4). New Status code `AssertionViolation`; the error carries the assertion name and the violating group key. |
 | AS10 | Catalog: `sys.assertions` storing the full declaration `source_text`, in user tuple format (§8.2). `DROP ASSERTION` supported. Dropping a relation referenced by an assertion is `RESTRICT`. ANALYZE reports per-statement assertion check counts and reservation failures. |
-| AS11 | v1 supports **upper-bound constraints only**: comparison operators `<` and `<=`. Lower bounds (`>`, `>=`) are refused — they would require checking on DELETE and on decreasing UPDATE paths. **`=` is refused with them** (§3.1a): enforcing real equality needs the lower-bound half, so `=` costs exactly what `>=` costs. A departure is checked only where it raises its group's aggregate toward the ceiling - a negative summed value leaving, by a `DELETE` or a group-moving `UPDATE` (§4.2); every other departure is check-free. |
+| AS11 | v1 supports **upper-bound constraints only**: comparison operators `<` and `<=`. Lower bounds (`>`, `>=`) are refused — they would require checking on DELETE and on decreasing UPDATE paths. **`=` is refused with them** (§3.1a): enforcing real equality needs the lower-bound half, so `=` costs exactly what `>=` costs. A departure is checked only where it raises its group's aggregate toward the ceiling - a negative summed value leaving, by a `DELETE` or a group-moving `UPDATE` (§4.2); every other departure is check-free. No lower bound exists, so §4.3's rule has no mirror: an undecided *raise* is counted by the header and is never room for anything. |
 
 **Which refusal code** (`include/kds/base/status.hpp`): **`NotImplemented`**
 for AS11's lower bounds and `=` ("v1 excludes", not "cannot"), `MIN`/`MAX`/`AVG`
@@ -209,10 +209,11 @@ SUM(x) <= 100 GROUP BY grp` with `(1, 1, -50)` and `(2, 1, 140)`, the
 - **No lower bound can be declared** (AS11), so the mirror - a positive
   value leaving a group at its floor - does not exist.
 
-What this admission inherits from the arrival's: it reads the group's
-header, and an undecided reservation that *lowers* the group is in the
-header from its record
-(`docs/inflight/bugs/assertion-undecided-lowering-reservation-read-as-room.md`).
+This admission is the arrival's, so another transaction's undecided
+lowering of the group is not room for it either (§4.3): under `CHECK SUM(x)
+<= 100` with a group at 90, T1's undecided `DELETE` of a `+60` row leaves
+the header at 30, and T2's `DELETE` of a `-50` row is refused - T1's
+`ROLLBACK` would leave the group at 140.
 
 The check runs inside the writing statement, the same way FK checks do —
 no trigger machinery. Statement classes are unaffected; pattern
@@ -227,6 +228,45 @@ a concurrent uncommitted reservation. This is the correct trade for an
 upper-bound admission constraint — it can produce false rejections only in
 races where at most one of the contenders could have succeeded anyway, and it
 can never produce a false admission.
+
+**An undecided lowering is not room for another transaction** (CLA's
+proposal, adopted under the auto gate of goal run G1798346882535, not the
+operator's mark). A reservation is in its group's header from its
+`ASSERT_RESERVE` record whichever way it moves the aggregate, and a
+`ROLLBACK` gives it back with no bound asked. A reservation lowers its
+group as a `DELETE`'s departure of a counted row or of a positive summed
+value, a group-moving `UPDATE`'s departure, an `INSERT` of a negative
+summed value, or an `UPDATE` lowering a summed value. So an admission adds
+back, for every **other** undecided transaction - one with reservations
+pending, or part-way through giving them back - the amount by which its
+reservations on the group net below zero: **a group is checked at the
+highest value any decide of the transactions in flight can leave it at**.
+
+- **A seat freed by a `DELETE` is free once the `DELETE` commits.** Under
+  `CHECK COUNT(*) <= 1` with one row in the group, session A's `BEGIN;
+  DELETE` leaves the header at 0 and session B's `INSERT` into the group
+  is refused `AssertionViolation`, or waits for A's decide where the
+  statement can park (§6.2): A's `COMMIT` admits it, A's `ROLLBACK` makes
+  the refusal true.
+- **A transaction's own lowering is its own room**: both decide together.
+  A's `INSERT` into the group after its own `DELETE` is admitted, and what
+  it takes is then no one's.
+- **The net is per transaction and group.** A transaction that raised a
+  group and then lowered it by as much withholds nothing; one whose
+  reservations net above zero is counted by the header alone.
+- **It is exact for logged reservations and conservative across a hold.**
+  Between an `UPDATE`'s departure record and its arrival's, the arrival is
+  a hold and the departure is added back, so another transaction's
+  admission in that window reads the group above what any decide leaves.
+  A refusal there is false and never an admission.
+- **Memory only, and nothing at mount.** The nets are kept by the registry
+  (`AssertionEnforcer::lowered_`, `nets_`, `lowering_txns_`) under its
+  directory latch; no record or page carries them. A mount gives every
+  loser's reservations back before an admission is asked (§7), so no
+  undecided reservation outlives a restart.
+- **Cost.** An admission while no undecided transaction nets below zero on
+  any group reads one emptiness flag; a reservation of a transaction that
+  has lowered nothing reads one.
 
 ### 4.4 Error semantics (AS9)
 
@@ -270,7 +310,7 @@ shared lookup machinery but different lifecycle contracts:
 
 | Field | Width | Notes |
 |---|---|---|
-| tuple key | 48 bit | Keystone id, authoritative (K1 invariants: bound to one row at a time, a deleted key free, never changed - `DELETE` writes the departure and the row's retire writes none) |
+| tuple key | 52 bit | Keystone id, authoritative (K1 invariants: bound to one row at a time, a deleted key free, never changed - `DELETE` writes the departure and the row's retire writes none) |
 | flags | 8 bit | includes `RESERVED` (bit 0), **set on every entry the reservation path wrote and never cleared on the live path since CK**: a committed entry carries it as an undecided one does, so no reader may trust it as "in flight" (CK-R4, `[quiet-wrong]`) - the one place it is read is replay's check of a record's own bytes - and `ORPHANED` (bit 3, `kEntryOrphaned`) for an entry whose reservation aborted (AS6b, §7) |
 | reserved | 8 bit | alignment; the word is the Keystone word's layout (BK-R2) |
 | location hint: page id / epoch / slot | 64 bit | advisory; shares Waystone validation rules; on hint failure fall back to tuple key descent and heal in place |
@@ -484,12 +524,18 @@ accepted outcome into a wait; the bullets below state the result.
 - **No false admissions.** Unchanged. Reservations are counted in the
   aggregate from the moment of admission - as a hold until their record is
   appended, since AT-S5d. A negative contribution is held as zero, so a
-  hold never reads as room another core's admission could take.
+  hold never reads as room another core's admission could take, and a
+  logged reservation that lowers its group is added back to every other
+  transaction's admission until its transaction decides (§4.3).
 - **A false rejection is a wait, not an outcome — under four conditions,
   and all four are ordinary.** A statement refused because of a reservation
   belonging to a transaction that later aborts waits for the decide and is
   admitted when the reservation goes; when the reservation **commits**, the
-  refusal was true and is delivered then.
+  refusal was true and is delivered then. A statement refused only by
+  another transaction's undecided lowering (§4.3) waits the same way with
+  the arms exchanged: that transaction's commit admits it, its abort makes
+  the refusal true. A transaction whose net on the group is positive is
+  waited for first.
 
   The conditions, stated here because this is the bullet that gets cited:
   the statement must be on a path that can **park** (the synchronous

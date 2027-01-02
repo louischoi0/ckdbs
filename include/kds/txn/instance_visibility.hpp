@@ -120,6 +120,14 @@ class WakeRegistry;
 // first covered read, and only the first statement after a commit ever
 // waits: a `BEGIN` or an autocommit statement, holding nothing.
 //
+// **An advisory lock's grant sets the same bound** (`txn.md` §5a), to
+// `CommitCeiling()` read after the grant: every commit an earlier holder
+// made under the key is at or below it, since a holder publishes before it
+// releases. Under REPEATABLE READ the granting statement itself waits, then
+// takes the transaction's view. That waiter is a statement inside a
+// transaction and holds what the transaction has taken. No cycle comes of
+// it: a marker is set and lifted inside a commit, which asks for no lock.
+//
 // **The lift kicks the waiter's core.** A parked statement counts itself
 // into its core's `ceiling_waiters`, then reads the ceiling; `EndCommit`
 // clears its marker, then reads every core's count and kicks each non-zero
@@ -129,9 +137,9 @@ class WakeRegistry;
 // which no destination loses to raising its sleeping bit
 // (`sched/waker_table.hpp`, EN-S1).
 //
-// **Another session's commit is not covered.** A commit acknowledged to
-// another session before this statement began stays invisible to it for up
-// to one sync - the remainder BA-Q3 (c) names, snapshots that carry their
+// **Another session's commit is not covered** otherwise. A commit
+// acknowledged to another session before this statement began stays invisible
+// to it for up to one sync - the remainder BA-Q3 (c) names, snapshots that carry their
 // in-flight set, which is its own order
 // (`git show d83bd502:docs/inflight/bugs/a-strict-commits-marker-caps-every-cores-snapshot-across-its-sync.md`).
 //

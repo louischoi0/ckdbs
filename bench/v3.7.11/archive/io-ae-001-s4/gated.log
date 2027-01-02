@@ -1,0 +1,28 @@
+1798749677 asked
+1798749678 gated start
+3.16 2.41 2.68 2/1300 3190293
+loaded in 0 s, 1008 MiB
+device read p50 45.8 us
+c4 r1 A       k=8   batches/s=273.1    writer p50=691.9 p99=1620.8 hot p50=234.1 p99=1302.7 core_reads=7974.0 parks=92.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r1 W10     k=64  batches/s=34.4     writer p50=1201.4 p99=6032.7 hot p50=251.3 p99=2913.0 core_reads=3791.0 parks=0.0+185.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 O10     k=64  batches/s=34.3     writer p50=3987.6 p99=182537.1 hot p50=288.5 p99=196509.1 core_reads=7688.0 parks=1096.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 W10     k=8   batches/s=273.1    writer p50=330.9 p99=1980.5 hot p50=227.5 p99=1865.4 core_reads=1462.0 parks=0.0+1132.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r2 O10     k=64  batches/s=34.3     writer p50=3997.3 p99=9761.1 hot p50=222.9 p99=2686.5 core_reads=7668.0 parks=1096.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r2 W10     k=64  batches/s=34.4     writer p50=1376.4 p99=9708.4 hot p50=276.3 p99=7334.5 core_reads=4530.0 parks=0.0+183.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r2 A       k=8   batches/s=272.7    writer p50=843.0 p99=51049.9 hot p50=259.4 p99=58915.6 core_reads=7736.0 parks=0.0+0.0 unsent=8 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r2 W10     k=8   batches/s=273.1    writer p50=402.0 p99=268357.5 hot p50=345.9 p99=306460.1 core_reads=2415.0 parks=0.0+1784.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r3 O10     k=64  batches/s=34.3     writer p50=4696.6 p99=97715.9 hot p50=315.0 p99=150928.0 core_reads=7692.0 parks=1096.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r3 W10     k=8   batches/s=273.1    writer p50=343.1 p99=44850.8 hot p50=259.9 p99=45588.7 core_reads=1889.0 parks=0.0+1419.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r3 A       k=8   batches/s=272.2    writer p50=914.1 p99=59684.8 hot p50=260.4 p99=70498.7 core_reads=7734.0 parks=0.0+0.0 unsent=18 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r3 W10     k=64  batches/s=34.3     writer p50=1582.4 p99=10268.7 hot p50=235.1 p99=4645.8 core_reads=5236.0 parks=0.0+202.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r4 W10     k=8   batches/s=273.1    writer p50=698.6 p99=1199071.4 hot p50=637.1 p99=1205992.0 core_reads=2349.0 parks=0.0+3289.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r4 A       k=8   batches/s=273.1    writer p50=891.7 p99=40639.4 hot p50=250.8 p99=47750.5 core_reads=7737.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r4 W10     k=64  batches/s=34.3     writer p50=2168.2 p99=9234.4 hot p50=284.4 p99=4172.3 core_reads=6231.0 parks=0.0+203.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r4 O10     k=64  batches/s=22.4     writer p50=5350.1 p99=478686.3 hot p50=487.1 p99=461624.9 core_reads=5994.0 parks=864.0+0.0 unsent=1129 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+| cores | K | arm | batches/s | writer p50 us | writer p99 us | hot p50 us | hot p99 us | reads on a core | p99 / A, by round | tput / A, by round |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 4 | 8 | A | 273.1 | 891.7 | 51049.9 | 259.4 | 58915.6 | 7737.0 | 1.00 1.00 1.00 1.00 | 1.00 1.00 1.00 1.00 |
+| 4 | 8 | W10 | 273.1 | 402.0 | 268357.5 | 345.9 | 306460.1 | 2349.0 | 1.22 5.26 0.75 29.51 | 1.00 1.00 1.00 1.00 |
+| 4 | 64 | O10 | 34.3 | 4696.6 | 182537.1 | 315.0 | 196509.1 | 7688.0 |  |  |
+| 4 | 64 | W10 | 34.4 | 1582.4 | 9708.4 | 276.3 | 4645.8 | 5236.0 |  |  |
+1798749844 end

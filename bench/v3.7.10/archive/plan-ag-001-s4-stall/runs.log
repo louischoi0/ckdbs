@@ -1,0 +1,27 @@
+loaded 32 indexes
+HEAP 2 {'cmp': 12926, 'rows': 8146304, 'fell': 270, 'held': 710, 'bad': 0, 'unmet': 0, 'err': 0} writes ok/refused [43972, 7458] purges [141, 0] alive True
+exit 0
+          ~~~~~~~^^^
+  File "/home/ukjin/bench-runs/plan-ag-001-s4/review/src/tools/kwp.py", line 761, in fetch
+    ftype, _, payload = self._recv_frame()
+                        ~~~~~~~~~~~~~~~~^^
+  File "/home/ukjin/bench-runs/plan-ag-001-s4/review/src/tools/kwp.py", line 475, in _recv_frame
+    self._fill()
+    ~~~~~~~~~~^^
+  File "/home/ukjin/bench-runs/plan-ag-001-s4/review/src/tools/kwp.py", line 486, in _fill
+    chunk = self.sock.recv(65536)
+TimeoutError: timed out
+BTREE 3 {'cmp': 6868, 'rows': 6938122, 'fell': 174, 'held': 388, 'bad': 0, 'unmet': 0, 'err': 0} writes ok/refused [168773, 34987] purges [160, 0] alive True
+exit 0
+loaded 32 indexes
+HEAP 4 {'cmp': 8672, 'rows': 10921558, 'fell': 221, 'held': 497, 'bad': 0, 'unmet': 0, 'err': 0} writes ok/refused [41730, 11765] purges [145, 1] alive True
+exit 0
+loaded 32 indexes
+BTREE 5 {'cmp': 4372, 'rows': 997860, 'fell': 102, 'held': 256, 'bad': 0, 'unmet': 0, 'err': 0} writes ok/refused [12901, 2785] purges [118, 0] alive True
+exit 0
+loaded 32 indexes
+HEAP 6 {'cmp': 11678, 'rows': 2923818, 'fell': 268, 'held': 724, 'bad': 0, 'unmet': 0, 'err': 0} writes ok/refused [19660, 2878] purges [134, 0] alive True
+exit 0
+loaded 32 indexes
+BTREE 7 {'cmp': 12972, 'rows': 2543806, 'fell': 278, 'held': 768, 'bad': 0, 'unmet': 0, 'err': 0} writes ok/refused [19678, 2631] purges [126, 0] alive True
+exit 0

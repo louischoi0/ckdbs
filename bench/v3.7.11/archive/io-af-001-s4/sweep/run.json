@@ -1,0 +1,88 @@
+{
+ "args": {
+  "bin": "/home/ukjin/bench-runs/io-af-001/s4/server-B",
+  "bin_open": "/home/ukjin/bench-runs/io-af-001/s4/server-A",
+  "port": 7733,
+  "out": "/home/ukjin/bench-runs/io-af-001/s4/sweep",
+  "workdir": "/home/ukjin/bench-runs/io-af-001/s0",
+  "parts": "close,close-park",
+  "arms": null,
+  "cells": "pool,warm",
+  "rounds": 4,
+  "seconds": 0.6,
+  "open_seconds": 1.2,
+  "rows": 114688,
+  "outer_groups": 400,
+  "frames": 4096,
+  "frames_all": 57344,
+  "server_cpu": "1",
+  "client_cpus": "4,5,6,7,3",
+  "data": "/home/ukjin/bench-runs/io-af-001/s0/af.db",
+  "extra_conf": ""
+ },
+ "probes": [
+  {
+   "p0_us": 0.8,
+   "p25_us": 52.2,
+   "p50_us": 85.8,
+   "p95_us": 112.8,
+   "p99_us": 237.1,
+   "p99.9_us": 333.0,
+   "max_us": 427.4,
+   "n": 4000
+  },
+  {
+   "p0_us": 1.3,
+   "p25_us": 49.8,
+   "p50_us": 85.5,
+   "p95_us": 109.7,
+   "p99_us": 230.5,
+   "p99.9_us": 324.3,
+   "max_us": 416.2,
+   "n": 4000
+  },
+  {
+   "p0_us": 0.9,
+   "p25_us": 47.0,
+   "p50_us": 83.4,
+   "p95_us": 107.2,
+   "p99_us": 212.7,
+   "p99.9_us": 279.5,
+   "max_us": 372.6,
+   "n": 4000
+  },
+  {
+   "p0_us": 1.9,
+   "p25_us": 48.5,
+   "p50_us": 83.6,
+   "p95_us": 109.0,
+   "p99_us": 126.2,
+   "p99.9_us": 260.0,
+   "max_us": 449.4,
+   "n": 4000
+  },
+  {
+   "p0_us": 2.0,
+   "p25_us": 48.9,
+   "p50_us": 80.8,
+   "p95_us": 103.2,
+   "p99_us": 160.6,
+   "p99.9_us": 206.6,
+   "max_us": 225.2,
+   "n": 4000
+  }
+ ],
+ "host_before": {
+  "loadavg": "5.89 3.44 3.51 2/1410 4160378",
+  "competing": [
+   "4158533 /bin/bash -c source /home/ukjin/.config/milestone-runner/accounts/q0/shell-snapshots/snapshot-bash-aoaeognuzliw.sh 2>/dev/null || true && \\builtin shopt -u extglob failglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && { 'eval' 'case \":${LD_LIBRARY_PATH:-/}:\" in *[:\\;[:cntrl:]][!/]*) __cc_lib_rest=\"${LD_LIBRARY_PATH}:\"; __cc_lib_kept=; __cc_lib_drop=; while :; do case \"$__cc_lib_rest\" in '\"'\"''\"'\"') break;; esac; __cc_lib_size=${#__cc_lib_rest}; __cc_lib_entry=\"${__cc_lib_rest%%[:;[:cntrl:]]*}\"; __cc_lib_rest=\"${__cc_lib_rest#\"$__cc_lib_entry\"?}\"; case $((${#__cc_lib_rest} < __cc_lib_size)) in 0*) __cc_lib_drop=1; break;; esac; case \"$__cc_lib_entry\" in /*|'\"'\"'$ORIGIN'\"'\"'|'\"'\"'$ORIGIN/'\"'\"'*|'\"'\"'${ORIGIN}'\"'\"'|'\"'\"'${ORIGIN}/'\"'\"'*) __cc_lib_kept=\"${__cc_lib_kept:+${__cc_lib_kept}:}$__cc_lib_entry\";; *) __cc_lib_drop=1;; esac; done; case \"$__cc_lib_drop\" in '\"'\"''\"'\"') ;; *) ( LD_LIBRARY_PATH= ) 2>/dev/null && LD_LIBRARY_PATH=\"${__cc_lib_kept:-/dev/null/none}\";; esac; unset -v __cc_lib_rest __cc_lib_kept __cc_lib_entry __cc_lib_size __cc_lib_drop;; esac' 2>/dev/null || :; } && { { \\builtin test -x /home/ukjin/.claude/rm-guard/4eef2bc4d30700cc0172daa5801bd84e/rm && PATH=\"/bin:${PATH-}\" /home/ukjin/.claude/rm-guard/4eef2bc4d30700cc0172daa5801bd84e/rm -f >/dev/null && \\builtin test -x /bin/sh && \\builtin export PATH=/home/ukjin/.claude/rm-guard/4eef2bc4d30700cc0172daa5801bd84e\"${PATH:+:$PATH}\" && \\builtin shopt -s checkhash; } 2>/dev/null || :; } && eval 'cat > ~/bench-runs/io-af-001/s4/build-a.sh <<'\"'\"'E'\"'\"' W=/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-io-af-001; S=$HOME/bench-runs/io-af-001/s4; cd $W git archive 006810a8a bench/gd_alloc_census.cpp $(git ls-tree --name-only 006810a8a bench/ | grep -E '\"'\"'\\.(cpp|hpp|txt|cmake)$'\"'\"') | tar -x -C $S/src-A cd $S; SECONDS=0 cmake -S src-A -B src-A/build-release -DCMAKE_BUILD_TYPE=Release -DKDS_EXTENSIONS=bucket > cfg-A.log 2>&1 && cmake --build src-A/build-release -j16 --target kds_server > build-A.log 2>&1; echo \"A rc=$? ${SECONDS}s\" cp \"$(find src-A/build-release -name kds_server -type f | head -1)\" server-A grep -h \"KDS_[A-Z_]*:BOOL\\|KDS_EXT\\|CMAKE_BUILD_TYPE\" src-A/build-release/CMakeCache.txt | sort > a.opt; grep -h \"KDS_[A-Z_]*:BOOL\\|KDS_EXT\\|CMAKE_BUILD_TYPE\" $W/build-release/CMakeCache.txt | sort | diff a.opt - && echo same-options sha256sum server-A server-B E cat > ~/bench-runs/io-af-001/s4/rule.md <<'\"'\"'E'\"'\"' # The rules of IO-AF-001-S4'\"'\"'s runs, written before any timed run (2027-01-01)  `o` / `A` / `A2`: dev at `006810a8a` with this milestone'\"'\"'s engine taken out (S2'\"'\"'s diff `97f5f75c2..c922fdb6b` over src and include reversed; S3 is not in `006810a8a`). `B`: `dc9d4637e`. So VHEAP-AA-001 is on both sides and no difference is its own.  **H5** (`sweep`, part `close`): cold, paced, two never-miss sessions beside; off, 4, 8, 16, 32 pages; nine shapes; four rounds. Three figures a shape: the statement'\"'\"'s p50, its p99, the neighbours'\"'\"' p99 from the due instant; the neighbours'\"'\"' from the send is stated beside. H5 is **refuted** where, for every width taken as the one for the rest, some shape'\"'\"'s best other width is better by 15 % or more in the median and in each of the four rounds. The p99 of a slice of fewer than 100 statements is its slowest one and is stated, and decides nothing.  **H6** (part `close-park`): off against 32, five shapes, four rounds. Refuted where the parked sessions'\"'\"' p99 at 32 is above off'\"'\"'s highest round in every round.  **Q5** (part `close-held`): `o`, off, 32; cells `warm` (eight rounds) and `pool` (four); ten reads closed. A figure is **worse** where its median of the paired ratios is on the losing side and at least 7 of 8 rounds (4 of 4) are. By chance 7 of 8 is 3.5 % a figure, 4 of 4 6.3 %. CLA'\"'\"'s proposal on Q5 is (a): the default stays 0 unless H3 and H4 both stand and H5 names one width.  **Overhead** (`oltpc`): `A`, `A2`, `B` at the default the sweep leaves; C01, C02, C04; the bar of `vheap-aa-001-s6/rule.md`: red where `B`'\"'\"'s median lies outside the spread of `A`'\"'\"'s and `A2`'\"'\"'s loads together on the losing side, in tps or a type'\"'\"'s p50 or p99, Delivery left out. A red figure is looked into and run again. C03 is not run: VHEAP-AA-001-S6 read its cut form 1,554 to 7,235 tps on one binary.  **Method**: the rig'\"'\"'s cells `DEV-ASIS`, as S0 to S3; `oltpc` `DEV-TMPFS`, as the last close. Both CLA'\"'\"'s, adopted under auto gate (runner run 1798793707112). E cat > ~/bench-runs/io-af-001/s4/rig.sh <<'\"'\"'E'\"'\"' O=$HOME/bench-runs/io-af-001; cd /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-io-af-001 out=$1; shift; date -u; cat /proc/loadavg python3 tools/io_af_s2_window.py --bin $O/s4/server-B --bin-open $O/s4/server-A --port 7733 --out $O/s4/$out \"$@\" > $O/s4/$out.log 2>&1; echo \"rc=$?\" grep -v \"err=0 wrong=0\" $O/s4/$out.log | tail; wc -l $O/s4/$out/slices.jsonl; date -u E M=/home/ukjin/workspaces/orchestration/bin/mlock $M build -- bash ~/bench-runs/io-af-001/s4/build-a.sh $M measure -- bash ~/bench-runs/io-af-001/s4/rig.sh sweep --parts close,close-park --rounds 4' && pwd -P >| /tmp/claude-ee90-cwd"
+  ]
+ },
+ "host_after": {
+  "loadavg": "0.91 1.80 2.77 1/1298 4164529",
+  "competing": [
+   "4158533 /bin/bash -c source /home/ukjin/.config/milestone-runner/accounts/q0/shell-snapshots/snapshot-bash-aoaeognuzliw.sh 2>/dev/null || true && \\builtin shopt -u extglob failglob 2>/dev/null || true && { \\builtin unalias -- 'which'; \\builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \\builtin unalias -- 'unsetenv'; \\builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && { 'eval' 'case \":${LD_LIBRARY_PATH:-/}:\" in *[:\\;[:cntrl:]][!/]*) __cc_lib_rest=\"${LD_LIBRARY_PATH}:\"; __cc_lib_kept=; __cc_lib_drop=; while :; do case \"$__cc_lib_rest\" in '\"'\"''\"'\"') break;; esac; __cc_lib_size=${#__cc_lib_rest}; __cc_lib_entry=\"${__cc_lib_rest%%[:;[:cntrl:]]*}\"; __cc_lib_rest=\"${__cc_lib_rest#\"$__cc_lib_entry\"?}\"; case $((${#__cc_lib_rest} < __cc_lib_size)) in 0*) __cc_lib_drop=1; break;; esac; case \"$__cc_lib_entry\" in /*|'\"'\"'$ORIGIN'\"'\"'|'\"'\"'$ORIGIN/'\"'\"'*|'\"'\"'${ORIGIN}'\"'\"'|'\"'\"'${ORIGIN}/'\"'\"'*) __cc_lib_kept=\"${__cc_lib_kept:+${__cc_lib_kept}:}$__cc_lib_entry\";; *) __cc_lib_drop=1;; esac; done; case \"$__cc_lib_drop\" in '\"'\"''\"'\"') ;; *) ( LD_LIBRARY_PATH= ) 2>/dev/null && LD_LIBRARY_PATH=\"${__cc_lib_kept:-/dev/null/none}\";; esac; unset -v __cc_lib_rest __cc_lib_kept __cc_lib_entry __cc_lib_size __cc_lib_drop;; esac' 2>/dev/null || :; } && { { \\builtin test -x /home/ukjin/.claude/rm-guard/4eef2bc4d30700cc0172daa5801bd84e/rm && PATH=\"/bin:${PATH-}\" /home/ukjin/.claude/rm-guard/4eef2bc4d30700cc0172daa5801bd84e/rm -f >/dev/null && \\builtin test -x /bin/sh && \\builtin export PATH=/home/ukjin/.claude/rm-guard/4eef2bc4d30700cc0172daa5801bd84e\"${PATH:+:$PATH}\" && \\builtin shopt -s checkhash; } 2>/dev/null || :; } && eval 'cat > ~/bench-runs/io-af-001/s4/build-a.sh <<'\"'\"'E'\"'\"' W=/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-io-af-001; S=$HOME/bench-runs/io-af-001/s4; cd $W git archive 006810a8a bench/gd_alloc_census.cpp $(git ls-tree --name-only 006810a8a bench/ | grep -E '\"'\"'\\.(cpp|hpp|txt|cmake)$'\"'\"') | tar -x -C $S/src-A cd $S; SECONDS=0 cmake -S src-A -B src-A/build-release -DCMAKE_BUILD_TYPE=Release -DKDS_EXTENSIONS=bucket > cfg-A.log 2>&1 && cmake --build src-A/build-release -j16 --target kds_server > build-A.log 2>&1; echo \"A rc=$? ${SECONDS}s\" cp \"$(find src-A/build-release -name kds_server -type f | head -1)\" server-A grep -h \"KDS_[A-Z_]*:BOOL\\|KDS_EXT\\|CMAKE_BUILD_TYPE\" src-A/build-release/CMakeCache.txt | sort > a.opt; grep -h \"KDS_[A-Z_]*:BOOL\\|KDS_EXT\\|CMAKE_BUILD_TYPE\" $W/build-release/CMakeCache.txt | sort | diff a.opt - && echo same-options sha256sum server-A server-B E cat > ~/bench-runs/io-af-001/s4/rule.md <<'\"'\"'E'\"'\"' # The rules of IO-AF-001-S4'\"'\"'s runs, written before any timed run (2027-01-01)  `o` / `A` / `A2`: dev at `006810a8a` with this milestone'\"'\"'s engine taken out (S2'\"'\"'s diff `97f5f75c2..c922fdb6b` over src and include reversed; S3 is not in `006810a8a`). `B`: `dc9d4637e`. So VHEAP-AA-001 is on both sides and no difference is its own.  **H5** (`sweep`, part `close`): cold, paced, two never-miss sessions beside; off, 4, 8, 16, 32 pages; nine shapes; four rounds. Three figures a shape: the statement'\"'\"'s p50, its p99, the neighbours'\"'\"' p99 from the due instant; the neighbours'\"'\"' from the send is stated beside. H5 is **refuted** where, for every width taken as the one for the rest, some shape'\"'\"'s best other width is better by 15 % or more in the median and in each of the four rounds. The p99 of a slice of fewer than 100 statements is its slowest one and is stated, and decides nothing.  **H6** (part `close-park`): off against 32, five shapes, four rounds. Refuted where the parked sessions'\"'\"' p99 at 32 is above off'\"'\"'s highest round in every round.  **Q5** (part `close-held`): `o`, off, 32; cells `warm` (eight rounds) and `pool` (four); ten reads closed. A figure is **worse** where its median of the paired ratios is on the losing side and at least 7 of 8 rounds (4 of 4) are. By chance 7 of 8 is 3.5 % a figure, 4 of 4 6.3 %. CLA'\"'\"'s proposal on Q5 is (a): the default stays 0 unless H3 and H4 both stand and H5 names one width.  **Overhead** (`oltpc`): `A`, `A2`, `B` at the default the sweep leaves; C01, C02, C04; the bar of `vheap-aa-001-s6/rule.md`: red where `B`'\"'\"'s median lies outside the spread of `A`'\"'\"'s and `A2`'\"'\"'s loads together on the losing side, in tps or a type'\"'\"'s p50 or p99, Delivery left out. A red figure is looked into and run again. C03 is not run: VHEAP-AA-001-S6 read its cut form 1,554 to 7,235 tps on one binary.  **Method**: the rig'\"'\"'s cells `DEV-ASIS`, as S0 to S3; `oltpc` `DEV-TMPFS`, as the last close. Both CLA'\"'\"'s, adopted under auto gate (runner run 1798793707112). E cat > ~/bench-runs/io-af-001/s4/rig.sh <<'\"'\"'E'\"'\"' O=$HOME/bench-runs/io-af-001; cd /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-io-af-001 out=$1; shift; date -u; cat /proc/loadavg python3 tools/io_af_s2_window.py --bin $O/s4/server-B --bin-open $O/s4/server-A --port 7733 --out $O/s4/$out \"$@\" > $O/s4/$out.log 2>&1; echo \"rc=$?\" grep -v \"err=0 wrong=0\" $O/s4/$out.log | tail; wc -l $O/s4/$out/slices.jsonl; date -u E M=/home/ukjin/workspaces/orchestration/bin/mlock $M build -- bash ~/bench-runs/io-af-001/s4/build-a.sh $M measure -- bash ~/bench-runs/io-af-001/s4/rig.sh sweep --parts close,close-park --rounds 4' && pwd -P >| /tmp/claude-ee90-cwd"
+  ]
+ },
+ "wall_s": 283.6
+}

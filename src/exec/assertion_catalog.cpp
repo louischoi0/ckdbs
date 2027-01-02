@@ -176,6 +176,11 @@ StatusOr<AssertionColumns> ResolveAssertionColumns(const catalog::TableAccess& a
     for (const parser::IndexColumnRef& col : stmt.group_columns) {
         auto pos = ResolveColumn(access, col, stmt.table_name, "GROUP BY");
         if (!pos.ok()) return pos.status();
+        // `[quiet-wrong]` The group key's encoding has no form of one.
+        if (access.schema.columns[pos.value()].type_val == catalog::kTypeValVector) {
+            return VectorIsNoKey("an assertion's GROUP BY",
+                                 " (byte " + std::to_string(col.byte_offset) + ")");
+        }
         out.group_cols.push_back(pos.value());
     }
 

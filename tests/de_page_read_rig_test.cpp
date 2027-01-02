@@ -59,10 +59,12 @@ struct Script {
     std::vector<std::string> lines;
     std::vector<DispatchOutcome> outs;
     std::atomic<std::size_t> done{0};
+    std::function<void()> on_start;  // on the core, as its first line begins
 };
 
 sched::Coro RunScript(CommandDispatcher& d, Script& s) {
     s.outs.resize(s.lines.size());
+    if (s.on_start) s.on_start();
     for (std::size_t i = 0; i < s.lines.size(); ++i) {
         co_await d.DispatchAsync(s.lines[i], s.session, &s.outs[i]);
         s.done.store(i + 1, std::memory_order_release);
@@ -553,6 +555,57 @@ TEST_F(DePageReadRigTest, WhileAWalkIsParkedOnItsReadTheCoreRunsOtherStatements)
     ASSERT_TRUE(KickUntil(*rig_, 0, [&] { return walk.done.load() == 1; }, 60000ms));
     EXPECT_EQ(walk.outs[0].response.rfind("ERR", 0), std::string::npos) << walk.outs[0].response;
     EXPECT_NE(walk.outs[0].response.find("\\n7"), std::string::npos);
+}
+
+TEST_F(DePageReadRigTest, AnIndexStepsWindowLetsTheCoreRunAndAnswersUnderItsView) {
+    // IO-AF-001-S2: at its first asks the outermost index step gives its core
+    // back once. Two sessions of the core write to its last two rows, still to come;
+    // the step answers under its own view, while core 1 names pages of the same
+    // tree under the armed stripes.
+    Open();
+    ASSERT_EQ(rig_->core(0).dispatcher().Dispatch("CREATE INDEX t_grp ON t (grp)")
+                  .response.rfind("ERR", 0),
+              std::string::npos);
+    ASSERT_TRUE(rig_->wal().DrainOnce().ok());
+    ASSERT_TRUE(rig_->store().Sync().ok());
+    rig_->store().SetReadAhead(8);
+    Arm(1);
+    Session s0, s1, s2, s3;
+    Script read{&s0}, moves{&s1}, erases{&s2}, peer{&s3};
+    read.lines = {"SELECT id FROM t WHERE grp = 5"};
+    moves.lines = {"UPDATE t SET grp = 6 WHERE id = 1169"};
+    erases.lines = {"DELETE FROM t WHERE id = 1072"};
+    for (int g = 20; g < 60; ++g) {
+        peer.lines.push_back("SELECT id FROM t WHERE grp = " + std::to_string(g));
+    }
+    std::atomic<int> inside{0};
+    for (Script* s : {&moves, &erases}) {
+        s->on_start = [&] { inside.fetch_add(read.done.load() == 0 ? 1 : 0); };
+    }
+    Submit(0, read);
+    Submit(0, moves);
+    Submit(0, erases);
+    Submit(1, peer);
+    rig_->Start();
+    ASSERT_TRUE(Within(60000ms, [&] {
+        return read.done.load() == 1 && moves.done.load() == 1 && erases.done.load() == 1 &&
+               peer.done.load() == peer.lines.size();
+    }));
+    EXPECT_EQ(inside.load(), 2) << "the step kept its core";
+    const auto rows_of = [](int grp) {
+        std::string rows;
+        for (int k = grp; k <= kRows; k += 97) rows += "\\n" + std::to_string(k);
+        return rows;
+    };
+    EXPECT_NE(read.outs[0].response.find(rows_of(5)), std::string::npos) << read.outs[0].response;
+    for (int g = 20; g < 60; ++g) {
+        const std::string& reply = peer.outs[static_cast<std::size_t>(g - 20)].response;
+        EXPECT_NE(reply.find(rows_of(g)), std::string::npos) << reply;
+    }
+    for (const Script* s : {&moves, &erases}) {
+        EXPECT_EQ(s->outs[0].response.rfind("ERR", 0), std::string::npos) << s->outs[0].response;
+    }
+    EXPECT_GT(rig_->store().pool_counters().ahead_asked, 40u);
 }
 
 TEST_F(DePageReadRigTest, ACancelIsTakenByAWalkParkedOnItsRead) {

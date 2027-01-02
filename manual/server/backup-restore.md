@@ -181,6 +181,33 @@ server stop ends a bounded command the same way, waiting the five seconds
 at most. The key is a boot key, applies to `archive_command` only, and is
 refused at startup without one.
 
+**Bound the time a commit stays out of the archive.** Only a sealed segment
+is archived, and a segment is sealed when its 64 MiB are full, so a server
+that writes little can hold its last commits for hours on its own disk:
+
+```
+wal_seal_interval_s = 60            # 0, the default: only a full segment is sealed
+```
+
+A segment that has held a commit for that many seconds is sealed and handed
+to the archive as it is. A commit then reaches the archive within the
+interval and the time one segment takes to archive, **while the server runs
+and archiving keeps up**: nothing is sealed ahead of an archive that is
+behind, and a server that was stopped leaves its last segment unarchived. To
+have everything in the archive before a planned stop: end the clients, commit
+one more row, read `wal_append_lsn` from `SHOW META` and divide it by 67108864,
+and stop once `wal_archive_next_segment` is above that quotient; if it is not
+within the interval and a few seconds, commit another row and read both again.
+(`wal_archive_lag_segments=0` does not say so: it counts sealed segments, and
+not the one still being written.)
+**The cost is archive space**: each seal archives a whole 64 MiB file, at 60
+seconds up to 90 GiB a day for a server that commits all day and fills none;
+a compressing `archive_command` removes little of it on a server that reuses
+segment files (above), whose tails are not zeroes. A server nobody writes to
+seals nothing. A checkpoint follows a seal at the next
+`checkpoint_interval_ms`. `SHOW META`: `wal_archive_age_seals`. A boot key, refused at
+startup without `archive_dir` or `archive_command`.
+
 **Lineage.** A volume's history has a lineage id (`SHOW META`:
 `wal_lineage`). Every restore that opens takes a new one, so a restored
 instance archiving into the same place never writes over the original's
@@ -313,7 +340,7 @@ in the archive written since.
 | `BACKUP STOP: <dir> holds <name>` | the directory is not new | a new directory |
 | `backup: <dir> has no backup_manifest` | not a backup, or STOP never finished | take a new backup |
 | `backup: manifest format N is not this build's` | another build's backup | restore with the build that wrote it |
-| `restore: backup N was written by ... (superblock S, ...); this build reads superblock T only` | a backup of an older volume format - every backup taken before superblock 41 (a btree's primary key that is not its first column) included | restore with the build that wrote it; there is no migration |
+| `restore: backup N was written by ... (superblock S, ...); this build reads superblock T only` | a backup of an older volume format - every backup taken before superblock 45 (a 52-bit row key) included | restore with the build that wrote it, then move its tables ([server.md](server.md) §7); there is no migration |
 | `backup N: wal/wal-0-K.log is ... the manifest says ...` | a file was changed or damaged | use another backup; the restore wrote nothing |
 | `backup N: segment K (lsn ...) is not in the backup` | a segment is missing | use another backup |
 | `data file: N of M written page(s) fail their checksum (page ...)` | a torn page (a snapshot that did not freeze the filesystem) or damage | take the backup again; for path D use a freezing snapshot |
@@ -335,7 +362,8 @@ An open backup idle for an hour with nothing running is aborted
 
 No compression or encryption in the server (section 4a pipes a backup
 through tools of your own), no object-storage target, parallel copy,
-concurrent backups, logical dump or standby. A torn page in a
+concurrent backups or logical dump. A second server that follows the archive
+and can take over is [standby.md](standby.md)'s. A torn page in a
 crash-consistent snapshot is passed only where the backup's own log
 rebuilds it whole - a page written after `BACKUP START` - and the restore
 then heals it and checks it; any other torn page is refused by name at

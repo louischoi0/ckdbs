@@ -330,7 +330,7 @@ TEST_F(AlterColumnTest, EveryDependantRefusesTheDropNamingItself) {
     Refused("ALTER TABLE q DROP COLUMN w", "assertion 'cap'");
 
     // A key held by an index, which no statement can drop: named as the key.
-    Ok("CREATE TABLE k (a varchar, b int64, PRIMARY KEY (a, b)) BTREE SPARE 1");
+    Ok("CREATE TABLE k (a varchar, b int64, PRIMARY KEY (a, b)) HEAP SPARE 1");
     Refused("ALTER TABLE k DROP COLUMN b", "primary key, which is declared at CREATE TABLE");
     Refused("ALTER TABLE k ALTER COLUMN b TYPE int32",
             "primary key, which is declared at CREATE TABLE");
@@ -1388,6 +1388,8 @@ TEST_F(AlterColumnTest, AConversionIsCastForEveryFamily) {
         {"uuid", "'018f3b1e-7b1c-7000-8000-000000000001'", "varchar(16)", "varchar",
          "018f3b1e-7b1c-7000-8000-000000000001"},
         {"char(4)", "'42'", "uint64", "uint64", "42"},
+        {"varchar", "'[1, 2.50,-0]'", "vector(3) OUT OF ROW", "vector(3)", "[1,2.5,0]"},
+        {"vector(3)", "'[1,2.5,0]'", "varchar(16)", "varchar", "[1,2.5,0]"},
     };
     int n = 0;
     for (const auto& p : pairs) {
@@ -1436,6 +1438,33 @@ TEST_F(AlterColumnTest, AConversionCrossesItsSlicesAndItsSpills) {
                           }() : std::string("ab")))
                 << t << k;
         }
+    }
+}
+
+// A conversion to a vector (TYPE-AC-001-S2) over values of every length, and the
+// row a delete left behind: what does not convert there is a vector all the
+// same, so an index's backfill, which decodes it, reads a row and no corruption.
+TEST_F(AlterColumnTest, AConversionToAVectorLeavesADeletedRowReadable) {
+    for (const std::string kind : {"BTREE", "HEAP"}) {
+        const std::string t = "v" + kind;
+        Ok("CREATE TABLE " + t + " (id int64 PRIMARY KEY, s varchar, n int64) " + kind + " SPARE 3");
+        std::string wide = "[0.5";
+        for (int i = 1; i < 300; ++i) wide += ",-0.25";
+        wide += "]";
+        Ok("INSERT INTO " + t + " VALUES (1, '" + wide + "', 1), (2, 'no vector', 2), (3, '[1,2,3]', 3)");
+        const std::string alter = "ALTER TABLE " + t + " ALTER COLUMN s TYPE ";
+        Refused(alter + "vector(300) OUT OF ROW", "does not convert to vector(300)");
+        Ok("UPDATE " + t + " SET s = '" + wide + "' WHERE id = 3");
+        Ok("DELETE FROM " + t + " WHERE id = 2");
+        EXPECT_NE(Run(alter + "vector(300) OUT OF ROW").find("2 row(s) converted"), std::string::npos);
+        EXPECT_EQ(Run("SELECT id FROM " + t + " WHERE s = '" + wide + "' ORDER BY id"), "id\\n1\\n3");
+        Ok("CREATE INDEX " + t + "_n ON " + t + "(n)");
+        Ok("CREATE UNIQUE INDEX " + t + "_u ON " + t + "(n)");
+        EXPECT_EQ(Run("SELECT id FROM " + t + " WHERE n = 3"), "id\\n3");
+        Refused(alter + "vector(299) OUT OF ROW", "nothing is cut and nothing padded");
+        Ok(alter + "varchar(16)");
+        EXPECT_EQ(Run("SELECT s FROM " + t + " WHERE id = 3"), "s\\n" + wide);
+        EXPECT_EQ(Run("SELECT id, n FROM " + t + " ORDER BY id"), "id,n\\n1,1\\n3,3");
     }
 }
 

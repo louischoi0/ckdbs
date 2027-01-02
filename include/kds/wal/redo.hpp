@@ -1,9 +1,12 @@
 #pragma once
 
 #include <cstdint>
-#include <map>
+#include <set>
+#include <span>
+#include <vector>
 
 #include "kds/base/common.hpp"
+#include "kds/base/function_ref.hpp"
 #include "kds/base/status.hpp"
 #include "kds/storage/page_store.hpp"
 #include "kds/wal/analysis.hpp"
@@ -68,6 +71,53 @@ struct RedoStats {
     // detects, the image heals.
     std::uint64_t pages_healed = 0;
 };
+
+// **Redo, one record at a time**, over a store the caller owns: `Redo` runs
+// it over a mount's range, and a standby over each segment as it arrives
+// (`server/standby_replay.hpp`). Records are handed over in stream order;
+// one handed twice is passed over by `page_lsn`.
+//
+// `assertion_pages`: also apply the page half of the `ASSERT_*` records,
+// under the same gates and the same stamp. A mount leaves them to assertion
+// recovery, which walks from the anchor it recovers from; a standby moves
+// that anchor past them, so nothing after it would write those entries.
+class RedoPass {
+public:
+    RedoPass(storage::PageStore& store, bool assertion_pages) noexcept
+        : store_(store), assertion_pages_(assertion_pages) {}
+
+    Status Visit(const DecodedRecord& record);
+
+    // `Corruption`, naming a page, while one that failed its checksum has
+    // met no whole-page record since (page.md §10).
+    Status CheckHealed() const;
+
+    const RedoStats& stats() const noexcept { return stats_; }
+
+private:
+    Status ApplyPage(const DecodedRecord& record, PageId page_id, bool is_image,
+                     FunctionRef<Status(std::span<std::byte, kPageSize>)> apply);
+    StatusOr<const std::byte*> Admit(PageId page_id, Lsn lsn, storage::PageRef& ref);
+    Status RedoUpdateRow(const DecodedRecord& record, bool rebuilt);
+
+    storage::PageStore& store_;
+    const bool assertion_pages_;
+    RedoStats stats_;
+    // Pages the store could not load because their checksum failed. Their
+    // records are skipped until an FPI restores them; one still here when
+    // the scan ends is the failure the FPI was supposed to prevent.
+    std::set<PageId> poisoned_;
+    // Rebuilt payloads: a packed row record's, and an UPDATE_ROW's two parts.
+    std::vector<std::byte> row_payload_;
+    std::vector<std::byte> update_undo_payload_;
+    std::vector<std::byte> update_row_payload_;
+};
+
+// The page half of an `ASSERT_RESERVE`, `_BUILD`, `_COMMIT` or `_ROLLBACK`,
+// onto the Bound Cabin page its envelope names. One body for the two that
+// write it: `RedoPass`, and the fold that also rebuilds the directory
+// (`exec/assertion_replay.hpp`).
+Status ApplyAssertionPage(std::span<std::byte, kPageSize> page, const DecodedRecord& record);
 
 // Replays `analysis`'s range onto `store`.
 //

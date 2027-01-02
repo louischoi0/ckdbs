@@ -202,6 +202,11 @@ StatusOr<IndexInsertResult> IndexInsert(storage::PageStore& store, PageId root,
 StatusOr<PageId> IndexSeekLeaf(storage::PageStore& store, PageId root, const IndexLayout& layout,
                                std::span<const std::byte> sort_key);
 
+// The same leaf, **held** for read as the descent took it: no second fetch.
+StatusOr<storage::PageRef> IndexSeekLeafHeld(storage::PageStore& store, PageId root,
+                                             const IndexLayout& layout,
+                                             std::span<const std::byte> sort_key);
+
 // A leaf, fetched under `access` and checked - its type and its widths
 // against `layout` - as every fetch of the walk below is: the page an
 // ordered index run (CV) reads one at a time, holding it while it reads.

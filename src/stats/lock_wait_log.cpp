@@ -10,6 +10,7 @@ const char* LockWaitOutcomeName(LockWaitOutcome outcome) noexcept {
         case LockWaitOutcome::kDeadlock: return "deadlock";
         case LockWaitOutcome::kFaultNet: return "fault_net";
         case LockWaitOutcome::kCancelled: return "cancelled";
+        case LockWaitOutcome::kTimeout: return "timeout";
     }
     return "?";
 }
@@ -21,6 +22,9 @@ LockWaitLog::Ring& LockWaitLog::ring() noexcept {
 
 void LockWaitLog::Record(LockWaitRecord row) noexcept {
     ring().Record(row.core, row);
+    // An advisory key's `rel_oid` is its class, which may equal a relation's
+    // oid: its wait is no relation's.
+    if (row.unit == txn::LockUnit::kAdvisory) return;
     RelationStats::RecordLockWait(row.core, row.rel_oid, row.waited_us,
                                   row.outcome == LockWaitOutcome::kDeadlock,
                                   row.outcome == LockWaitOutcome::kFaultNet);

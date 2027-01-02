@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <utility>
 
 #include "kds/base/status.hpp"
 #include "kds/catalog/catalog.hpp"
@@ -115,6 +116,11 @@ public:
     // builds nothing. Set once, before the first tick.
     void set_plans(AdminPlans* plans) noexcept { plans_ = plans; }
 
+    // Runs in a build between a leaf's rows copied and the first decoded.
+    void SetStagedSeamForTest(std::function<void()> hook) {
+        staged_seam_for_test_ = std::move(hook);
+    }
+
 private:
     // Whether an enabled administrator's plan names the Cabin `action` is
     // about, by its column.
@@ -145,6 +151,7 @@ private:
     stats::CabinOptimizer& controller_;
     txn::TransactionManager* txn_;
     AdminPlans* plans_ = nullptr;
+    std::function<void()> staged_seam_for_test_;
     Counters counters_;
 };
 

@@ -6,13 +6,14 @@
 #include <vector>
 
 #include "kds/catalog/well_known.hpp"
+#include "kds/storage/keystone.hpp"
 
 namespace kds::exec::kept_chain {
 
 namespace {
 
-// The largest tuple key (invariant 11: 48 bits).
-constexpr std::int64_t kMaxTupleKey = (std::int64_t{1} << 48) - 1;
+// The largest tuple key (invariant 11).
+constexpr std::int64_t kMaxTupleKey = static_cast<std::int64_t>(kMaxKeystoneId);
 
 // Records each declaration a compile makes and forwards it.
 class Recorder final : public PositionSink {

@@ -34,6 +34,10 @@ namespace kds::wal {
 void NoteStamp(PageId page, std::uint64_t lsn) noexcept;  // `wal/stamp_audit.hpp` (DZ-S1)
 }  // namespace kds::wal
 
+namespace kds::varheap {
+class PageReuse;
+}
+
 namespace kds::storage {
 
 // Which of PageStore::Get()/GetForRead() a page walk should fetch through.
@@ -54,18 +58,29 @@ enum class PageAccess {
     // top of its page loop. A hit, and a miss the device answers at once,
     // are `kScan`'s.
     kScanNoWait,
+    // A read made for a later statement, whose caller reads no row
+    // (`WARM`, `docs/spec/page.md` §12.3): a page it faults in enters as an
+    // ordinary read's does and is marked until something else touches it; a
+    // page it finds resident is left exactly as it was. Refused where it
+    // would wait under a `MissRefusalScope`, as `kRead` is.
+    kHint,
 };
 
 // How a fetch counts toward its frame's CLOCK usage (`eviction.md` §3.1).
 // Two answers, where a flag gave one: whether a fault enters warm, and
-// whether a hit bumps.
+// whether a hit bumps. **Ordered**: every heat below `kRing` bumps on a hit,
+// which is the one compare a hit makes.
 enum class FetchHeat : std::uint8_t {
     kWarm,  // a fault enters at usage 1, a hit bumps: every ordinary fetch
     kScan,  // a fault enters at usage 0, a hit bumps: `PageAccess::kScan` (BE-R5)
-    kRing,  // a fault enters at usage 0, a hit never bumps: the scan ring (§5)
     // `kScan`'s heat; a fault that would wait for the device is refused
     // instead (`PageAccess::kScanNoWait`). Tested on the miss path only.
     kScanNoWait,
+    // `GetIfResident`'s: `kWarm`'s hit; a page not in the pool is refused before
+    // anything is done for it. Tested off the hit path only.
+    kResidentOnly,
+    kRing,  // a fault enters at usage 0, a hit never bumps: the scan ring (§5)
+    kHint,  // a fault enters at usage 1, a hit never bumps: `PageAccess::kHint`
 };
 
 // How a bulk sequential reader fetches pages (docs/spec/eviction.md §5).
@@ -306,10 +321,11 @@ public:
         return PageRef(this, page_id, bytes.value(), frame);
     }
 
-    // `Get` for a caller that logs a `PAGE_INIT` of the page before it changes
-    // a byte, and stamps it with `StampReformat` under this same hold: the
-    // image the frame owes is not logged, because the `PAGE_INIT` is the
-    // whole-page record that pays the debt (`wal.md` §10). **A caller that
+    // `Get` for a caller that logs a whole-page record of the page - a
+    // `PAGE_INIT`, or the image of what it is about to become - before it
+    // changes a byte, and stamps it with `StampReformat` under this same hold:
+    // the image the frame owes is not logged, because that record pays the
+    // debt (`wal.md` §10). **A caller that
     // gives the page back without that stamp leaves the debt standing**, for
     // the next write fetch to pay.
     StatusOr<PageRef> GetForReformat(PageId page_id) {
@@ -330,8 +346,9 @@ public:
 
     // The accessor a page walk's `PageAccess` names, so a visitor does not
     // spell the mapping itself: `kWrite` is `Get`, `kRead` is `GetForRead`,
-    // `kScan` is `GetForRead` with a fault entering cold (BE-R5), and
-    // `kScanNoWait` is `kScan` refused where it would wait (DE-Q8).
+    // `kScan` is `GetForRead` with a fault entering cold (BE-R5),
+    // `kScanNoWait` is `kScan` refused where it would wait (DE-Q8), and
+    // `kHint` is `GetForRead` that leaves a resident page's heat alone.
     StatusOr<PageRef> Fetch(PageId page_id, PageAccess access) {
         if (access == PageAccess::kWrite) return Get(page_id);
         AssertNoStatisticsRecord("a page fetch");
@@ -339,6 +356,7 @@ public:
         auto bytes = FetchPinned(page_id, PinMode::kShared, /*for_read=*/true,
                                  access == PageAccess::kScan         ? FetchHeat::kScan
                                  : access == PageAccess::kScanNoWait ? FetchHeat::kScanNoWait
+                                 : access == PageAccess::kHint       ? FetchHeat::kHint
                                                                      : FetchHeat::kWarm,
                                  &frame);
         if (!bytes.ok()) return bytes.status();
@@ -350,6 +368,37 @@ public:
     // (GetForReadUnpinned's note); a read fetch that turns out to write
     // calls MarkDirty() on the handle.
     StatusOr<PageRef> GetForRead(PageId page_id) { return Fetch(page_id, PageAccess::kRead); }
+
+    // ---- Pages asked ahead of the step that named them (IO-AF-001, `page.md`
+    // §12.1). A store with no device behind it has nothing to ask for: its
+    // window is 0 and every page it holds is resident.
+
+    // The widest window read (`bench/v3.7.11`, IO-AF-001-S2's sweep).
+    static constexpr std::uint32_t kMaxReadAheadPages = 32;
+    // How many pages a step may have asked for and not reached, and how many the
+    // rows a search sets aside wait on in one park (§12.2); 0 is off.
+    std::uint32_t read_ahead_pages() const noexcept { return read_ahead_pages_; }
+
+    // `page_id` pinned for read where the pool holds it, a hit like any other;
+    // refused otherwise, as `kNotResident` where the page exists. **Never reads
+    // the device, never waits for another core's read and leaves no note**
+    // (`miss_refusal.hpp`).
+    StatusOr<PageRef> GetIfResident(PageId page_id) {
+        void* frame = nullptr;
+        auto bytes = FetchPinned(page_id, PinMode::kShared, /*for_read=*/true,
+                                 FetchHeat::kResidentOnly, &frame);
+        if (!bytes.ok()) return bytes.status();
+        return PageRef(this, page_id, bytes.value(), frame);
+    }
+    // Whether the pool holds `page_id` or is reading it. No pin: the answer may
+    // be stale by the time it is used.
+    virtual bool IsResident(PageId page_id) const noexcept {
+        (void)page_id;
+        return true;
+    }
+    // Starts a read of `page_id` that leaves it where the next fetch need not
+    // wait for the device. Takes no frame.
+    virtual void AskAhead(PageId page_id) noexcept { (void)page_id; }
 
     // **The create half of the fetch-and-pin pair** (AM-S2). Same obligation
     // as `FetchPinned` and the same default - create, then pin.
@@ -539,8 +588,20 @@ public:
         // Fetches refused because the device would have had to be waited
         // for (DE, `miss_refusal.hpp`): each is a read that left its reactor.
         std::uint64_t would_wait = 0;
+        // Pages asked ahead of their step (`AskAhead`).
+        std::uint64_t ahead_asked = 0;
+        // Pages a `kHint` fetch faulted in, and what became of the ones no
+        // longer marked: touched by some other fetch, or gone from the pool
+        // with none. The rest are resident and still marked.
+        std::uint64_t hinted = 0;
+        std::uint64_t hinted_used = 0;
+        std::uint64_t hinted_untouched = 0;
     };
     virtual PoolCounters pool_counters() const { return {}; }
+
+    // `PageDevice::AnswersWouldWait` of the device under this store; false
+    // for a store with none, whose misses are never refused.
+    virtual bool AnswersWouldWait() const noexcept { return false; }
 
     // How often a caller found the pool's reserve gone: the batches swept
     // inline and the reservations refused (`batches_inline`, `refused`). Two
@@ -745,6 +806,13 @@ public:
             (static_cast<std::uint64_t>(root) << 32) | tail, std::memory_order_relaxed);
     }
 
+    // **The freed var-heap slots and emptied pages** (`varheap_reuse.hpp`),
+    // which a release notes and an append asks ahead of the tail. Set before any core runs a
+    // statement, and outliving every one; null - a fixture's - notes and
+    // reuses none.
+    varheap::PageReuse* varheap_reuse() const noexcept { return varheap_reuse_; }
+    void SetVarHeapReuse(varheap::PageReuse* reuse) noexcept { varheap_reuse_ = reuse; }
+
 private:
     // 2^10 = 1,024 chains before two share a slot (BN-R8); 8 KiB a store.
     // A slot is `root << 32 | tail`, so a lookup tells its own root from
@@ -756,8 +824,12 @@ private:
         return (static_cast<std::uint64_t>(root) * 0x9E3779B97F4A7C15ull) >> (64 - kTailHintBits);
     }
     std::array<std::atomic<std::uint64_t>, kVarHeapTailHints> varheap_tail_hints_{};
+    varheap::PageReuse* varheap_reuse_ = nullptr;
 
 protected:
+    // Set before any core runs a statement, then constant.
+    std::uint32_t read_ahead_pages_ = 0;
+
     // Fetches an already-created page's bytes for reading or in-place
     // mutation. Fails with NotFound if page_id was never created.
     virtual StatusOr<std::span<std::byte, kPageSize>> GetUnpinned(PageId page_id) = 0;
@@ -835,7 +907,7 @@ public:
         return Status::OK();
     }
 
-    // The stamp of the `PAGE_INIT` a `GetForReformat` caller logged: a
+    // The stamp of the whole-page record a `GetForReformat` caller logged: a
     // whole-page stamp that also pays the image the frame owes.
     virtual Status StampReformat(PageId page_id, std::uint64_t lsn) {
         return StampWholePage(page_id, lsn);

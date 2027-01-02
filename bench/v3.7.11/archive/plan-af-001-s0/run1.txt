@@ -1,0 +1,649 @@
+N 384 rows {'1000': '100', '100': '1000', '10': '10000', '1': '100000'} leaves 3175
+    dist ['plan_clause=PLAN (ACCESS d INDEX d_tenant (PROBE))', 'step 0 IndexProbe d opens=1 examined=100 matched=0 sel=0% pages=101 spills=100 index_scanned=100 index_resolved=100', 'DB time 0.19 ms = CPU 0.19']
+    seen ['plan_clause=PLAN (ACCESS d INDEX d_tenant (PROBE))', 'step 0 IndexProbe d opens=1 examined=100 matched=0 sel=0% pages=101 spills=100 index_scanned=100 index_resolved=100', 'DB time 0.11 ms = CPU 0.11']
+    filter ['plan_clause=PLAN (ACCESS d INDEX d_tenant (PROBE))', 'step 0 IndexProbe d opens=1 examined=100 matched=0 sel=0% pages=101 index_scanned=100 index_resolved=100', 'DB time 0.09 ms = CPU 0.09']
+N 768 rows {'1000': '100', '100': '1000', '10': '10000', '1': '100000'} leaves 3175
+    dist ['plan_clause=PLAN (ACCESS d INDEX d_tenant (PROBE))', 'step 0 IndexProbe d opens=1 examined=100 matched=0 sel=0% pages=101 spills=100 index_scanned=100 index_resolved=100', 'DB time 0.22 ms = CPU 0.22']
+    seen ['plan_clause=PLAN (ACCESS d INDEX d_tenant (PROBE))', 'step 0 IndexProbe d opens=1 examined=100 matched=0 sel=0% pages=101 spills=100 index_scanned=100 index_resolved=100', 'DB time 0.09 ms = CPU 0.09']
+    filter ['plan_clause=PLAN (ACCESS d INDEX d_tenant (PROBE))', 'step 0 IndexProbe d opens=1 examined=100 matched=0 sel=0% pages=101 index_scanned=100 index_resolved=100', 'DB time 0.05 ms = CPU 0.05']
+N 1536 rows {'1000': '100', '100': '1000', '10': '10000', '1': '100000'} leaves 3175
+    dist ['plan_clause=PLAN (ACCESS d INDEX d_tenant (PROBE))', 'step 0 IndexProbe d opens=1 examined=100 matched=0 sel=0% pages=101 spills=100 index_scanned=100 index_resolved=100', 'DB time 0.23 ms = CPU 0.23']
+    seen ['plan_clause=PLAN (ACCESS d INDEX d_tenant (PROBE))', 'step 0 IndexProbe d opens=1 examined=100 matched=0 sel=0% pages=101 spills=100 index_scanned=100 index_resolved=100', 'DB time 0.12 ms = CPU 0.12']
+    filter ['plan_clause=PLAN (ACCESS d INDEX d_tenant (PROBE))', 'step 0 IndexProbe d opens=1 examined=100 matched=0 sel=0% pages=101 index_scanned=100 index_resolved=100', 'DB time 0.09 ms = CPU 0.09']
+
+warm N 1536 beside
+      100 search  1,007.58 tps (995.14 to 1,020.03) us 392/415/462/583/622/851  a row   4.625 us, cpu  4.377 us, reads  0.00  | probe us 30/154/235/402/492/704 of 1004, p99 by round 492, 487
+            sampled 1,020.32 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 930,663 us, sched.run_queue/Scheduler 3060 in 1,247 us
+      100 dist    1,762.88 tps (1,761.97 to 1,763.78) us 159/178/263/354/378/413  a row   2.626 us, cpu  1.940 us, reads  0.00  | probe us 23/176/242/397/446/469 of 1002, p99 by round 447, 440
+            sampled 1,713.94 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 761,932 us, sched.run_queue/Scheduler 4796 in 32,812 us
+    1,000 search     80.60 tps (80.44 to 80.75) us 5,902/6,053/6,118/6,305/6,495/6,904  a row   6.118 us, cpu  6.036 us, reads  0.00  | probe us 151/262/348/5,599/5,957/6,716 of 1006, p99 by round 5,872, 5,987
+            sampled 79.58 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,185,233 us, sched.run_queue/Scheduler 709 in 7,063 us
+    1,000 dist      316.68 tps (312.92 to 320.43) us 1,387/1,518/1,538/1,680/1,859/2,009  a row   1.538 us, cpu  1.476 us, reads  0.00  | probe us 73/240/323/1,404/1,580/1,659 of 1004, p99 by round 1,513, 1,588
+            sampled 318.71 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,130,650 us, sched.run_queue/Scheduler 2104 in 98,992 us
+   10,000 search      6.97 tps (6.91 to 7.03) us 69,120/70,985/71,663/74,197/74,197/74,197  a row   7.166 us, cpu  7.305 us, reads  0.00  | probe us 37/284/3,506/64,887/70,367/73,073 of 1037, p99 by round 71,370, 69,388
+            sampled 7.02 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,279,426 us, sched.run_queue/Scheduler 540 in 1,137 us
+   10,000 dist       42.46 tps (41.26 to 43.65) us 11,048/11,489/11,644/12,591/12,920/15,511  a row   1.164 us, cpu  1.176 us, reads  0.00  | probe us 47/237/341/1,252/1,483/3,601 of 1011, p99 by round 1,492, 1,482
+            sampled 42.46 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,230,166 us, sched.run_queue/Scheduler 2653 in 138,259 us
+  100,000 search      0.73 tps (0.73 to 0.74) us 681,880/681,880/683,419/683,419/683,419/683,419  a row   6.834 us, cpu  7.119 us, reads  0.00  | probe us 20/344/6,648/618,350/669,550/683,341 of 1096, p99 by round 674,377, 663,613
+            sampled 0.73 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,388,104 us, sched.run_queue/Scheduler 562 in 766 us
+  100,000 dist        5.68 tps (5.59 to 5.77) us 85,502/87,634/88,484/89,016/89,016/89,016  a row   0.885 us, cpu  0.902 us, reads  0.00  | probe us 127/243/505/2,048/8,243/9,634 of 1024, p99 by round 9,038, 6,753
+            sampled 5.85 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,283,744 us, sched.run_queue/Scheduler 3463 in 102,504 us
+        0 None    | probe us 35/259/307/415/460/559 of 1002, p99 by round 460, 458
+            sampled 0.00 tps; ; cpu.on_cpu/CPU 0 in 29,074 us, sched.run_queue/Scheduler 510 in 2,857 us
+
+warm N 1536 alone
+      100 search  2,364.10 tps (2,359.36 to 2,368.84) us 376/401/405/416/465/746  a row   4.045 us, cpu  3.762 us, reads  0.00
+            sampled 2,397.24 tps; ; cpu.on_cpu/CPU 0 in 770,251 us, sched.run_queue/Scheduler 2401 in 422 us
+      100 dist    6,051.04 tps (6,001.44 to 6,100.64) us 147/157/159/168/175/190  a row   1.588 us, cpu  1.453 us, reads  0.00
+            sampled 5,987.49 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 853,699 us, sched.run_queue/Scheduler 5991 in 545 us
+      100 seen    6,377.96 tps (6,322.97 to 6,432.95) us 139/149/150/160/171/252  a row   1.504 us, cpu  1.376 us, reads  0.00
+            sampled 6,292.63 tps; ; cpu.on_cpu/CPU 0 in 856,548 us, sched.run_queue/Scheduler 6296 in 558 us
+      100 filter 15,014.36 tps (14,558.87 to 15,469.85) us 59/62/63/66/71/131  a row   0.629 us, cpu  0.537 us, reads  0.00
+            sampled 15,412.67 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 743,034 us, sched.run_queue/Scheduler 15416 in 1,312 us
+    1,000 search    162.32 tps (161.32 to 163.31) us 5,751/5,986/6,051/6,329/6,481/7,811  a row   6.051 us, cpu  5.763 us, reads  0.00
+            sampled 158.38 tps; ; cpu.on_cpu/CPU 0 in 922,870 us, sched.run_queue/Scheduler 162 in 125 us
+    1,000 dist      567.02 tps (560.24 to 573.81) us 1,442/1,635/1,714/1,874/1,958/2,647  a row   1.714 us, cpu  1.414 us, reads  0.00
+            sampled 564.04 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 780,786 us, sched.run_queue/Scheduler 1133 in 1,394 us
+    1,000 seen      775.85 tps (772.56 to 779.14) us 1,228/1,253/1,262/1,382/1,464/2,141  a row   1.262 us, cpu  1.233 us, reads  0.00
+            sampled 773.97 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 948,268 us, sched.run_queue/Scheduler 1551 in 735 us
+    1,000 filter  1,981.75 tps (1,895.70 to 2,067.80) us 451/483/488/510/537/805  a row   0.488 us, cpu  0.453 us, reads  0.00
+            sampled 2,069.44 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 878,407 us, sched.run_queue/Scheduler 2073 in 241 us
+   10,000 search     14.37 tps (14.28 to 14.45) us 66,932/67,506/68,015/83,502/83,502/83,502  a row   6.802 us, cpu  6.908 us, reads  0.00
+            sampled 14.13 tps; ; cpu.on_cpu/CPU 0 in 1,053,918 us, sched.run_queue/Scheduler 18 in 26 us
+   10,000 dist       90.18 tps (88.58 to 91.79) us 10,690/10,866/11,008/11,526/12,324/12,324  a row   1.101 us, cpu  1.073 us, reads  0.00
+            sampled 90.55 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 970,414 us, sched.run_queue/Scheduler 1823 in 1,083 us
+   10,000 seen       98.07 tps (96.36 to 99.79) us 9,870/10,029/10,117/10,593/11,061/11,061  a row   1.012 us, cpu  0.984 us, reads  0.00
+            sampled 99.11 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 975,461 us, sched.run_queue/Scheduler 2003 in 1,092 us
+   10,000 filter    264.33 tps (251.69 to 276.97) us 3,421/3,649/3,723/3,973/4,431/4,894  a row   0.372 us, cpu  0.347 us, reads  0.00
+            sampled 280.03 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 907,563 us, sched.run_queue/Scheduler 2813 in 1,778 us
+  100,000 search      1.34 tps (1.33 to 1.34) us 678,849/678,849/818,729/818,729/818,729/818,729  a row   8.187 us, cpu  7.472 us, reads  0.00
+            sampled 1.33 tps; ; cpu.on_cpu/CPU 0 in 1,497,396 us, sched.run_queue/Scheduler 5 in 5 us
+  100,000 dist       12.60 tps (12.37 to 12.84) us 78,224/78,916/79,175/81,837/81,837/81,837  a row   0.792 us, cpu  0.789 us, reads  0.00
+            sampled 12.80 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,008,988 us, sched.run_queue/Scheduler 2551 in 1,048 us
+  100,000 seen       14.11 tps (13.72 to 14.49) us 70,260/70,528/70,935/71,594/71,594/71,594  a row   0.709 us, cpu  0.705 us, reads  0.00
+            sampled 14.32 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,039,695 us, sched.run_queue/Scheduler 2943 in 1,168 us
+  100,000 filter     35.63 tps (33.32 to 37.93) us 27,661/27,940/28,097/28,913/29,402/29,402  a row   0.281 us, cpu  0.278 us, reads  0.00
+            sampled 38.55 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 994,077 us, sched.run_queue/Scheduler 3825 in 1,169 us
+
+warm N 768 beside
+      100 search  1,009.59 tps (1,006.81 to 1,012.36) us 291/461/473/518/542/589  a row   4.731 us, cpu  3.558 us, reads  0.00  | probe us 29/265/381/593/641/667 of 1003, p99 by round 636, 641
+            sampled 1,021.20 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 767,609 us, sched.run_queue/Scheduler 3064 in 62,327 us
+      100 dist    2,242.98 tps (2,194.35 to 2,291.60) us 121/139/147/314/343/398  a row   1.471 us, cpu  1.484 us, reads  0.00  | probe us 20/28/134/337/414/606 of 1003, p99 by round 429, 379
+            sampled 2,461.89 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 800,114 us, sched.run_queue/Scheduler 6664 in 7,980 us
+      100 filter  5,574.64 tps (5,451.69 to 5,697.59) us 58/61/62/66/77/239  a row   0.618 us, cpu  0.530 us, reads  0.00  | probe us 18/20/22/147/196/255 of 1003, p99 by round 78, 199
+            sampled 5,329.53 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 690,878 us, sched.run_queue/Scheduler 13834 in 2,650 us
+    1,000 search    205.26 tps (205.13 to 205.38) us 2,214/2,354/2,399/2,549/2,830/3,208  a row   2.399 us, cpu  2.366 us, reads  0.00  | probe us 42/187/269/2,226/2,509/3,031 of 1004, p99 by round 2,517, 2,461
+            sampled 206.37 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,165,081 us, sched.run_queue/Scheduler 1026 in 19,722 us
+    1,000 dist      401.60 tps (398.59 to 404.61) us 1,074/1,159/1,223/1,340/1,441/1,697  a row   1.223 us, cpu  1.156 us, reads  0.00  | probe us 28/180/301/1,174/1,255/1,431 of 1004, p99 by round 1,263, 1,243
+            sampled 395.52 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,118,348 us, sched.run_queue/Scheduler 2488 in 66,927 us
+    1,000 filter    928.29 tps (892.20 to 964.37) us 443/462/480/632/686/792  a row   0.480 us, cpu  0.474 us, reads  0.00  | probe us 22/35/162/587/645/703 of 1004, p99 by round 628, 645
+            sampled 874.45 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,041,144 us, sched.run_queue/Scheduler 2697 in 9,697 us
+   10,000 search     11.39 tps (11.36 to 11.42) us 42,597/43,138/43,454/46,526/46,893/46,893  a row   4.345 us, cpu  4.451 us, reads  0.00  | probe us 28/242/1,749/39,420/43,287/44,008 of 1021, p99 by round 43,287, 43,099
+            sampled 11.68 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,277,830 us, sched.run_queue/Scheduler 553 in 871 us
+   10,000 dist       54.23 tps (54.00 to 54.45) us 8,641/8,955/9,090/9,801/10,397/10,637  a row   0.909 us, cpu  0.913 us, reads  0.00  | probe us 93/252/357/1,045/1,308/1,390 of 1010, p99 by round 1,308, 1,234
+            sampled 53.41 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,225,994 us, sched.run_queue/Scheduler 3191 in 111,644 us
+   10,000 filter    137.41 tps (131.02 to 143.80) us 3,328/3,513/3,572/3,774/4,010/4,758  a row   0.357 us, cpu  0.348 us, reads  0.00  | probe us 55/240/304/964/1,136/1,282 of 1004, p99 by round 1,149, 1,094
+            sampled 131.76 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,182,093 us, sched.run_queue/Scheduler 3810 in 77,854 us
+  100,000 search      1.18 tps (1.17 to 1.19) us 422,217/422,217/423,973/426,302/426,302/426,302  a row   4.240 us, cpu  4.400 us, reads  0.00  | probe us 21/262/6,626/384,261/417,458/426,625 of 1021, p99 by round 413,546, 418,286
+            sampled 1.20 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,263,440 us, sched.run_queue/Scheduler 513 in 414,002 us
+  100,000 dist        7.72 tps (7.51 to 7.92) us 62,773/64,567/64,759/65,958/65,958/65,958  a row   0.648 us, cpu  0.662 us, reads  0.00  | probe us 60/254/357/1,937/6,116/7,773 of 1013, p99 by round 5,927, 6,116
+            sampled 7.48 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,267,644 us, sched.run_queue/Scheduler 4242 in 89,348 us
+  100,000 filter     17.86 tps (16.69 to 19.03) us 27,424/27,655/27,893/28,863/31,255/31,255  a row   0.279 us, cpu  0.284 us, reads  0.00  | probe us 67/259/354/2,566/4,401/4,728 of 1011, p99 by round 4,511, 4,370
+            sampled 16.60 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,253,730 us, sched.run_queue/Scheduler 4631 in 75,755 us
+        0 None    | probe us 40/270/343/470/519/628 of 1003, p99 by round 513, 566
+            sampled 0.00 tps; ; cpu.on_cpu/CPU 0 in 30,834 us, sched.run_queue/Scheduler 510 in 1,477 us
+
+warm N 768 alone
+      100 search  3,294.30 tps (3,280.82 to 3,307.79) us 271/288/290/297/307/546  a row   2.904 us, cpu  2.680 us, reads  0.00
+            sampled 3,299.76 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 782,854 us, sched.run_queue/Scheduler 3303 in 1,562 us
+      100 dist    7,629.21 tps (7,513.18 to 7,745.25) us 115/125/126/131/140/164  a row   1.260 us, cpu  1.144 us, reads  0.00
+            sampled 7,545.70 tps; ; cpu.on_cpu/CPU 0 in 842,539 us, sched.run_queue/Scheduler 7549 in 666 us
+      100 seen    7,933.36 tps (7,778.49 to 8,088.22) us 108/119/121/129/141/165  a row   1.208 us, cpu  1.098 us, reads  0.00
+            sampled 7,854.20 tps; ; cpu.on_cpu/CPU 0 in 840,496 us, sched.run_queue/Scheduler 7858 in 700 us
+      100 filter 15,295.06 tps (14,784.63 to 15,805.49) us 57/60/61/68/79/136  a row   0.610 us, cpu  0.522 us, reads  0.00
+            sampled 15,136.63 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 752,286 us, sched.run_queue/Scheduler 15140 in 1,232 us
+    1,000 search    372.94 tps (370.33 to 375.55) us 2,282/2,519/2,627/2,796/2,877/4,065  a row   2.627 us, cpu  2.297 us, reads  0.00
+            sampled 369.21 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 826,786 us, sched.run_queue/Scheduler 373 in 307 us
+    1,000 dist      922.40 tps (905.15 to 939.65) us 1,024/1,049/1,057/1,163/1,303/1,568  a row   1.057 us, cpu  1.034 us, reads  0.00
+            sampled 915.78 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 949,550 us, sched.run_queue/Scheduler 1835 in 910 us
+    1,000 seen      980.44 tps (970.32 to 990.57) us 963/994/1,003/1,035/1,071/1,859  a row   1.003 us, cpu  0.972 us, reads  0.00
+            sampled 968.95 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 952,123 us, sched.run_queue/Scheduler 1941 in 839 us
+    1,000 filter  2,079.96 tps (1,994.36 to 2,165.55) us 429/462/466/483/507/661  a row   0.466 us, cpu  0.432 us, reads  0.00
+            sampled 1,982.95 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 886,751 us, sched.run_queue/Scheduler 1986 in 238 us
+   10,000 search     23.38 tps (23.21 to 23.56) us 41,171/41,752/42,173/46,397/48,689/48,689  a row   4.217 us, cpu  4.236 us, reads  0.00
+            sampled 23.62 tps; ; cpu.on_cpu/CPU 0 in 1,004,106 us, sched.run_queue/Scheduler 27 in 35 us
+   10,000 dist      113.97 tps (111.45 to 116.50) us 8,356/8,575/8,695/9,135/9,518/9,957  a row   0.869 us, cpu  0.843 us, reads  0.00
+            sampled 111.06 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 960,816 us, sched.run_queue/Scheduler 2243 in 1,260 us
+   10,000 seen      120.55 tps (118.16 to 122.94) us 8,006/8,115/8,179/8,760/9,307/9,521  a row   0.818 us, cpu  0.792 us, reads  0.00
+            sampled 119.07 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 961,919 us, sched.run_queue/Scheduler 2403 in 1,385 us
+   10,000 filter    270.05 tps (257.77 to 282.34) us 3,409/3,556/3,647/3,843/3,996/4,621  a row   0.365 us, cpu  0.333 us, reads  0.00
+            sampled 260.11 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 915,716 us, sched.run_queue/Scheduler 2613 in 1,593 us
+  100,000 search      2.27 tps (2.27 to 2.28) us 418,393/418,393/422,004/479,052/479,052/479,052  a row   4.220 us, cpu  4.387 us, reads  0.00
+            sampled 2.30 tps; ; cpu.on_cpu/CPU 0 in 1,304,524 us, sched.run_queue/Scheduler 6 in 10 us
+  100,000 dist       16.54 tps (16.16 to 16.93) us 59,676/59,951/60,375/62,287/62,287/62,287  a row   0.604 us, cpu  0.600 us, reads  0.00
+            sampled 16.07 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,048,819 us, sched.run_queue/Scheduler 3335 in 1,175 us
+  100,000 seen       18.12 tps (17.58 to 18.66) us 54,682/54,958/55,159/55,812/55,812/55,812  a row   0.552 us, cpu  0.547 us, reads  0.00
+            sampled 17.54 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,017,040 us, sched.run_queue/Scheduler 3531 in 1,232 us
+  100,000 filter     36.52 tps (34.21 to 38.84) us 26,991/27,264/27,396/28,337/28,486/28,486  a row   0.274 us, cpu  0.271 us, reads  0.00
+            sampled 33.59 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 997,090 us, sched.run_queue/Scheduler 3335 in 1,079 us
+
+warm N 384 beside
+      100 search  1,332.23 tps (1,316.51 to 1,347.95) us 218/246/397/440/466/508  a row   3.969 us, cpu  2.725 us, reads  0.00  | probe us 25/137/194/412/557/609 of 1004, p99 by round 572, 384
+            sampled 1,349.04 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 792,174 us, sched.run_queue/Scheduler 3886 in 41,538 us
+      100 dist    2,567.82 tps (2,289.54 to 2,846.10) us 104/116/122/291/316/344  a row   1.221 us, cpu  1.251 us, reads  0.00  | probe us 19/27/143/333/390/443 of 1003, p99 by round 208, 415
+            sampled 2,477.91 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 713,494 us, sched.run_queue/Scheduler 6706 in 6,468 us
+    1,000 search    259.92 tps (258.15 to 261.70) us 1,729/1,832/1,882/2,055/2,292/3,300  a row   1.882 us, cpu  1.844 us, reads  0.00  | probe us 80/245/339/1,863/2,116/2,455 of 1004, p99 by round 2,077, 2,136
+            sampled 256.40 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,143,029 us, sched.run_queue/Scheduler 1152 in 27,553 us
+    1,000 dist      473.61 tps (466.78 to 480.44) us 882/970/1,033/1,148/1,206/1,441  a row   1.033 us, cpu  0.962 us, reads  0.00  | probe us 32/214/293/985/1,114/1,184 of 1003, p99 by round 1,127, 1,083
+            sampled 475.48 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,089,974 us, sched.run_queue/Scheduler 2888 in 61,671 us
+   10,000 search     16.36 tps (16.30 to 16.42) us 29,816/30,160/30,418/31,281/31,859/31,859  a row   3.042 us, cpu  3.091 us, reads  0.00  | probe us 35/243/581/28,077/29,723/30,852 of 1017, p99 by round 29,592, 29,916
+            sampled 16.17 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,258,317 us, sched.run_queue/Scheduler 557 in 989 us
+   10,000 dist       63.64 tps (62.46 to 64.83) us 7,377/7,602/7,688/8,510/9,505/10,521  a row   0.769 us, cpu  0.775 us, reads  0.00  | probe us 46/244/490/910/1,222/1,412 of 1008, p99 by round 1,287, 1,219
+            sampled 63.64 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,211,514 us, sched.run_queue/Scheduler 3712 in 93,526 us
+  100,000 search      1.54 tps (1.53 to 1.56) us 316,767/319,857/322,671/335,563/335,563/335,563  a row   3.227 us, cpu  3.369 us, reads  0.00  | probe us 72/300/6,142/292,439/319,120/330,968 of 1039, p99 by round 319,722, 315,355
+            sampled 1.56 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,296,316 us, sched.run_queue/Scheduler 527 in 314,643 us
+  100,000 dist        8.83 tps (8.56 to 9.10) us 54,249/56,361/56,771/57,358/57,470/57,470  a row   0.568 us, cpu  0.576 us, reads  0.00  | probe us 94/234/326/2,539/6,622/8,002 of 1022, p99 by round 7,626, 4,980
+            sampled 8.70 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,260,675 us, sched.run_queue/Scheduler 4827 in 66,770 us
+        0 None    | probe us 35/266/324/454/486/974 of 1003, p99 by round 486, 479
+            sampled 0.00 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 28,139 us, sched.run_queue/Scheduler 509 in 1,592 us
+
+warm N 384 alone
+      100 search  4,322.10 tps (4,296.70 to 4,347.51) us 208/219/221/228/238/446  a row   2.210 us, cpu  2.031 us, reads  0.00
+            sampled 4,340.62 tps; ; cpu.on_cpu/CPU 0 in 801,829 us, sched.run_queue/Scheduler 4344 in 668 us
+      100 dist    9,089.90 tps (8,978.13 to 9,201.67) us 99/104/106/110/118/135  a row   1.056 us, cpu  0.952 us, reads  0.00
+            sampled 9,003.22 tps; ; cpu.on_cpu/CPU 0 in 829,700 us, sched.run_queue/Scheduler 9007 in 767 us
+      100 seen    9,393.62 tps (9,274.86 to 9,512.38) us 96/101/102/108/117/179  a row   1.020 us, cpu  0.920 us, reads  0.00
+            sampled 9,202.39 tps; ; cpu.on_cpu/CPU 0 in 826,672 us, sched.run_queue/Scheduler 9206 in 805 us
+      100 filter 15,632.00 tps (15,103.40 to 16,160.61) us 57/60/60/63/67/86  a row   0.604 us, cpu  0.511 us, reads  0.00
+            sampled 15,155.83 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 743,941 us, sched.run_queue/Scheduler 15159 in 2,206 us
+    1,000 search    540.34 tps (510.90 to 569.79) us 1,668/1,722/1,815/2,023/2,199/3,390  a row   1.815 us, cpu  1.725 us, reads  0.00
+            sampled 548.76 tps; ; cpu.on_cpu/CPU 0 in 927,197 us, sched.run_queue/Scheduler 552 in 168 us
+    1,000 dist    1,091.39 tps (1,073.66 to 1,109.13) us 852/886/893/930/1,071/1,882  a row   0.893 us, cpu  0.856 us, reads  0.00
+            sampled 1,093.20 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 929,492 us, sched.run_queue/Scheduler 2191 in 943 us
+    1,000 seen    1,141.59 tps (1,123.15 to 1,160.04) us 812/852/858/875/893/1,156  a row   0.858 us, cpu  0.816 us, reads  0.00
+            sampled 1,128.18 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 921,637 us, sched.run_queue/Scheduler 2261 in 1,011 us
+    1,000 filter  2,094.45 tps (1,991.09 to 2,197.80) us 428/459/463/476/489/646  a row   0.463 us, cpu  0.428 us, reads  0.00
+            sampled 2,004.90 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 886,566 us, sched.run_queue/Scheduler 2008 in 286 us
+   10,000 search     32.48 tps (32.36 to 32.60) us 29,815/30,134/30,466/32,421/34,644/34,644  a row   3.047 us, cpu  3.033 us, reads  0.00
+            sampled 32.19 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,008,959 us, sched.run_queue/Scheduler 36 in 65 us
+   10,000 dist      130.60 tps (126.64 to 134.56) us 7,321/7,467/7,565/8,091/8,548/8,681  a row   0.757 us, cpu  0.732 us, reads  0.00
+            sampled 129.24 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 959,081 us, sched.run_queue/Scheduler 2603 in 1,401 us
+   10,000 seen      138.48 tps (134.28 to 142.68) us 6,938/7,064/7,139/7,582/7,734/7,837  a row   0.714 us, cpu  0.690 us, reads  0.00
+            sampled 135.54 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 946,233 us, sched.run_queue/Scheduler 2723 in 1,490 us
+   10,000 filter    274.59 tps (258.77 to 290.42) us 3,266/3,516/3,591/3,817/4,124/4,429  a row   0.359 us, cpu  0.333 us, reads  0.00
+            sampled 256.11 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 899,301 us, sched.run_queue/Scheduler 2573 in 1,643 us
+  100,000 search      3.05 tps (3.03 to 3.08) us 312,923/315,343/322,905/358,576/358,576/358,576  a row   3.229 us, cpu  3.267 us, reads  0.00
+            sampled 3.08 tps; ; cpu.on_cpu/CPU 0 in 1,295,068 us, sched.run_queue/Scheduler 7 in 7 us
+  100,000 dist       18.94 tps (18.47 to 19.42) us 52,024/52,483/52,716/53,734/53,734/53,734  a row   0.527 us, cpu  0.524 us, reads  0.00
+            sampled 18.54 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,014,506 us, sched.run_queue/Scheduler 3727 in 1,235 us
+  100,000 seen       20.28 tps (19.74 to 20.83) us 48,876/49,072/49,252/49,730/49,776/49,776  a row   0.493 us, cpu  0.488 us, reads  0.00
+            sampled 19.78 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 999,707 us, sched.run_queue/Scheduler 3923 in 1,289 us
+  100,000 filter     36.04 tps (33.49 to 38.60) us 27,373/27,625/27,754/28,560/29,107/29,107  a row   0.278 us, cpu  0.275 us, reads  0.00
+            sampled 33.45 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 999,292 us, sched.run_queue/Scheduler 3335 in 1,069 us
+
+cold N 1536 beside
+      100 search     49.00 tps (48.64 to 49.37) us 8,793/9,828/10,095/10,973/11,860/12,046  a row 100.953 us, cpu 20.152 us, reads  1.98  | probe us 23/234/369/9,175/10,012/11,602 of 1007, p99 by round 10,080, 9,848
+            sampled 49.16 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 12300 in 964,100 us, cpu.on_cpu/CPU 0 in 158,877 us, io.page_read/User I/O 11465 in 88,942 us, sched.run_queue/Scheduler 633 in 1,999 us
+      100 dist       47.18 tps (46.93 to 47.44) us 9,037/10,062/10,369/11,447/11,963/25,526  a row 103.688 us, cpu 18.061 us, reads  2.00  | probe us 42/245/371/4,367/4,793/22,223 of 1007, p99 by round 4,737, 13,462
+            sampled 48.78 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 12200 in 992,120 us, sched.run_queue/Scheduler 1221 in 399,434 us, cpu.on_cpu/CPU 0 in 116,929 us, io.page_read/User I/O 11378 in 109,964 us
+    1,000 search      5.07 tps (4.97 to 5.17) us 93,303/95,582/97,905/111,966/111,966/111,966  a row  97.905 us, cpu 19.407 us, reads  2.00  | probe us 60/268/1,913/89,133/97,666/117,692 of 1029, p99 by round 95,500, 103,008
+            sampled 5.24 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 14000 in 1,068,052 us, cpu.on_cpu/CPU 0 in 168,136 us, io.page_read/User I/O 12262 in 104,428 us, sched.run_queue/Scheduler 558 in 1,146 us
+    1,000 dist        5.35 tps (5.34 to 5.36) us 88,250/91,047/93,782/99,465/99,465/99,465  a row  93.781 us, cpu 14.296 us, reads  2.00  | probe us 40/261/498/4,417/5,442/9,680 of 1050, p99 by round 4,807, 7,686
+            sampled 5.41 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 14000 in 1,082,356 us, sched.run_queue/Scheduler 1115 in 562,423 us, io.page_read/User I/O 12234 in 116,670 us, cpu.on_cpu/CPU 0 in 97,703 us
+   10,000 search      0.55 tps (0.54 to 0.56) us 882,562/882,562/936,828/936,828/936,828/936,828  a row  93.683 us, cpu 17.773 us, reads  1.61  | probe us 20/260/9,009/822,001/913,762/977,707 of 1458, p99 by round 948,223, 867,603
+            sampled 0.56 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 20000 in 1,466,454 us, cpu.on_cpu/CPU 0 in 212,484 us, io.page_read/User I/O 6194 in 111,972 us, sched.run_queue/Scheduler 721 in 1,119 us
+   10,000 dist        0.58 tps (0.56 to 0.60) us 830,990/830,990/892,864/892,864/892,864/892,864  a row  89.286 us, cpu 11.316 us, reads  1.61  | probe us 75/312/1,158/25,260/46,784/51,917 of 1382, p99 by round 49,012, 21,016
+            sampled 0.61 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 20000 in 1,451,900 us, sched.run_queue/Scheduler 1405 in 735,857 us, io.page_read/User I/O 6190 in 114,960 us, cpu.on_cpu/CPU 0 in 88,129 us
+  100,000 search      0.34 tps (0.34 to 0.35) us 1,441,610/1,441,610/1,472,061/1,472,061/1,472,061/1,472,061  a row  14.721 us, cpu 11.454 us, reads  2.03  | probe us 29/352/31,917/1,335,197/1,450,645/1,492,602 of 2334, p99 by round 1,441,960, 1,458,262
+            sampled 0.34 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,636,942 us, io.var_heap_read/User I/O 200000 in 1,274,486 us, io.page_read/User I/O 7208 in 25,471 us, sched.run_queue/Scheduler 1172 in 2,121 us
+  100,000 dist        0.60 tps (0.59 to 0.61) us 834,162/834,162/834,950/834,950/834,950/834,950  a row   8.349 us, cpu  4.790 us, reads  2.04  | probe us 35/311/2,235/37,079/45,960/48,568 of 1338, p99 by round 47,481, 42,826
+            sampled 0.58 tps; RUNNABLE/cpu.on_cpu/CPU 95 %, WAITING/io.page_read/User I/O 5 %; io.var_heap_read/User I/O 200000 in 1,305,582 us, sched.run_queue/Scheduler 1502 in 710,958 us, cpu.on_cpu/CPU 0 in 372,448 us, io.page_read/User I/O 7537 in 352,104 us
+        0 None    | probe us 36/308/366/459/494/541 of 1002, p99 by round 494, 483
+            sampled 0.00 tps; ; cpu.on_cpu/CPU 0 in 24,696 us, sched.run_queue/Scheduler 510 in 2,834 us
+
+cold N 1536 alone
+      100 search     99.86 tps (95.93 to 103.80) us 8,609/9,213/9,666/11,126/12,480/30,894  a row  96.660 us, cpu 13.871 us, reads  2.05
+            sampled 102.44 tps; ; io.var_heap_read/User I/O 15400 in 1,174,224 us, cpu.on_cpu/CPU 0 in 150,971 us, io.page_read/User I/O 14327 in 120,417 us, sched.run_queue/Scheduler 157 in 66 us
+      100 dist       98.54 tps (95.74 to 101.35) us 8,185/9,177/9,597/11,305/11,703/53,389  a row  95.972 us, cpu  9.423 us, reads  2.05
+            sampled 106.47 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 16000 in 1,246,037 us, io.page_read/User I/O 14870 in 125,135 us, cpu.on_cpu/CPU 0 in 84,560 us, sched.run_queue/Scheduler 869 in 928 us
+    1,000 search     10.51 tps (10.43 to 10.59) us 89,402/93,723/94,923/100,205/100,205/100,205  a row  94.923 us, cpu 13.411 us, reads  1.99
+            sampled 10.62 tps; ; io.var_heap_read/User I/O 16000 in 1,223,574 us, cpu.on_cpu/CPU 0 in 156,275 us, io.page_read/User I/O 13998 in 119,752 us, sched.run_queue/Scheduler 19 in 16 us
+    1,000 dist       11.22 tps (11.18 to 11.27) us 84,301/86,429/89,359/93,778/93,778/93,778  a row  89.359 us, cpu  8.469 us, reads  1.99
+            sampled 11.29 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 17000 in 1,294,206 us, io.page_read/User I/O 14872 in 122,867 us, cpu.on_cpu/CPU 0 in 82,521 us, sched.run_queue/Scheduler 699 in 804 us
+   10,000 search      1.04 tps (1.04 to 1.05) us 890,437/890,437/1,026,254/1,026,254/1,026,254/1,026,254  a row 102.625 us, cpu 14.358 us, reads  1.61
+            sampled 1.12 tps; ; io.var_heap_read/User I/O 20000 in 1,468,846 us, cpu.on_cpu/CPU 0 in 203,775 us, io.page_read/User I/O 6188 in 115,185 us, sched.run_queue/Scheduler 5 in 9 us
+   10,000 dist        1.20 tps (1.19 to 1.21) us 815,738/815,738/854,240/854,240/854,240/854,240  a row  85.424 us, cpu  7.233 us, reads  1.61
+            sampled 1.21 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 20000 in 1,466,775 us, io.page_read/User I/O 6188 in 113,368 us, cpu.on_cpu/CPU 0 in 70,369 us, sched.run_queue/Scheduler 751 in 1,135 us
+  100,000 search      0.65 tps (0.64 to 0.65) us 1,542,373/1,542,373/1,542,373/1,542,373/1,542,373/1,542,373  a row  15.424 us, cpu 12.044 us, reads  2.04
+            sampled 0.65 tps; ; cpu.on_cpu/CPU 0 in 935,476 us, io.var_heap_read/User I/O 100000 in 600,603 us, io.page_read/User I/O 3601 in 11,843 us, sched.run_queue/Scheduler 4 in 5 us
+  100,000 dist        1.21 tps (1.20 to 1.22) us 809,257/809,257/842,198/842,198/842,198/842,198  a row   8.422 us, cpu  4.274 us, reads  2.03
+            sampled 1.19 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 200000 in 1,305,773 us, cpu.on_cpu/CPU 0 in 345,950 us, io.page_read/User I/O 7202 in 21,853 us, sched.run_queue/Scheduler 801 in 1,291 us
+
+cold N 768 beside
+      100 search     38.28 tps (36.27 to 40.29) us 10,666/12,074/12,622/14,043/45,928/46,127  a row 126.218 us, cpu 22.896 us, reads  2.09  | probe us 33/223/378/11,934/26,695/68,584 of 1006, p99 by round 49,636, 12,301
+            sampled 40.20 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 10083 in 998,823 us, cpu.on_cpu/CPU 0 in 128,342 us, io.page_read/User I/O 9415 in 98,271 us, sched.run_queue/Scheduler 613 in 24,607 us
+      100 dist       39.91 tps (39.03 to 40.79) us 10,608/11,865/12,308/13,876/14,239/14,441  a row 123.082 us, cpu 20.709 us, reads  2.09  | probe us 34/252/351/4,305/4,655/4,839 of 1011, p99 by round 4,575, 4,655
+            sampled 40.09 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 10083 in 1,011,867 us, sched.run_queue/Scheduler 1173 in 462,043 us, cpu.on_cpu/CPU 0 in 114,863 us, io.page_read/User I/O 9420 in 104,765 us
+    1,000 search      4.04 tps (3.71 to 4.37) us 112,538/125,330/126,082/131,314/131,314/131,314  a row 126.082 us, cpu 19.382 us, reads  2.07  | probe us 57/304/1,679/112,182/133,671/142,041 of 1046, p99 by round 137,411, 111,671
+            sampled 4.45 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 11974 in 1,126,629 us, io.page_read/User I/O 10514 in 121,907 us, cpu.on_cpu/CPU 0 in 108,686 us, sched.run_queue/Scheduler 561 in 937 us
+    1,000 dist        4.20 tps (3.85 to 4.54) us 107,545/110,421/123,787/126,451/126,451/126,451  a row 123.787 us, cpu 16.560 us, reads  2.07  | probe us 85/305/482/23,135/26,750/27,771 of 1051, p99 by round 27,329, 7,228
+            sampled 4.49 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 11974 in 1,130,871 us, sched.run_queue/Scheduler 1141 in 592,236 us, io.page_read/User I/O 10490 in 122,494 us, cpu.on_cpu/CPU 0 in 87,149 us
+   10,000 search      0.49 tps (0.49 to 0.49) us 1,008,018/1,008,018/1,032,461/1,032,461/1,032,461/1,032,461  a row 103.246 us, cpu 16.583 us, reads  1.96  | probe us 19/298/8,394/921,449/1,000,138/1,041,316 of 1636, p99 by round 1,006,914, 990,366
+            sampled 0.49 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 19496 in 1,744,775 us, cpu.on_cpu/CPU 0 in 169,051 us, io.page_read/User I/O 6194 in 138,743 us, sched.run_queue/Scheduler 824 in 1,219 us
+   10,000 dist        0.51 tps (0.50 to 0.51) us 982,127/982,127/992,678/992,678/992,678/992,678  a row  99.268 us, cpu 12.614 us, reads  1.93  | probe us 37/285/502/4,710/21,202/28,413 of 1583, p99 by round 25,262, 6,391
+            sampled 0.51 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 19496 in 1,731,132 us, sched.run_queue/Scheduler 1670 in 875,236 us, io.page_read/User I/O 6190 in 141,792 us, cpu.on_cpu/CPU 0 in 99,074 us
+  100,000 search      0.64 tps (0.64 to 0.64) us 779,365/779,365/780,366/780,366/780,366/780,366  a row   7.804 us, cpu  7.250 us, reads  1.06  | probe us 19/296/6,528/704,661/765,799/778,650 of 1251, p99 by round 766,726, 764,133
+            sampled 0.64 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,059,460 us, io.var_heap_read/User I/O 149954 in 506,508 us, io.page_read/User I/O 7208 in 17,423 us, sched.run_queue/Scheduler 637 in 1,059 us
+  100,000 dist        1.21 tps (1.19 to 1.23) us 404,256/409,911/416,735/422,203/422,203/422,203  a row   4.167 us, cpu  3.265 us, reads  1.06  | probe us 26/364/531/21,164/34,949/38,682 of 1326, p99 by round 36,551, 21,164
+            sampled 1.25 tps; RUNNABLE/cpu.on_cpu/CPU 86 %, WAITING/io.page_read/User I/O 14 %; io.var_heap_read/User I/O 299908 in 1,006,694 us, sched.run_queue/Scheduler 1505 in 591,794 us, cpu.on_cpu/CPU 0 in 568,472 us, io.page_read/User I/O 15066 in 344,312 us
+        0 None    | probe us 137/279/337/457/503/535 of 1004, p99 by round 506, 498
+            sampled 0.00 tps; ; cpu.on_cpu/CPU 0 in 25,521 us, sched.run_queue/Scheduler 510 in 1,328 us
+
+cold N 768 alone
+      100 search     86.27 tps (84.44 to 88.10) us 10,062/10,901/11,386/12,905/13,488/15,540  a row 113.865 us, cpu 11.271 us, reads  2.09
+            sampled 87.66 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 13178 in 1,260,570 us, io.page_read/User I/O 12313 in 113,593 us, cpu.on_cpu/CPU 0 in 91,724 us, sched.run_queue/Scheduler 135 in 1,229 us
+      100 dist       88.23 tps (84.55 to 91.90) us 10,089/10,694/11,176/12,677/13,291/13,378  a row 111.763 us, cpu  9.657 us, reads  2.08
+            sampled 89.91 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 13477 in 1,284,984 us, io.page_read/User I/O 12561 in 103,868 us, cpu.on_cpu/CPU 0 in 73,420 us, sched.run_queue/Scheduler 838 in 980 us
+    1,000 search      8.89 tps (8.82 to 8.97) us 109,870/110,779/112,341/117,380/117,380/117,380  a row 112.341 us, cpu 11.447 us, reads  2.07
+            sampled 9.08 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 13973 in 1,318,177 us, io.page_read/User I/O 12216 in 125,464 us, cpu.on_cpu/CPU 0 in 92,630 us, sched.run_queue/Scheduler 17 in 14 us
+    1,000 dist        9.08 tps (9.03 to 9.12) us 106,581/107,972/109,196/123,119/123,119/123,119  a row 109.196 us, cpu  9.123 us, reads  2.07
+            sampled 9.11 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 13973 in 1,336,316 us, io.page_read/User I/O 12231 in 122,604 us, cpu.on_cpu/CPU 0 in 72,290 us, sched.run_queue/Scheduler 698 in 990 us
+   10,000 search      0.99 tps (0.98 to 1.01) us 995,179/995,179/1,019,522/1,019,522/1,019,522/1,019,522  a row 101.952 us, cpu 11.508 us, reads  1.95
+            sampled 0.99 tps; ; io.var_heap_read/User I/O 19496 in 1,739,900 us, cpu.on_cpu/CPU 0 in 149,132 us, io.page_read/User I/O 6188 in 140,309 us, sched.run_queue/Scheduler 5 in 18 us
+   10,000 dist        1.01 tps (1.01 to 1.02) us 981,560/981,560/991,401/991,401/991,401/991,401  a row  99.140 us, cpu  7.915 us, reads  1.95
+            sampled 1.02 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 19496 in 1,750,967 us, io.page_read/User I/O 6188 in 141,044 us, cpu.on_cpu/CPU 0 in 75,101 us, sched.run_queue/Scheduler 888 in 1,476 us
+  100,000 search      1.22 tps (1.19 to 1.24) us 793,598/793,598/848,607/848,607/848,607/848,607  a row   8.486 us, cpu  7.219 us, reads  1.06
+            sampled 1.24 tps; ; cpu.on_cpu/CPU 0 in 1,095,321 us, io.var_heap_read/User I/O 149954 in 498,696 us, io.page_read/User I/O 7202 in 16,484 us, sched.run_queue/Scheduler 5 in 10 us
+  100,000 dist        2.52 tps (2.50 to 2.53) us 393,465/396,519/397,984/400,837/400,837/400,837  a row   3.980 us, cpu  3.011 us, reads  1.05
+            sampled 2.52 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 299908 in 1,013,484 us, cpu.on_cpu/CPU 0 in 540,533 us, io.page_read/User I/O 14404 in 29,153 us, sched.run_queue/Scheduler 856 in 1,370 us
+
+cold N 384 beside
+      100 search     41.76 tps (41.28 to 42.23) us 10,168/11,368/11,765/13,205/13,587/14,780  a row 117.654 us, cpu 20.863 us, reads  2.21  | probe us 34/228/602/10,903/12,104/13,450 of 1008, p99 by round 12,169, 11,967
+            sampled 42.04 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 10550 in 1,010,773 us, cpu.on_cpu/CPU 0 in 126,034 us, io.page_read/User I/O 9884 in 90,797 us, sched.run_queue/Scheduler 620 in 27,196 us
+      100 dist       41.69 tps (40.86 to 42.51) us 10,199/11,350/11,791/13,195/13,586/13,921  a row 117.905 us, cpu 20.293 us, reads  2.21  | probe us 35/219/352/4,299/4,621/4,792 of 1011, p99 by round 4,527, 4,621
+            sampled 42.51 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 10649 in 1,026,290 us, sched.run_queue/Scheduler 1179 in 448,415 us, cpu.on_cpu/CPU 0 in 112,859 us, io.page_read/User I/O 9979 in 87,705 us
+    1,000 search      4.58 tps (4.54 to 4.61) us 105,221/109,014/109,754/111,911/111,911/111,911  a row 109.754 us, cpu 16.733 us, reads  2.27  | probe us 65/316/1,972/99,463/107,726/110,195 of 1052, p99 by round 108,412, 107,095
+            sampled 4.67 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 11882 in 1,083,596 us, io.page_read/User I/O 10514 in 111,742 us, cpu.on_cpu/CPU 0 in 97,176 us, sched.run_queue/Scheduler 535 in 1,164 us
+    1,000 dist        4.39 tps (4.11 to 4.67) us 103,095/106,190/119,546/123,572/123,572/123,572  a row 119.546 us, cpu 16.121 us, reads  2.27  | probe us 35/267/424/21,878/25,263/28,719 of 1051, p99 by round 26,993, 4,590
+            sampled 4.71 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 11882 in 1,082,561 us, sched.run_queue/Scheduler 1089 in 566,226 us, io.page_read/User I/O 10488 in 111,291 us, cpu.on_cpu/CPU 0 in 84,792 us
+   10,000 search      0.84 tps (0.84 to 0.85) us 587,555/587,555/590,764/601,912/601,912/601,912  a row  59.076 us, cpu 11.447 us, reads  2.72  | probe us 18/341/4,666/534,696/581,880/597,814 of 1427, p99 by round 583,873, 577,138
+            sampled 0.85 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 27156 in 1,528,800 us, cpu.on_cpu/CPU 0 in 174,118 us, io.page_read/User I/O 9286 in 86,355 us, sched.run_queue/Scheduler 721 in 1,182 us
+   10,000 dist        0.87 tps (0.86 to 0.89) us 554,989/554,989/577,330/582,404/582,404/582,404  a row  57.733 us, cpu  8.852 us, reads  2.75  | probe us 50/304/475/10,022/27,262/31,167 of 1375, p99 by round 29,832, 5,855
+            sampled 0.88 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 27156 in 1,515,700 us, sched.run_queue/Scheduler 1464 in 740,941 us, cpu.on_cpu/CPU 0 in 102,140 us, io.page_read/User I/O 9280 in 87,712 us
+  100,000 search      1.05 tps (1.03 to 1.07) us 464,557/464,557/480,064/484,543/484,543/484,543  a row   4.801 us, cpu  4.710 us, reads  0.46  | probe us 29/333/15,968/440,028/492,262/518,602 of 1146, p99 by round 506,948, 455,284
+            sampled 1.07 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 1,107,514 us, io.var_heap_read/User I/O 116310 in 282,878 us, io.page_read/User I/O 10811 in 25,172 us, sched.run_queue/Scheduler 572 in 846 us
+  100,000 dist        2.45 tps (2.31 to 2.59) us 190,158/193,268/210,414/213,037/213,037/213,037  a row   2.104 us, cpu  1.831 us, reads  0.46  | probe us 41/254/471/11,584/38,349/42,976 of 1064, p99 by round 40,222, 9,863
+            sampled 2.57 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 664,884 us, io.var_heap_read/User I/O 271390 in 647,158 us, sched.run_queue/Scheduler 1932 in 264,052 us, io.page_read/User I/O 25779 in 242,680 us
+        0 None    | probe us 44/291/351/468/516/606 of 1003, p99 by round 524, 470
+            sampled 0.00 tps; ; cpu.on_cpu/CPU 0 in 29,550 us, sched.run_queue/Scheduler 509 in 1,462 us
+
+cold N 384 alone
+      100 search     92.02 tps (90.01 to 94.03) us 9,747/10,270/10,599/12,161/12,711/13,954  a row 105.991 us, cpu 10.665 us, reads  2.21
+            sampled 93.71 tps; ; io.var_heap_read/User I/O 14038 in 1,279,346 us, cpu.on_cpu/CPU 0 in 91,006 us, io.page_read/User I/O 13132 in 87,242 us, sched.run_queue/Scheduler 144 in 81 us
+      100 dist       93.11 tps (91.35 to 94.88) us 9,576/10,234/10,477/12,157/12,577/12,659  a row 104.773 us, cpu  9.397 us, reads  2.20
+            sampled 95.21 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 14237 in 1,302,723 us, io.page_read/User I/O 13309 in 81,226 us, cpu.on_cpu/CPU 0 in 75,596 us, sched.run_queue/Scheduler 870 in 955 us
+    1,000 search      9.59 tps (9.57 to 9.60) us 102,778/103,149/104,199/106,312/106,312/106,312  a row 104.199 us, cpu 10.040 us, reads  2.26
+            sampled 9.55 tps; ; io.var_heap_read/User I/O 14853 in 1,350,713 us, io.page_read/User I/O 13110 in 123,231 us, cpu.on_cpu/CPU 0 in 90,457 us, sched.run_queue/Scheduler 18 in 19 us
+    1,000 dist        9.60 tps (9.57 to 9.62) us 101,582/103,567/104,392/106,068/106,068/106,068  a row 104.392 us, cpu  8.849 us, reads  2.26
+            sampled 9.65 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 14853 in 1,353,337 us, io.page_read/User I/O 13121 in 122,034 us, cpu.on_cpu/CPU 0 in 73,511 us, sched.run_queue/Scheduler 709 in 944 us
+   10,000 search      1.70 tps (1.69 to 1.72) us 571,353/571,353/580,046/608,110/608,110/608,110  a row  58.005 us, cpu  8.792 us, reads  2.74
+            sampled 1.72 tps; ; io.var_heap_read/User I/O 27156 in 1,499,653 us, cpu.on_cpu/CPU 0 in 153,243 us, io.page_read/User I/O 9278 in 88,518 us, sched.run_queue/Scheduler 6 in 6 us
+   10,000 dist        1.75 tps (1.71 to 1.80) us 560,323/560,323/569,715/582,809/582,809/582,809  a row  56.971 us, cpu  6.444 us, reads  2.73
+            sampled 1.80 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; io.var_heap_read/User I/O 27156 in 1,504,371 us, io.page_read/User I/O 9278 in 82,355 us, cpu.on_cpu/CPU 0 in 80,113 us, sched.run_queue/Scheduler 770 in 1,031 us
+  100,000 search      1.96 tps (1.81 to 2.12) us 474,449/475,702/492,939/575,617/575,617/575,617  a row   4.929 us, cpu  4.560 us, reads  0.46
+            sampled 2.12 tps; ; cpu.on_cpu/CPU 0 in 1,483,230 us, io.var_heap_read/User I/O 155080 in 377,752 us, io.page_read/User I/O 14404 in 28,310 us, sched.run_queue/Scheduler 7 in 15 us
+  100,000 dist        5.26 tps (5.19 to 5.33) us 185,581/186,849/187,917/207,253/207,253/207,253  a row   1.879 us, cpu  1.694 us, reads  0.45
+            sampled 5.40 tps; RUNNABLE/cpu.on_cpu/CPU 100 %; cpu.on_cpu/CPU 0 in 812,272 us, io.var_heap_read/User I/O 348930 in 803,210 us, io.page_read/User I/O 32409 in 46,544 us, sched.run_queue/Scheduler 1776 in 1,705 us
+
+peak N 384     100 search      1.1 MiB
+peak N 384   1,000 search      6.7 MiB
+peak N 384  10,000 search     62.3 MiB
+peak N 384 100,000 search    619.8 MiB
+peak N 384     100 dist        0.4 MiB
+peak N 384   1,000 dist        0.5 MiB
+peak N 384  10,000 dist        1.3 MiB
+peak N 384 100,000 dist        9.5 MiB
+
+perf N 384 1000 dist
+    19.10%          1876  [.] __memmove_avx_unaligned_erms
+    19.05%          1868  [.] kds::btree::SearchLeaf(kds::heap::PageView&, unsigned long)
+     9.77%           959  [.] kds::storage::ValidatePageHeader(std::span<std::byte const, 8192ul>)
+     5.27%           516  [.] std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing,
+     3.09%           303  [.] kds::storage::DevicePageStore::UnpinFrame(unsigned int)
+     2.89%           283  [.] kds::storage::DevicePageStore::Resolve(unsigned int, bool, kds::storage::FetchHeat)
+     2.56%           251  [.] kds::storage::RawPageType(std::span<std::byte const, 8192ul>)
+     2.25%           221  [.] kds::btree::InternalView::ChildFor(unsigned long) const
+     1.96%           193  [.] kds::storage::DevicePageStore::CountPin(kds::storage::DevicePageStore::Frame&)
+     1.92%           188  [.] kds::exec::(anonymous namespace)::SideValue(kds::exec::FunctionSide const&, kds::exec::StatementContext const&, kds::exec::ChainFrame const&)
+     1.84%           181  [.] kds::exec::(anonymous namespace)::ChainRunner::AcceptTupleAt(std::vector<kds::exec::Step, std::allocator<kds::exec::Step> > const&, unsigned long, kds::exec::Step const&, kds::catalog::TableAccess const&, unsigned int, kds::heap::PageView&, unsigned short, unsigned short)
+     1.69%           166  [.] kds::btree::(anonymous namespace)::DescendTo(kds::storage::PageStore&, unsigned int, unsigned long, bool, unsigned int)
+     1.18%           116  [.] kds::exec::DistanceOf(kds::exec::VectorDistance, std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)
+     1.13%           111  [.] kds::storage::DevicePageStore::PinFrame(unsigned int, kds::storage::PinMode)
+     1.11%           109  [.] kds::storage::PageStore::Fetch(unsigned int, kds::storage::PageAccess) [clone .constprop.0]
+     1.04%           102  [.] kds::storage::PageRef::Release()
+     1.03%           101  [.] kds::storage::DevicePageStore::FetchAndPin(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, bool*, bool*, kds::storage::DevicePageStore::Frame**)
+     0.99%            97  [.] void kds::exec::(anonymous namespace)::Avx2<(kds::exec::(anonymous namespace)::Form)2>(char const*, char const*, unsigned long, kds::exec::VectorSums&)
+     0.97%            95  [.] kds::storage::DevicePageStore::FetchPinned(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, void**)
+     0.95%            93  [.] kds::btree::BtreeLookup(kds::storage::PageStore&, unsigned int, unsigned long, kds::storage::PageAccess, unsigned int)
+     0.91%            89  [.] kds::exec::EvaluateFunctionConjuncts(std::vector<kds::exec::FunctionPredicate, std::allocator<kds::exec::FunctionPredicate> > const&, kds::exec::ChainFrame const&)
+     0.89%            87  [.] __libc_malloc2
+     0.86%            84  [.] _int_free_chunk
+     0.80%            78  [.] std::_Hashtable<unsigned long, unsigned long, std::allocator<unsigned long>, std::__detail::_Identity, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits
+     0.79%            78  [.] kds::exec::ResolveSpills(kds::storage::PageStore&, std::vector<kds::exec::PendingSpill, std::allocator<kds::exec::PendingSpill> > const&, std::span<kds::parser::AstValue, 18446744073709551615ul>)
+     0.74%            73  [.] kds::exec::DecodeColumnsInto(kds::catalog::Schema const&, kds::catalog::RowLayout const&, std::span<std::byte const, 18446744073709551615ul>, std::span<kds::parser::AstValue, 18446744073709551615ul>, unsigned long, std::vector<kds::exec::PendingSpill, std::allocator<kds::exec::PendingSpill> >*, kds:
+     0.67%            66  [.] kds::varheap::PageRead(std::span<std::byte const, 8192ul>, unsigned short)
+     0.62%            61  [.] std::pair<std::__detail::_Node_iterator<unsigned long, true, false>, bool> std::_Hashtable<unsigned long, unsigned long, std::allocator<unsigned long>, std::__detail::_Identity, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_
+
+perf N 384 10000 dist
+    23.31%          2259  [.] __memmove_avx_unaligned_erms
+    18.13%          1759  [.] kds::btree::SearchLeaf(kds::heap::PageView&, unsigned long)
+    10.08%           978  [.] kds::storage::ValidatePageHeader(std::span<std::byte const, 8192ul>)
+     2.87%           277  [.] kds::storage::DevicePageStore::Resolve(unsigned int, bool, kds::storage::FetchHeat)
+     2.51%           244  [.] kds::exec::(anonymous namespace)::SideValue(kds::exec::FunctionSide const&, kds::exec::StatementContext const&, kds::exec::ChainFrame const&)
+     2.32%           225  [.] kds::storage::DevicePageStore::UnpinFrame(unsigned int)
+     2.23%           216  [.] kds::storage::DevicePageStore::CountPin(kds::storage::DevicePageStore::Frame&)
+     2.19%           212  [.] kds::exec::(anonymous namespace)::ChainRunner::AcceptTupleAt(std::vector<kds::exec::Step, std::allocator<kds::exec::Step> > const&, unsigned long, kds::exec::Step const&, kds::catalog::TableAccess const&, unsigned int, kds::heap::PageView&, unsigned short, unsigned short)
+     1.81%           177  [.] kds::btree::(anonymous namespace)::DescendTo(kds::storage::PageStore&, unsigned int, unsigned long, bool, unsigned int)
+     1.68%           163  [.] kds::storage::RawPageType(std::span<std::byte const, 8192ul>)
+     1.60%           155  [.] std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing,
+     1.53%           148  [.] kds::exec::DistanceOf(kds::exec::VectorDistance, std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)
+     1.32%           129  [.] void kds::exec::(anonymous namespace)::Avx2<(kds::exec::(anonymous namespace)::Form)2>(char const*, char const*, unsigned long, kds::exec::VectorSums&)
+     1.24%           120  [.] kds::storage::DevicePageStore::FetchAndPin(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, bool*, bool*, kds::storage::DevicePageStore::Frame**)
+     1.19%           120  [.] __libc_malloc2
+     1.13%           110  [.] kds::storage::PageStore::Fetch(unsigned int, kds::storage::PageAccess) [clone .constprop.0]
+     1.03%           100  [.] kds::btree::InternalView::ChildFor(unsigned long) const
+     0.99%           100  [.] std::_Hashtable<unsigned long, unsigned long, std::allocator<unsigned long>, std::__detail::_Identity, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits
+     0.97%            94  [.] kds::exec::EvaluateFunctionConjuncts(std::vector<kds::exec::FunctionPredicate, std::allocator<kds::exec::FunctionPredicate> > const&, kds::exec::ChainFrame const&)
+     0.97%            98  [.] std::pair<std::__detail::_Node_iterator<unsigned long, true, false>, bool> std::_Hashtable<unsigned long, unsigned long, std::allocator<unsigned long>, std::__detail::_Identity, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_
+     0.96%            94  [.] kds::storage::DevicePageStore::FetchPinned(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, void**)
+     0.95%            92  [.] kds::btree::BtreeLookup(kds::storage::PageStore&, unsigned int, unsigned long, kds::storage::PageAccess, unsigned int)
+     0.89%            86  [.] kds::storage::PageRef::Release()
+     0.86%            83  [.] kds::varheap::PageRead(std::span<std::byte const, 8192ul>, unsigned short)
+     0.84%            81  [.] kds::storage::DevicePageStore::PinFrame(unsigned int, kds::storage::PinMode)
+     0.81%            79  [.] kds::exec::ResolveSpills(kds::storage::PageStore&, std::vector<kds::exec::PendingSpill, std::allocator<kds::exec::PendingSpill> > const&, std::span<kds::parser::AstValue, 18446744073709551615ul>)
+     0.77%            75  [.] kds::varheap::Fetch(kds::storage::PageStore&, kds::varheap::VarHeapPtr, kds::storage::PageRef&)
+     0.74%            71  [.] _int_free_chunk
+
+perf N 384 100000 dist
+    27.80%          2685  [.] __memmove_avx_unaligned_erms
+     7.84%           757  [.] kds::btree::SearchLeaf(kds::heap::PageView&, unsigned long)
+     3.74%           361  [.] kds::storage::DevicePageStore::Resolve(unsigned int, bool, kds::storage::FetchHeat)
+     3.52%           340  [.] kds::exec::(anonymous namespace)::SideValue(kds::exec::FunctionSide const&, kds::exec::StatementContext const&, kds::exec::ChainFrame const&)
+     3.51%           339  [.] kds::storage::DevicePageStore::UnpinFrame(unsigned int)
+     3.02%           292  [.] kds::storage::DevicePageStore::CountPin(kds::storage::DevicePageStore::Frame&)
+     2.84%           274  [.] kds::exec::(anonymous namespace)::ChainRunner::AcceptTupleAt(std::vector<kds::exec::Step, std::allocator<kds::exec::Step> > const&, unsigned long, kds::exec::Step const&, kds::catalog::TableAccess const&, unsigned int, kds::heap::PageView&, unsigned short, unsigned short)
+     2.20%           212  [.] kds::exec::DistanceOf(kds::exec::VectorDistance, std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)
+     2.11%           204  [.] kds::btree::(anonymous namespace)::DescendTo(kds::storage::PageStore&, unsigned int, unsigned long, bool, unsigned int)
+     1.93%           186  [.] void kds::exec::(anonymous namespace)::Avx2<(kds::exec::(anonymous namespace)::Form)2>(char const*, char const*, unsigned long, kds::exec::VectorSums&)
+     1.77%           177  [.] __libc_malloc2
+     1.67%           169  [.] std::_Hashtable<unsigned long, unsigned long, std::allocator<unsigned long>, std::__detail::_Identity, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits
+     1.62%           156  [.] kds::storage::DevicePageStore::FetchAndPin(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, bool*, bool*, kds::storage::DevicePageStore::Frame**)
+     1.54%           149  [.] kds::btree::BtreeLookup(kds::storage::PageStore&, unsigned int, unsigned long, kds::storage::PageAccess, unsigned int)
+     1.51%           146  [.] kds::exec::EvaluateFunctionConjuncts(std::vector<kds::exec::FunctionPredicate, std::allocator<kds::exec::FunctionPredicate> > const&, kds::exec::ChainFrame const&)
+     1.43%           138  [.] kds::storage::PageRef::Release()
+     1.34%           136  [.] std::pair<std::__detail::_Node_iterator<unsigned long, true, false>, bool> std::_Hashtable<unsigned long, unsigned long, std::allocator<unsigned long>, std::__detail::_Identity, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_
+     1.34%           129  [.] kds::storage::PageStore::Fetch(unsigned int, kds::storage::PageAccess) [clone .constprop.0]
+     1.33%           128  [.] kds::btree::InternalView::ChildFor(unsigned long) const
+     1.33%           128  [.] kds::storage::DevicePageStore::PinFrame(unsigned int, kds::storage::PinMode)
+     1.27%           123  [.] kds::exec::ResolveSpills(kds::storage::PageStore&, std::vector<kds::exec::PendingSpill, std::allocator<kds::exec::PendingSpill> > const&, std::span<kds::parser::AstValue, 18446744073709551615ul>)
+     1.25%           121  [.] std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing,
+     1.18%           114  [.] _int_free_chunk
+     1.16%           112  [.] kds::storage::DevicePageStore::FetchPinned(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, void**)
+     1.00%            97  [.] kds::storage::ValidatePageHeader(std::span<std::byte const, 8192ul>)
+     0.89%            86  [.] kds::varheap::Fetch(kds::storage::PageStore&, kds::varheap::VarHeapPtr, kds::storage::PageRef&)
+     0.84%            81  [.] kds::exec::DecodeColumnsInto(kds::catalog::Schema const&, kds::catalog::RowLayout const&, std::span<std::byte const, 18446744073709551615ul>, std::span<kds::parser::AstValue, 18446744073709551615ul>, unsigned long, std::vector<kds::exec::PendingSpill, std::allocator<kds::exec::PendingSpill> >*, kds:
+     0.83%            83  [.] _int_malloc
+peak N 768     100 search      1.6 MiB
+peak N 768   1,000 search     11.1 MiB
+peak N 768  10,000 search    106.4 MiB
+peak N 768 100,000 search   1065.3 MiB
+peak N 768     100 dist        0.4 MiB
+peak N 768   1,000 dist        0.5 MiB
+peak N 768  10,000 dist        1.3 MiB
+peak N 768 100,000 dist        9.5 MiB
+
+perf N 768 1000 dist
+    19.52%          1929  [.] __memmove_avx_unaligned_erms
+    17.64%          1744  [.] kds::btree::SearchLeaf(kds::heap::PageView&, unsigned long)
+    11.85%          1171  [.] std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing,
+     9.98%           986  [.] kds::storage::ValidatePageHeader(std::span<std::byte const, 8192ul>)
+     3.06%           302  [.] kds::storage::RawPageType(std::span<std::byte const, 8192ul>)
+     2.59%           256  [.] kds::storage::DevicePageStore::Resolve(unsigned int, bool, kds::storage::FetchHeat)
+     2.45%           242  [.] void kds::exec::(anonymous namespace)::Avx2<(kds::exec::(anonymous namespace)::Form)2>(char const*, char const*, unsigned long, kds::exec::VectorSums&)
+     2.16%           214  [.] kds::storage::DevicePageStore::UnpinFrame(unsigned int)
+     2.11%           209  [.] kds::btree::InternalView::ChildFor(unsigned long) const
+     1.78%           176  [.] kds::exec::(anonymous namespace)::SideValue(kds::exec::FunctionSide const&, kds::exec::StatementContext const&, kds::exec::ChainFrame const&)
+     1.56%           154  [.] kds::storage::DevicePageStore::CountPin(kds::storage::DevicePageStore::Frame&)
+     1.47%           145  [.] kds::exec::(anonymous namespace)::ChainRunner::AcceptTupleAt(std::vector<kds::exec::Step, std::allocator<kds::exec::Step> > const&, unsigned long, kds::exec::Step const&, kds::catalog::TableAccess const&, unsigned int, kds::heap::PageView&, unsigned short, unsigned short)
+     1.41%           139  [.] kds::btree::(anonymous namespace)::DescendTo(kds::storage::PageStore&, unsigned int, unsigned long, bool, unsigned int)
+     1.24%           123  [.] kds::storage::DevicePageStore::FetchAndPin(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, bool*, bool*, kds::storage::DevicePageStore::Frame**)
+     0.85%            84  [.] kds::exec::DistanceOf(kds::exec::VectorDistance, std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)
+     0.84%            83  [.] kds::storage::PageStore::Fetch(unsigned int, kds::storage::PageAccess) [clone .constprop.0]
+     0.72%            71  [.] kds::storage::DevicePageStore::FetchPinned(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, void**)
+     0.72%            71  [.] kds::exec::EvaluateFunctionConjuncts(std::vector<kds::exec::FunctionPredicate, std::allocator<kds::exec::FunctionPredicate> > const&, kds::exec::ChainFrame const&)
+     0.72%            71  [.] kds::storage::PageRef::Release()
+     0.72%            71  [.] kds::btree::BtreeLookup(kds::storage::PageStore&, unsigned int, unsigned long, kds::storage::PageAccess, unsigned int)
+     0.67%            66  [.] kds::storage::DevicePageStore::PinFrame(unsigned int, kds::storage::PinMode)
+     0.66%            66  [.] std::_Hashtable<unsigned long, unsigned long, std::allocator<unsigned long>, std::__detail::_Identity, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits
+     0.63%            62  [.] kds::varheap::Fetch(kds::storage::PageStore&, kds::varheap::VarHeapPtr, kds::storage::PageRef&)
+     0.61%            60  [.] kds::exec::DecodeColumnsInto(kds::catalog::Schema const&, kds::catalog::RowLayout const&, std::span<std::byte const, 18446744073709551615ul>, std::span<kds::parser::AstValue, 18446744073709551615ul>, unsigned long, std::vector<kds::exec::PendingSpill, std::allocator<kds::exec::PendingSpill> >*, kds:
+     0.56%            55  [.] __libc_malloc2
+     0.56%            55  [.] kds::exec::ResolveSpills(kds::storage::PageStore&, std::vector<kds::exec::PendingSpill, std::allocator<kds::exec::PendingSpill> > const&, std::span<kds::parser::AstValue, 18446744073709551615ul>)
+     0.55%            54  [.] kds::exec::CompareValues(unsigned int, kds::parser::AstValue const&, kds::parser::AstValue const&, kds::parser::CompareOp)
+     0.54%            53  [.] _int_free_chunk
+
+perf N 768 10000 dist
+    23.56%          2310  [.] __memmove_avx_unaligned_erms
+    16.14%          1583  [.] kds::btree::SearchLeaf(kds::heap::PageView&, unsigned long)
+    10.60%          1038  [.] kds::storage::ValidatePageHeader(std::span<std::byte const, 8192ul>)
+     6.12%           599  [.] std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing,
+     3.60%           352  [.] void kds::exec::(anonymous namespace)::Avx2<(kds::exec::(anonymous namespace)::Form)2>(char const*, char const*, unsigned long, kds::exec::VectorSums&)
+     2.75%           269  [.] kds::storage::DevicePageStore::Resolve(unsigned int, bool, kds::storage::FetchHeat)
+     2.49%           244  [.] kds::storage::DevicePageStore::UnpinFrame(unsigned int)
+     1.87%           184  [.] kds::exec::(anonymous namespace)::ChainRunner::AcceptTupleAt(std::vector<kds::exec::Step, std::allocator<kds::exec::Step> > const&, unsigned long, kds::exec::Step const&, kds::catalog::TableAccess const&, unsigned int, kds::heap::PageView&, unsigned short, unsigned short)
+     1.87%           183  [.] kds::exec::(anonymous namespace)::SideValue(kds::exec::FunctionSide const&, kds::exec::StatementContext const&, kds::exec::ChainFrame const&)
+     1.86%           183  [.] kds::storage::DevicePageStore::CountPin(kds::storage::DevicePageStore::Frame&)
+     1.74%           171  [.] kds::storage::RawPageType(std::span<std::byte const, 8192ul>)
+     1.56%           153  [.] kds::btree::(anonymous namespace)::DescendTo(kds::storage::PageStore&, unsigned int, unsigned long, bool, unsigned int)
+     1.25%           122  [.] kds::storage::DevicePageStore::FetchAndPin(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, bool*, bool*, kds::storage::DevicePageStore::Frame**)
+     1.19%           117  [.] kds::storage::PageStore::Fetch(unsigned int, kds::storage::PageAccess) [clone .constprop.0]
+     1.13%           112  [.] kds::btree::InternalView::ChildFor(unsigned long) const
+     1.03%           101  [.] kds::exec::DistanceOf(kds::exec::VectorDistance, std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)
+     0.97%            95  [.] kds::exec::EvaluateFunctionConjuncts(std::vector<kds::exec::FunctionPredicate, std::allocator<kds::exec::FunctionPredicate> > const&, kds::exec::ChainFrame const&)
+     0.89%            87  [.] kds::btree::BtreeLookup(kds::storage::PageStore&, unsigned int, unsigned long, kds::storage::PageAccess, unsigned int)
+     0.86%            84  [.] kds::storage::DevicePageStore::PinFrame(unsigned int, kds::storage::PinMode)
+     0.84%            85  [.] std::_Hashtable<unsigned long, unsigned long, std::allocator<unsigned long>, std::__detail::_Identity, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits
+     0.79%            77  [.] kds::storage::PageRef::Release()
+     0.78%            76  [.] kds::storage::DevicePageStore::FetchPinned(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, void**)
+     0.75%            77  [.] std::pair<std::__detail::_Node_iterator<unsigned long, true, false>, bool> std::_Hashtable<unsigned long, unsigned long, std::allocator<unsigned long>, std::__detail::_Identity, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_
+     0.75%            73  [.] kds::varheap::Fetch(kds::storage::PageStore&, kds::varheap::VarHeapPtr, kds::storage::PageRef&)
+     0.74%            73  [.] kds::exec::ResolveSpills(kds::storage::PageStore&, std::vector<kds::exec::PendingSpill, std::allocator<kds::exec::PendingSpill> > const&, std::span<kds::parser::AstValue, 18446744073709551615ul>)
+     0.74%            72  [.] _int_free_chunk
+     0.74%            75  [.] __libc_malloc2
+     0.52%            52  [.] _int_malloc
+
+perf N 768 100000 dist
+    31.50%          3137  [.] __memmove_avx_unaligned_erms
+     6.58%           656  [.] kds::btree::SearchLeaf(kds::heap::PageView&, unsigned long)
+     4.48%           447  [.] void kds::exec::(anonymous namespace)::Avx2<(kds::exec::(anonymous namespace)::Form)2>(char const*, char const*, unsigned long, kds::exec::VectorSums&)
+     3.98%           397  [.] kds::storage::ValidatePageHeader(std::span<std::byte const, 8192ul>)
+     3.55%           353  [.] kds::storage::DevicePageStore::Resolve(unsigned int, bool, kds::storage::FetchHeat)
+     3.42%           341  [.] kds::storage::DevicePageStore::UnpinFrame(unsigned int)
+     2.77%           277  [.] kds::exec::(anonymous namespace)::SideValue(kds::exec::FunctionSide const&, kds::exec::StatementContext const&, kds::exec::ChainFrame const&)
+     2.56%           256  [.] kds::storage::DevicePageStore::CountPin(kds::storage::DevicePageStore::Frame&)
+     2.39%           238  [.] kds::exec::(anonymous namespace)::ChainRunner::AcceptTupleAt(std::vector<kds::exec::Step, std::allocator<kds::exec::Step> > const&, unsigned long, kds::exec::Step const&, kds::catalog::TableAccess const&, unsigned int, kds::heap::PageView&, unsigned short, unsigned short)
+     2.08%           207  [.] kds::btree::(anonymous namespace)::DescendTo(kds::storage::PageStore&, unsigned int, unsigned long, bool, unsigned int)
+     1.81%           180  [.] kds::exec::DistanceOf(kds::exec::VectorDistance, std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)
+     1.58%           157  [.] kds::storage::DevicePageStore::FetchAndPin(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, bool*, bool*, kds::storage::DevicePageStore::Frame**)
+     1.47%           146  [.] kds::exec::EvaluateFunctionConjuncts(std::vector<kds::exec::FunctionPredicate, std::allocator<kds::exec::FunctionPredicate> > const&, kds::exec::ChainFrame const&)
+     1.31%           134  [.] std::_Hashtable<unsigned long, unsigned long, std::allocator<unsigned long>, std::__detail::_Identity, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits
+     1.30%           129  [.] kds::storage::PageStore::Fetch(unsigned int, kds::storage::PageAccess) [clone .constprop.0]
+     1.28%           128  [.] std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing,
+     1.23%           122  [.] kds::btree::InternalView::ChildFor(unsigned long) const
+     1.20%           120  [.] kds::exec::ResolveSpills(kds::storage::PageStore&, std::vector<kds::exec::PendingSpill, std::allocator<kds::exec::PendingSpill> > const&, std::span<kds::parser::AstValue, 18446744073709551615ul>)
+     1.15%           115  [.] _int_free_chunk
+     1.09%           112  [.] __libc_malloc2
+     1.08%           108  [.] kds::storage::PageRef::Release()
+     1.02%           102  [.] kds::varheap::Fetch(kds::storage::PageStore&, kds::varheap::VarHeapPtr, kds::storage::PageRef&)
+     1.00%           100  [.] kds::storage::DevicePageStore::FetchPinned(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, void**)
+     1.00%           100  [.] kds::btree::BtreeLookup(kds::storage::PageStore&, unsigned int, unsigned long, kds::storage::PageAccess, unsigned int)
+     0.95%            95  [.] kds::storage::DevicePageStore::PinFrame(unsigned int, kds::storage::PinMode)
+     0.85%            85  [.] kds::btree::(anonymous namespace)::ProbeSlot(kds::heap::PageView const&, unsigned short, unsigned short, unsigned long&)
+     0.76%            78  [.] std::pair<std::__detail::_Node_iterator<unsigned long, true, false>, bool> std::_Hashtable<unsigned long, unsigned long, std::allocator<unsigned long>, std::__detail::_Identity, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_
+     0.72%            72  [.] kds::exec::DecodeColumnsInto(kds::catalog::Schema const&, kds::catalog::RowLayout const&, std::span<std::byte const, 18446744073709551615ul>, std::span<kds::parser::AstValue, 18446744073709551615ul>, unsigned long, std::vector<kds::exec::PendingSpill, std::allocator<kds::exec::PendingSpill> >*, kds:
+
+perf N 768 1000 search
+    16.91%          1540  [.] __memmove_avx_unaligned_erms
+    10.45%           973  [.] kds::btree::SearchLeaf(kds::heap::PageView&, unsigned long)
+     9.22%           822  [.] __libc_malloc2
+     7.28%           678  [.] std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing,
+     4.55%           425  [.] kds::storage::ValidatePageHeader(std::span<std::byte const, 8192ul>)
+     3.98%           372  [.] kds::storage::RawPageType(std::span<std::byte const, 8192ul>)
+     3.70%           326  [.] _int_free_chunk
+     3.55%           319  [.] _int_malloc
+     1.62%           150  [.] std::vector<kds::parser::AstValue, std::allocator<kds::parser::AstValue> >::~vector()
+     1.48%           130  [.] void std::__merge_sort_with_buffer<__gnu_cxx::__normal_iterator<unsigned long*, std::vector<unsigned long, std::allocator<unsigned long> > >, unsigned long*, kds::exec::(anonymous namespace)::Runner::SortAndCut(kds::exec::(anonymous namespace)::CompiledQuery&, std::vector<std::vector<kds::parser::As
+     1.47%           136  [.] kds::storage::DevicePageStore::UnpinFrame(unsigned int)
+     1.41%           124  [.] void kds::exec::(anonymous namespace)::Avx2<(kds::exec::(anonymous namespace)::Form)2>(char const*, char const*, unsigned long, kds::exec::VectorSums&)
+     1.36%           127  [.] kds::storage::DevicePageStore::Resolve(unsigned int, bool, kds::storage::FetchHeat)
+     1.36%           120  [.] kds::exec::OrderKey::Compare(kds::exec::OrderKey const&) const
+     1.27%           119  [.] kds::btree::InternalView::ChildFor(unsigned long) const
+     1.21%           106  [.] _int_free_merge_chunk
+     1.02%            90  [.] _int_free_create_chunk
+     0.95%            83  [.] void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<true>(char const*, unsigned long)
+     0.92%            81  [.] std::vector<kds::parser::AstValue, std::allocator<kds::parser::AstValue> >::vector(std::vector<kds::parser::AstValue, std::allocator<kds::parser::AstValue> > const&)
+     0.80%            74  [.] kds::server::(anonymous namespace)::LayerWalkSink::Emit(std::basic_string_view<char, std::char_traits<char> >)
+     0.79%            71  [.] std::to_chars_result std::__floating_to_chars_shortest<float>(char*, char*, float, std::chars_format)
+     0.79%            70  [.] unlink_chunk.isra.0
+     0.75%            66  [.] cfree@GLIBC_2.2.5
+     0.72%            67  [.] kds::storage::DevicePageStore::CountPin(kds::storage::DevicePageStore::Frame&)
+     0.69%            64  [.] kds::btree::(anonymous namespace)::DescendTo(kds::storage::PageStore&, unsigned int, unsigned long, bool, unsigned int)
+     0.66%            62  [.] kds::exec::(anonymous namespace)::ChainRunner::AcceptTupleAt(std::vector<kds::exec::Step, std::allocator<kds::exec::Step> > const&, unsigned long, kds::exec::Step const&, kds::catalog::TableAccess const&, unsigned int, kds::heap::PageView&, unsigned short, unsigned short)
+     0.61%            54  [.] std::vector<std::vector<kds::parser::AstValue, std::allocator<kds::parser::AstValue> >, std::allocator<std::vector<kds::parser::AstValue, std::allocator<kds::parser::AstValue> > > >::vector(std::vector<std::vector<kds::parser::AstValue, std::allocator<kds::parser::AstValue> >, std::allocator<std::ve
+     0.61%            56  [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::basic_string(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&)
+
+perf N 768 10000 search
+    11.88%          1146  [.] __memmove_avx_unaligned_erms
+     9.83%           947  [.] _int_malloc
+     7.61%           729  [.] _int_free_create_chunk
+     7.02%           674  [k] _raw_spin_lock
+     4.12%           398  [.] __libc_malloc2
+     3.80%           369  [.] kds::btree::SearchLeaf(kds::heap::PageView&, unsigned long)
+     2.70%           261  [.] kds::server::(anonymous namespace)::LayerWalkSink::Emit(std::basic_string_view<char, std::char_traits<char> >)
+     2.48%           238  [k] do_anonymous_page
+     2.38%           231  [.] kds::storage::ValidatePageHeader(std::span<std::byte const, 8192ul>)
+     2.25%           216  [k] native_irq_return_iret
+     2.14%           205  [.] _int_free_chunk
+     1.71%           164  [k] zap_present_ptes.constprop.0
+     1.53%           147  [k] __list_del_entry_valid_or_report
+     1.52%           148  [.] std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing,
+     1.48%           142  [.] _int_free_merge_chunk
+     1.05%           101  [.] kds::exec::OrderKey::Compare(kds::exec::OrderKey const&) const
+     1.02%            98  [k] pte_offset_map_lock
+     1.00%            96  [k] __handle_mm_fault
+     1.00%            97  [.] kds::storage::RawPageType(std::span<std::byte const, 8192ul>)
+     0.95%            91  [.] std::vector<std::vector<kds::parser::AstValue, std::allocator<kds::parser::AstValue> >, std::allocator<std::vector<kds::parser::AstValue, std::allocator<kds::parser::AstValue> > > >::~vector()
+     0.95%            91  [.] std::vector<kds::parser::AstValue, std::allocator<kds::parser::AstValue> >::vector(std::vector<kds::parser::AstValue, std::allocator<kds::parser::AstValue> > const&)
+     0.95%            91  [.] void std::__merge_sort_with_buffer<__gnu_cxx::__normal_iterator<unsigned long*, std::vector<unsigned long, std::allocator<unsigned long> > >, unsigned long*, kds::exec::(anonymous namespace)::Runner::SortAndCut(kds::exec::(anonymous namespace)::CompiledQuery&, std::vector<std::vector<kds::parser::As
+     0.81%            79  [.] kds::storage::DevicePageStore::UnpinFrame(unsigned int)
+     0.79%            76  [.] void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<true>(char const*, unsigned long)
+     0.75%            72  [.] void kds::exec::(anonymous namespace)::Avx2<(kds::exec::(anonymous namespace)::Form)2>(char const*, char const*, unsigned long, kds::exec::VectorSums&)
+     0.70%            68  [.] kds::storage::DevicePageStore::Resolve(unsigned int, bool, kds::storage::FetchHeat)
+     0.57%            55  [k] lru_gen_add_folio
+     0.54%            54  [.] __GI_____strtoull_l_internal
+peak N 1536     100 search      2.5 MiB
+peak N 1536   1,000 search     19.7 MiB
+peak N 1536  10,000 search    194.3 MiB
+peak N 1536 100,000 search   1938.2 MiB
+peak N 1536     100 dist        0.4 MiB
+peak N 1536   1,000 dist        0.5 MiB
+peak N 1536  10,000 dist        1.3 MiB
+peak N 1536 100,000 dist        9.5 MiB
+
+perf N 1536 1000 dist
+    22.26%          1942  [.] __memmove_avx_unaligned_erms
+    15.45%          1353  [.] kds::btree::SearchLeaf(kds::heap::PageView&, unsigned long)
+    15.14%          1323  [.] std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing,
+     9.76%           852  [.] kds::storage::ValidatePageHeader(std::span<std::byte const, 8192ul>)
+     5.09%           445  [.] kds::storage::RawPageType(std::span<std::byte const, 8192ul>)
+     4.44%           390  [.] void kds::exec::(anonymous namespace)::Avx2<(kds::exec::(anonymous namespace)::Form)2>(char const*, char const*, unsigned long, kds::exec::VectorSums&)
+     1.84%           161  [.] kds::storage::DevicePageStore::Resolve(unsigned int, bool, kds::storage::FetchHeat)
+     1.72%           149  [.] kds::storage::DevicePageStore::UnpinFrame(unsigned int)
+     1.22%           107  [.] kds::exec::(anonymous namespace)::SideValue(kds::exec::FunctionSide const&, kds::exec::StatementContext const&, kds::exec::ChainFrame const&)
+     1.08%            94  [.] kds::btree::InternalView::ChildFor(unsigned long) const
+     1.06%            93  [.] kds::storage::DevicePageStore::CountPin(kds::storage::DevicePageStore::Frame&)
+     1.03%            90  [.] kds::btree::(anonymous namespace)::DescendTo(kds::storage::PageStore&, unsigned int, unsigned long, bool, unsigned int)
+     1.02%            89  [.] kds::exec::(anonymous namespace)::ChainRunner::AcceptTupleAt(std::vector<kds::exec::Step, std::allocator<kds::exec::Step> > const&, unsigned long, kds::exec::Step const&, kds::catalog::TableAccess const&, unsigned int, kds::heap::PageView&, unsigned short, unsigned short)
+     0.81%            71  [.] kds::exec::DistanceOf(kds::exec::VectorDistance, std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)
+     0.81%            71  [.] kds::storage::PageStore::Fetch(unsigned int, kds::storage::PageAccess) [clone .constprop.0]
+     0.80%            69  [.] kds::storage::DevicePageStore::FetchAndPin(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, bool*, bool*, kds::storage::DevicePageStore::Frame**)
+     0.77%            67  [.] kds::storage::DevicePageStore::PinFrame(unsigned int, kds::storage::PinMode)
+     0.63%            55  [.] kds::storage::DevicePageStore::FetchPinned(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, void**)
+     0.63%            55  [.] kds::exec::EvaluateFunctionConjuncts(std::vector<kds::exec::FunctionPredicate, std::allocator<kds::exec::FunctionPredicate> > const&, kds::exec::ChainFrame const&)
+     0.59%            52  [.] kds::exec::ResolveSpills(kds::storage::PageStore&, std::vector<kds::exec::PendingSpill, std::allocator<kds::exec::PendingSpill> > const&, std::span<kds::parser::AstValue, 18446744073709551615ul>)
+     0.58%            50  [.] kds::storage::PageRef::Release()
+     0.54%            45  [.] _int_free_chunk
+     0.53%            45  [.] __libc_malloc2
+     0.51%            43  [.] std::_Hashtable<unsigned long, unsigned long, std::allocator<unsigned long>, std::__detail::_Identity, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits
+     0.51%            44  [.] kds::btree::BtreeLookup(kds::storage::PageStore&, unsigned int, unsigned long, kds::storage::PageAccess, unsigned int)
+     0.42%            35  [.] _int_malloc
+     0.40%            35  [.] kds::varheap::Fetch(kds::storage::PageStore&, kds::varheap::VarHeapPtr, kds::storage::PageRef&)
+
+perf N 1536 10000 dist
+    29.62%          2908  [.] __memmove_avx_unaligned_erms
+    12.84%          1260  [.] kds::btree::SearchLeaf(kds::heap::PageView&, unsigned long)
+    10.08%           988  [.] std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing,
+     9.29%           912  [.] kds::storage::ValidatePageHeader(std::span<std::byte const, 8192ul>)
+     6.08%           597  [.] void kds::exec::(anonymous namespace)::Avx2<(kds::exec::(anonymous namespace)::Form)2>(char const*, char const*, unsigned long, kds::exec::VectorSums&)
+     2.51%           246  [.] kds::storage::RawPageType(std::span<std::byte const, 8192ul>)
+     2.37%           232  [.] kds::storage::DevicePageStore::Resolve(unsigned int, bool, kds::storage::FetchHeat)
+     2.03%           199  [.] kds::storage::DevicePageStore::UnpinFrame(unsigned int)
+     1.61%           158  [.] kds::exec::(anonymous namespace)::SideValue(kds::exec::FunctionSide const&, kds::exec::StatementContext const&, kds::exec::ChainFrame const&)
+     1.52%           150  [.] kds::storage::DevicePageStore::CountPin(kds::storage::DevicePageStore::Frame&)
+     1.31%           129  [.] kds::exec::(anonymous namespace)::ChainRunner::AcceptTupleAt(std::vector<kds::exec::Step, std::allocator<kds::exec::Step> > const&, unsigned long, kds::exec::Step const&, kds::catalog::TableAccess const&, unsigned int, kds::heap::PageView&, unsigned short, unsigned short)
+     1.20%           118  [.] kds::btree::(anonymous namespace)::DescendTo(kds::storage::PageStore&, unsigned int, unsigned long, bool, unsigned int)
+     1.06%           104  [.] kds::storage::DevicePageStore::FetchAndPin(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, bool*, bool*, kds::storage::DevicePageStore::Frame**)
+     0.88%            87  [.] kds::exec::DistanceOf(kds::exec::VectorDistance, std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)
+     0.87%            86  [.] kds::exec::EvaluateFunctionConjuncts(std::vector<kds::exec::FunctionPredicate, std::allocator<kds::exec::FunctionPredicate> > const&, kds::exec::ChainFrame const&)
+     0.81%            80  [.] kds::btree::InternalView::ChildFor(unsigned long) const
+     0.75%            73  [.] kds::storage::DevicePageStore::PinFrame(unsigned int, kds::storage::PinMode)
+     0.72%            70  [.] kds::storage::PageStore::Fetch(unsigned int, kds::storage::PageAccess) [clone .constprop.0]
+     0.69%            67  [.] kds::storage::DevicePageStore::FetchPinned(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, void**)
+     0.63%            65  [.] std::pair<std::__detail::_Node_iterator<unsigned long, true, false>, bool> std::_Hashtable<unsigned long, unsigned long, std::allocator<unsigned long>, std::__detail::_Identity, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_
+     0.62%            61  [.] kds::btree::BtreeLookup(kds::storage::PageStore&, unsigned int, unsigned long, kds::storage::PageAccess, unsigned int)
+     0.62%            61  [.] kds::storage::PageRef::Release()
+     0.60%            62  [.] __libc_malloc2
+     0.57%            55  [.] _int_free_chunk
+     0.56%            57  [.] std::_Hashtable<unsigned long, unsigned long, std::allocator<unsigned long>, std::__detail::_Identity, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits
+     0.52%            51  [.] kds::exec::ResolveSpills(kds::storage::PageStore&, std::vector<kds::exec::PendingSpill, std::allocator<kds::exec::PendingSpill> > const&, std::span<kds::parser::AstValue, 18446744073709551615ul>)
+     0.42%            41  [.] kds::varheap::Fetch(kds::storage::PageStore&, kds::varheap::VarHeapPtr, kds::storage::PageRef&)
+
+perf N 1536 100000 dist
+    40.25%          4012  [.] __memmove_avx_unaligned_erms
+     7.45%           742  [.] void kds::exec::(anonymous namespace)::Avx2<(kds::exec::(anonymous namespace)::Form)2>(char const*, char const*, unsigned long, kds::exec::VectorSums&)
+     6.11%           609  [.] kds::storage::ValidatePageHeader(std::span<std::byte const, 8192ul>)
+     5.38%           537  [.] kds::btree::SearchLeaf(kds::heap::PageView&, unsigned long)
+     2.87%           286  [.] kds::storage::DevicePageStore::Resolve(unsigned int, bool, kds::storage::FetchHeat)
+     2.05%           204  [.] kds::exec::(anonymous namespace)::SideValue(kds::exec::FunctionSide const&, kds::exec::StatementContext const&, kds::exec::ChainFrame const&)
+     2.01%           200  [.] kds::storage::DevicePageStore::UnpinFrame(unsigned int)
+     1.75%           174  [.] kds::exec::(anonymous namespace)::ChainRunner::AcceptTupleAt(std::vector<kds::exec::Step, std::allocator<kds::exec::Step> > const&, unsigned long, kds::exec::Step const&, kds::catalog::TableAccess const&, unsigned int, kds::heap::PageView&, unsigned short, unsigned short)
+     1.72%           171  [.] kds::storage::DevicePageStore::CountPin(kds::storage::DevicePageStore::Frame&)
+     1.62%           161  [.] std::_Hashtable<unsigned int, std::pair<unsigned int const, kds::storage::DevicePageStore::Frame>, std::allocator<std::pair<unsigned int const, kds::storage::DevicePageStore::Frame> >, std::__detail::_Select1st, std::equal_to<unsigned int>, std::hash<unsigned int>, std::__detail::_Mod_range_hashing,
+     1.59%           158  [.] kds::btree::(anonymous namespace)::DescendTo(kds::storage::PageStore&, unsigned int, unsigned long, bool, unsigned int)
+     1.29%           128  [.] kds::exec::DistanceOf(kds::exec::VectorDistance, std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)
+     1.13%           112  [.] kds::btree::InternalView::ChildFor(unsigned long) const
+     1.03%           103  [.] kds::storage::DevicePageStore::FetchAndPin(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, bool*, bool*, kds::storage::DevicePageStore::Frame**)
+     1.02%           102  [.] kds::btree::BtreeLookup(kds::storage::PageStore&, unsigned int, unsigned long, kds::storage::PageAccess, unsigned int)
+     1.01%           101  [.] kds::storage::PageStore::Fetch(unsigned int, kds::storage::PageAccess) [clone .constprop.0]
+     1.00%           100  [.] kds::exec::EvaluateFunctionConjuncts(std::vector<kds::exec::FunctionPredicate, std::allocator<kds::exec::FunctionPredicate> > const&, kds::exec::ChainFrame const&)
+     0.95%            98  [.] std::_Hashtable<unsigned long, unsigned long, std::allocator<unsigned long>, std::__detail::_Identity, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits
+     0.82%            82  [.] kds::storage::PageRef::Release()
+     0.81%            81  [.] kds::storage::DevicePageStore::PinFrame(unsigned int, kds::storage::PinMode)
+     0.77%            77  [.] kds::storage::DevicePageStore::FetchPinned(unsigned int, kds::storage::PinMode, bool, kds::storage::FetchHeat, void**)
+     0.72%            72  [.] kds::exec::ResolveSpills(kds::storage::PageStore&, std::vector<kds::exec::PendingSpill, std::allocator<kds::exec::PendingSpill> > const&, std::span<kds::parser::AstValue, 18446744073709551615ul>)
+     0.71%            71  [.] kds::varheap::Fetch(kds::storage::PageStore&, kds::varheap::VarHeapPtr, kds::storage::PageRef&)
+     0.71%            71  [.] _int_free_chunk
+     0.71%            74  [.] __libc_malloc2
+     0.61%            61  [.] kds::exec::DecodeColumnsInto(kds::catalog::Schema const&, kds::catalog::RowLayout const&, std::span<std::byte const, 18446744073709551615ul>, std::span<kds::parser::AstValue, 18446744073709551615ul>, unsigned long, std::vector<kds::exec::PendingSpill, std::allocator<kds::exec::PendingSpill> >*, kds:
+     0.55%            55  [.] kds::exec::CompareValues(unsigned int, kds::parser::AstValue const&, kds::parser::AstValue const&, kds::parser::CompareOp)
+     0.53%            53  [.] kds::StatusOr<kds::parser::AstValue> kds::exec::(anonymous namespace)::EvaluateDistance<(kds::exec::VectorDistance)1>(std::span<kds::parser::AstValue const* const, 18446744073709551615ul>, kds::exec::StatementContext const&)

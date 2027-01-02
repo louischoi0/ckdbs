@@ -62,6 +62,9 @@ bool IEquals(std::string_view a, std::string_view b) {
 }
 
 constexpr std::uint32_t kInt = catalog::kTypeValUint64;
+// An integer that can be negative: declared, so it is ordered, filtered and
+// sent as one.
+constexpr std::uint32_t kSignedInt = catalog::kTypeValInt64;
 constexpr std::uint32_t kStr = catalog::kTypeValVarchar;
 // UTC epoch microseconds (`docs/spec/types.md` TY4), compared and rendered
 // as a timestamp, so `WHERE started > '...'` reads as written.
@@ -100,6 +103,7 @@ constexpr SysViewSpec kViews[] = {
     {"statistics_gathers"},
     {"cabin_optimizer"},
     {"lock_waits"},
+    {"advisory_locks"},
     {"statement_stats"},
     {"statement_histogram"},
     {"refusal_stats"},
@@ -126,6 +130,14 @@ parser::AstValue Int(std::uint64_t v) {
     out.int_val = static_cast<std::int64_t>(v);
     // `raw_int_text` carries a uint64 above INT64_MAX (row_codec.hpp).
     if (v > static_cast<std::uint64_t>(INT64_MAX)) out.raw_int_text = std::to_string(v);
+    return out;
+}
+
+// A `kSignedInt` column's value.
+parser::AstValue SignedInt(std::int64_t v) {
+    parser::AstValue out;
+    out.type = parser::ValueType::kInt;
+    out.int_val = v;
     return out;
 }
 
@@ -351,6 +363,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::ReadSysView(const SysViewSpec& sp
     if (n == "statistics_gathers") return StatisticsGathersView();
     if (n == "cabin_optimizer") return CabinOptimizerView(byte);
     if (n == "lock_waits") return LockWaitsView();
+    if (n == "advisory_locks") return AdvisoryLocksView();
     if (n == "statement_stats") return StatementStatsView();
     if (n == "statement_histogram") return StatementHistogramView();
     if (n == "refusal_stats") return RefusalStatsView();
@@ -535,7 +548,12 @@ StatusOr<exec::CatalogView> CommandDispatcher::ColumnsView(const txn::ReadView* 
                   // 1, or 0 (DR-Q24; `TableAccess::PrimaryKeyColumns`).
                   // Last, so a reader of the columns before it reads what
                   // it read.
-                  {"primary_key", kInt}});
+                  {"primary_key", kInt},
+                  // The bits the column takes in a primary key that is the
+                  // row's id (`catalog::EmbeddedKeyColumnBits`): its `BITS`,
+                  // or its type's width, which no `BITS` equals. NULL for
+                  // every other column (KEY-AB-001-S2).
+                  {"key_bits", kInt}});
 
     std::vector<catalog::SysObjectRow> relations;
     if (rel_name != nullptr) {
@@ -564,7 +582,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::ColumnsView(const txn::ReadView* 
                                      labels.value().Spelling(def.value().namespace_oid),
                                      Str(def.value().name), Int(i), Str(c.name),
                                      Int(c.type.type_val), Str(type), Bool(false),
-                                     Bool(false), Null(), Null(), Null(), Int(0)});
+                                     Bool(false), Null(), Null(), Null(), Int(0), Null()});
             }
             return view;
         }
@@ -628,12 +646,16 @@ StatusOr<exec::CatalogView> CommandDispatcher::ColumnsView(const txn::ReadView* 
             }
             const auto in_key = std::find(key.begin(), key.end(), static_cast<std::uint16_t>(i));
             const std::int64_t key_place = in_key == key.end() ? 0 : 1 + (in_key - key.begin());
+            parser::AstValue key_bits = Null();
+            if (schema.value().embedded_key.contains(static_cast<std::uint16_t>(i))) {
+                key_bits = Int(*catalog::EmbeddedKeyColumnBits(column));
+            }
             view.rows.push_back({Int(column.rel_id), ns, Str(rel), Int(column.pos),
                                  Str(catalog::NameView(column.name)), Int(column.type_val),
                                  Str(catalog::ColumnTypeText(column, base)),
                                  Bool(column.notnull), Bool(tuple_key), std::move(cabin),
                                  std::move(references_namespace), std::move(references),
-                                 Int(key_place)});
+                                 Int(key_place), std::move(key_bits)});
         }
     }
     return view;
@@ -1364,6 +1386,7 @@ parser::AstValue TypeWord(std::uint32_t type_val) {
         case catalog::kTypeValFloat: return Str("float64");
         case catalog::kTypeValInterval: return Str("interval");
         case catalog::kTypeValBytea: return Str("bytea");
+        case catalog::kTypeValVector: return Str("vector");
         case catalog::kTypeValDecimal:
         case catalog::kTypeValDecimalWide: return Str("decimal");
         default: return Null();
@@ -1824,7 +1847,9 @@ StatusOr<exec::CatalogView> CommandDispatcher::LockWaitsView() {
     // unit's low bound: a tuple's id, a range's first id, 0 for a
     // relation. `granted` is a flipped slot, not a grant. A waiter or holder
     // that is no transaction (an autocommit statement holding nothing, a
-    // read borrow) is NULL.
+    // read borrow) is NULL. An advisory key has no relation: its `rel_oid` is
+    // NULL and its class has the last column. `key` is signed for its id; no
+    // other unit's bound reaches bit 63 (`LockKey`).
     Define(view, {{"seq", kInt},
                   {"core", kInt},
                   {"started", kTimestamp},
@@ -1832,15 +1857,39 @@ StatusOr<exec::CatalogView> CommandDispatcher::LockWaitsView() {
                   {"unit", kStr},
                   {"mode", kStr},
                   {"rel_oid", kInt},
-                  {"key", kInt},
+                  {"key", kSignedInt},
                   {"waiter_trx", kInt},
                   {"holder_trx", kInt},
-                  {"outcome", kStr}});
+                  {"outcome", kStr},
+                  {"advisory_class", kSignedInt}});
     for (const stats::LockWaitRecord& r : stats::LockWaitLog::Snapshot()) {
+        const bool advisory = r.unit == txn::LockUnit::kAdvisory;
         view.rows.push_back({Int(r.seq), Int(r.core), Timestamp(r.started_us), Int(r.waited_us),
                              Str(txn::LockUnitName(r.unit)), Str(txn::LockModeName(r.mode)),
-                             Int(r.rel_oid), Int(r.key), TrxId(r.waiter_trx),
-                             TrxId(r.holder_trx), Str(stats::LockWaitOutcomeName(r.outcome))});
+                             advisory ? Null() : Int(r.rel_oid),
+                             SignedInt(static_cast<std::int64_t>(r.key)),
+                             TrxId(r.waiter_trx), TrxId(r.holder_trx),
+                             Str(stats::LockWaitOutcomeName(r.outcome)),
+                             advisory ? SignedInt(txn::LockKey::AdvisoryClass(r.rel_oid))
+                                      : Null()});
+    }
+    return view;
+}
+
+StatusOr<exec::CatalogView> CommandDispatcher::AdvisoryLocksView() {
+    exec::CatalogView view;
+    // Who holds an advisory key now (`txn.md` §5a), one row a holder and mode,
+    // and how many statements wait on the key.
+    Define(view, {{"class", kSignedInt},
+                  {"id", kSignedInt},
+                  {"mode", kStr},
+                  {"holder_trx", kInt},
+                  {"waiters", kInt}});
+    if (locks_ == nullptr) return view;
+    for (const txn::LockTable::AdvisoryHold& h : locks_->AdvisoryHolds()) {
+        view.rows.push_back({SignedInt(txn::LockKey::AdvisoryClass(h.key.rel_oid)),
+                             SignedInt(txn::LockKey::AdvisoryId(h.key.lo)),
+                             Str(txn::LockModeName(h.mode)), Int(h.txn), Int(h.waiters)});
     }
     return view;
 }
@@ -1881,10 +1930,10 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatementStatsView() {
     // NULL where none did.
     //
     // **DF-S1's columns are NULL where no call of the shape could be
-    // counted, never 0** (DF-R7): `rows_examined` and `pages` are summed
-    // over the calls whose own chain ran to its end, `compile_us` over those
-    // that compiled one, and the columns from `cpu_us` to `log_records` over
-    // `timed_calls`, the calls that ran inside a task of their own session.
+    // counted, never 0** (DF-R7): `rows_examined`, `pages` and
+    // `cap_declined` are summed over the calls whose own chain ran to its
+    // end, `compile_us` over those that compiled one, and the columns from
+    // `cpu_us` to `log_records` over `timed_calls`, the calls that ran inside a task of their own session.
     //
     // `shape_text` is the first statement of the shape seen, cut to 256
     // bytes - last, as a value that can hold commas.
@@ -1919,7 +1968,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatementStatsView() {
                   {"log_bytes", kInt},
                   {"log_records", kInt},
                   {"shape_text", kStr},
-                  {"plan_id", kInt}});
+                  {"plan_id", kInt},
+                  {"cap_declined", kInt}});
     auto labels = RelationLabels::Read(catalog_, nullptr);
     if (!labels.ok()) return labels.status();
     for (const stats::StatementShape& s : stats::StatementStats::Snapshot()) {
@@ -1955,6 +2005,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatementStatsView() {
         row.push_back(when_timed(s.timed.log_records));
         row.push_back(Str(s.shape_text));
         row.push_back(Int(s.plan_id));
+        row.push_back(executed ? Int(s.cap_declined) : Null());
         view.rows.push_back(std::move(row));
     }
     return view;

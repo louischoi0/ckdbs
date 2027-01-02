@@ -112,6 +112,62 @@ TEST_F(WriteYieldTest, AWalkedUpdateGivesItsCoreBackEverySliceAndWritesEachRowOn
     }
 }
 
+// TYPE-AC-001, R8: a walk's slice counts the var-heap pages its rows read their
+// vectors from. Two hundred rows are some fifteen leaves; their vectors are
+// two reads a row.
+TEST_F(WriteYieldTest, AWalkThatReadsVectorsYieldsByThePagesTheyAreOn) {
+    std::string one = "[1";
+    for (int i = 1; i < 256; ++i) one += ",0";
+    one += "]";
+    for (const std::string form : {"HEAP", "BTREE"}) {
+        const std::string table = "v" + form;
+        ASSERT_EQ(Local("CREATE TABLE " + table +
+                        " (id int64 PRIMARY KEY, a vector(256) OUT OF ROW, b vector(256) OUT OF "
+                        "ROW, s varchar(500), n int64, d float64 NULL) " + form)
+                      .rfind("CREATED", 0),
+                  0u);
+        for (int at = 1; at <= 200; ++at) {
+            ASSERT_EQ(Local("INSERT INTO " + table + " VALUES (" + std::to_string(at) + ", '" +
+                            one + "', '" + one + "', 'x', 0, NULL)")
+                          .rfind("INSERTED", 0),
+                      0u);
+        }
+        const auto turns = [&](const std::string& sql, const std::string& reply) {
+            Session w;
+            Analytic(w);
+            Started walk = Start(sql, w);
+            const int unfinished = TurnsToFinish(walk);
+            EXPECT_EQ(walk.out->response.rfind(reply, 0), 0u) << sql << ": " << walk.out->response;
+            return unfinished;
+        };
+        const auto pauses = [&](const std::string& sql, const std::string& reply) {
+            const std::uint64_t before = dispatcher_->write_walk_pauses();
+            turns(sql, reply);
+            return dispatcher_->write_walk_pauses() - before;
+        };
+        const std::string from = " FROM " + table + " WHERE ";
+        EXPECT_GE(turns("SELECT id" + from + "l2_distance(a, b) > 1", "id"),
+                  turns("SELECT id" + from + "n = 1", "id") + 5)
+            << table;
+        const std::string set = "UPDATE " + table + " SET ";
+        EXPECT_GE(pauses(set + "n = n + 1 WHERE l2_distance(a, b) = 0", "UPDATED 200"),
+                  pauses(set + "n = n + 1 WHERE n = 9", "UPDATED 0") + 5)
+            << table;
+        EXPECT_EQ(Count(table, "n = 1"), 200) << table << ": a row missed or written twice";
+        // A key loop, each row's SET reading both vectors: three units a key.
+        std::string keys = "1";
+        for (int i = 2; i <= 40; ++i) keys += ", " + std::to_string(i);
+        const std::string where = " WHERE id IN (" + keys + ")";
+        EXPECT_GE(pauses(set + "d = l2_distance(a, b), n = n + 1" + where, "UPDATED 40"), 5u)
+            << table << ": forty keys alone are two slices of sixteen";
+        EXPECT_EQ(Count(table, "d = 0 AND n = 2"), 40) << table;
+        // A DELETE reads the rest of each row it takes, its vectors among them,
+        // though its WHERE names none.
+        EXPECT_GE(pauses("DELETE" + from + "n > 0", "DELETED 200"), 5u) << table;
+        EXPECT_EQ(Count(table, "n > 0"), 0) << table;
+    }
+}
+
 TEST_F(WriteYieldTest, TheDefaultSliceIsTheReadWalksSixtyFourLeaves) {
     // DT-Q2 (a): one value with a `SELECT`'s walk. A relation under one
     // slice takes no pause at all (DT-R4), and one of about 140 leaves two.

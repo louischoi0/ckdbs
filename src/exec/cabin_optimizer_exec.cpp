@@ -256,6 +256,7 @@ StatusOr<std::size_t> CabinOptimizerExecutor::BuildSeededSets(
             *aborted = true;
             return std::size_t{0};
         };
+        if (staged_seam_for_test_) [[unlikely]] staged_seam_for_test_();
         for (const StagedRow& row : staged) {
             std::vector<PendingSpill> spills;
             auto decoded = DecodeRow(access.schema, access.layout, row.payload, &spills);

@@ -9,6 +9,7 @@
 //             [--faults none|io|grow] [--fault-rate N] [--fail-nth KIND:N[@mount]]
 //             [--power-cut none|log]   (default log: BS-S4's log half, BS-A8)
 //             [--heap]   (every relation a heap, `Workload::set_heap`)
+//             [--warm]   (`WARM`s between the ops, `SimConfig::warm`)
 //             [--toggles off|on|cabins|waystone] [--pair] [--view-diff]
 //             [--minimize [--out FILE]]
 //   ckdbs-sim --replay FILE
@@ -37,7 +38,7 @@ int Usage(const char* argv0) {
                  "          [--toggles off|on|cabins|waystone] [--pair] [--view-diff]\n"
                  "          [--minimize [--out FILE] [--max-replays N]] | [--replay FILE]\n"
                  "          [--skip-recovery] [--checkpoint-every N] [--backup] [--pool] [--long-values]\n"
-                 "          [--conversions] [--heap]\n",
+                 "          [--conversions] [--vectors] [--heap] [--warm]\n",
                  argv0);
     return 2;
 }
@@ -112,8 +113,12 @@ int main(int argc, char** argv) {
             config.long_values = true;  // TYPE-AA-001-S5: names of several chunks
         } else if (arg == "--conversions") {
             config.conversions = true;  // TYPE-AB-001: the type of `v` changed
+        } else if (arg == "--vectors") {
+            config.vectors = true;  // TYPE-AC-001-S2: `name` a vector, in both places
         } else if (arg == "--pool") {
             config.pool_bodies = true;  // WAL-AB-001: new segments over retired ones
+        } else if (arg == "--warm") {
+            config.warm = true;  // IO-AE-001: WARMs between the ops
         } else if (arg == "--heap") {
             config.heap = true;
         } else if (arg == "--checkpoint-every" && value) {

@@ -7,7 +7,7 @@
 | # | Decision | Choice |
 |---|---|---|
 | V0 | The rule | **Every tuple is fixed-length.** Variable-width types occupy fixed-size tagged cells; oversize values live out of line in the **var-heap** |
-| V1 | Inline width | **One quantity, `kds.inline_cell_width`**: an instance constant pinned at bootstrap is the default, and `varchar(N)` declares the same quantity for one column (§4). No second threshold and no second name for it |
+| V1 | Inline width | **One quantity, `kds.inline_cell_width`**: an instance constant pinned at bootstrap is the default, and `varchar(N)` declares the same quantity for one column (§4). No second threshold and no second name for it. **A `vector(N)`'s cell width is chosen by its place** - `IN ROW` the value's own bytes, otherwise the narrowest cell - and is still the one quantity that decides where a value goes (`types.md` §2g) |
 | V2 | Var-heap shape | **Immutable per version**: updates write a new value and swap the pointer; var-heap bytes are never rewritten or moved in place |
 | V3 | Var-heap durability | **Logged, headered, checksummed** — an ordinary authoritative page class (`kVarHeap`), not an advisory one |
 | V4 | Prefix-inline for spilled values | **No** (§9) |
@@ -23,7 +23,7 @@ The cost, accepted knowingly: variable-length management is **relocated, not eli
 
 - A relation's tuple layout is a sequence of fixed-size cells at offsets computable from the schema alone. Row size is a per-relation constant; in-page slot addressing is arithmetic.
 - Fixed-width types (integers, bool, dates, timestamps, decimals, `uuid`, `float64`, `interval`, `char(N)`, the Keystone word, the MVCC header) occupy their natural widths.
-- Every variable-width type (`TEXT`/`VARCHAR`, `BYTEA`) occupies exactly **one tagged cell** (§3), regardless of the value stored. Its width is `kds.inline_cell_width` — the instance's, or **the column's own** when it was declared `varchar(N)` or `bytea(N)` (§4).
+- Every variable-width type (`TEXT`/`VARCHAR`, `BYTEA`), and `vector(N)`, occupies exactly **one tagged cell** (§3), regardless of the value stored. Its width is `kds.inline_cell_width` — the instance's, or **the column's own** when it was declared `varchar(N)` or `bytea(N)` (§4), or the one its place gives a `vector(N)`.
 - No code path may produce a tuple whose size differs from its relation's constant. This is asserted in the row codec, not policed by convention.
 - **Reserved column slots are part of the constant** (`alter.md` AL11, BW): `CREATE TABLE ... SPARE n` lays `n` 16-byte slots after the declared columns, fixed at `CREATE`, and `ALTER TABLE ... ADD COLUMN` places a column of at most 16 bytes in one, so an added or dropped column never changes the row size. A cell's span is its column's width (`RowLayout::cell_ends`), never the gap to the next offset.
 
@@ -55,6 +55,8 @@ It is the *default* a `varchar` column takes, and `varchar(N)` overrides it for 
 
 **V5 holds on its true reason.** `ALTER … TYPE varchar(M)` over a `varchar` is refused because changing a cell's width rewrites every row of the relation (§2's constant) — not because no per-column width exists to widen. A column of another type converts to `varchar(16)` or `bytea(16)`, whose cell a reserved slot holds. The row codec never reads the instance width per cell: it derives every cell's span from `RowLayout::offsets` (`CellOf`/`MutableCellOf`), so a per-column width threads through nothing below `RowLayout::ColumnWidth`.
 
+**A `vector(N)` names a dimension and not a width** (`docs/spec/types.md` §2g, §4a). Its cell is `max(16, 4N + 3)` bytes `IN ROW`, so its value is always inline, and 16 otherwise, so a value of four dimensions or more always spills. The instance width is never asked. `RowLayout::ColumnWidth` reads the place from `SysColumnRow::len`, never from N `[quiet-wrong]`.
+
 Default: **64 bytes** `[PROPOSED]` — chosen so common OLTP strings (codes, names, references) never touch the var-heap; the counter-cost is 64 B per *undeclared* string column per row, which a declared width is the way to avoid. The default's value is §9's; the *semantics* above are confirmed regardless of the number.
 
 ## 5. The Var-Heap `[CONFIRMED]`
@@ -63,7 +65,7 @@ The out-of-line value store. Its design goal is to be **boring**: the mobility p
 
 - **Immutable per version (V2).** Writing a spilled value appends `{len, bytes}` to a var-heap page and returns its pointer. Values are never rewritten and never moved. Consequences, which are the rationale: MVCC correctness is free — an old-version reader follows the old pointer to bytes that cannot have changed; pointers need no epoch, no validation, no forwarding; the var-heap is **relayout-exempt by construction** (nothing that moves tuples touches `kVarHeap` pages, `docs/spec/heap-and-tuple.md` §7.1); reclamation is not new machinery but a rider on purge. Versions of one tuple share a value an UPDATE does not assign (BN-R3 of `instructions/v3.0.0/workorder-bn-opt-read-update-path.md`, `docs/spec/heap-and-tuple.md` §3.4), so a value may be released only once the newest version naming it is reclaimed. The accepted cost: churn-heavy string updates consume space until purge catches up, making purge cadence a sizing input.
 - **Logged and headered (V3).** `kVarHeap` is a headered page class: common header, `page_lsn`, CRC32C, full WAL participation via a `VARHEAP_APPEND` record. Stated because the reflex runs the other way: waystone/trail pages are advisory, but a var-heap value is **authoritative data** — losing one loses a committed value, not a hint. The advisory rules do not apply and must not be pattern-matched onto this class.
-- Write ordering on the update path: `UNDO_WRITE{kVarHeapAppend}` (the append's own rollback) → `VARHEAP_APPEND` (new value) → heap cell overwrite (`HEAP_OVERWRITE`, old cell image into undo) — all in the same transaction, replayed by the ordinary winner/loser machinery. The undo record comes first because redo alone must never resurrect an append the undo phase has no record to release. A crash between the append and the tuple write leaves no orphan: the append is a link in the transaction's own chain, so recovery's undo phase reaches it like any other loser write. No special recovery logic exists for the var-heap, which is what makes that possible rather than what it costs.
+- Write ordering on the update path: `UNDO_WRITE{kVarHeapAppend}` (the append's own rollback) → `VARHEAP_APPEND` (new value; `VARHEAP_REFILL` where it fills a released slot and `VARHEAP_REPLACE` where it is written over a superseded value, `docs/spec/heap-and-tuple.md` §3.4c, §3.4d) → heap cell overwrite (`HEAP_OVERWRITE`, old cell image into undo) — all in the same transaction, replayed by the ordinary winner/loser machinery. The undo record comes first because redo alone must never resurrect an append the undo phase has no record to release. A crash between the append and the tuple write leaves no orphan: the append is a link in the transaction's own chain, so recovery's undo phase reaches it like any other loser write. No special recovery logic exists for the var-heap, which is what makes that possible rather than what it costs.
 
 ## 6. Interactions with Confirmed Design
 
@@ -134,7 +136,8 @@ Five rules the implementation carries:
 `float64` is 8 fixed bytes and `interval` 16 (`docs/spec/types.md` §2d, §2e).
 **`bytea` is a tagged cell** (§2f there): what this file says of a `varchar`
 column - its cell, `(N)`, the spill, the chain and the cap - it says of a
-`bytea` one.
+`bytea` one. **A `vector(N)` is one too**, its width §4's: its values are all of one length, 4N bytes, and past 2,036
+dimensions each is a chain.
 
 ## 9. Open Items — do not assume
 

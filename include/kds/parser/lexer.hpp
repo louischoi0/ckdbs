@@ -39,19 +39,20 @@ bool IsIdentCont(char c) noexcept;
 bool IsIdentifier(std::string_view text) noexcept;
 
 // A statement's **shape as text**: `sql` with every value literal written
-// `?`, a run of white space or a comment between two tokens written as one
-// space, and a trailing semicolon dropped - the text form of what
-// `Fingerprint::pattern_id` hashes, so two statements of one shape give one
-// text up to the case and spelling of their identifiers, which are kept as
-// written. For a reader, and for a catalog row that must not hold a client's
-// values (`sys.plans`); nothing compares it. Text the lexer cannot read is
-// returned as far as it could be read.
+// `?` - a `PLAN` clause's integer kept -, a run of white space or a comment
+// between two tokens written as one space, and a trailing semicolon dropped -
+// the text form of what `Fingerprint::pattern_id` hashes, so two statements of
+// one shape give one text up to the case and spelling of their identifiers,
+// which are kept as written. For a reader, and for a catalog row that must not
+// hold a client's values (`sys.plans`); nothing compares it. Text the lexer
+// cannot read is returned as far as it could be read.
 std::string ShapeText(std::string_view sql);
 
 // A statement's **arguments**: its value positions in token order - every
 // integer, numeric and string literal and every `?`, the tokens `ShapeText`
 // writes `?` and the fingerprint counts (`Fingerprint::literal_count` and
-// `param_count`); NULL is shape and is not one. What a managed plan's
+// `param_count`); NULL is shape and is not one, and neither is the integer a
+// `PLAN` clause holds (`plan_clause.hpp`). What a managed plan's
 // `ARG(k)` reads, 1-based (`exec/plan_rule.hpp`). `text` views `sql`: a
 // string's value with its quotes stripped, a number as written. A numeric
 // literal with a point is a string, as it is everywhere (`token.hpp`).
@@ -104,6 +105,10 @@ public:
     void CollectArguments() noexcept { collect_arguments_ = true; }
     bool collects_arguments() const noexcept { return collect_arguments_; }
     const std::vector<StatementArgument>& arguments() const noexcept { return arguments_; }
+
+    // Whether the last token produced - the peeked one, where one is - stands
+    // inside the statement's `PLAN` clause.
+    bool in_plan_clause() const noexcept { return fingerprint_.in_plan_clause(); }
 
 private:
     // ReadToken() skips to the token, calls ScanToken() for it, and stamps

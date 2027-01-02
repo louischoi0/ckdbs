@@ -98,13 +98,13 @@ data-file sync.
 - **Class:** Commit
 - **Kind:** timed
 - **In DB time:** yes
-- **p1:** target_lsn — the commit the snapshot ceiling must cover: the session's last acknowledged commit, or a busy row's writer's.
+- **p1:** target_lsn — the commit the snapshot ceiling must cover: the session's last acknowledged commit, an advisory key's earlier holders' (`txn.md` §5a), or a busy row's writer's.
 - **p2:** (unused)
 - **p3:** (unused)
-- **Meaning:** A statement waits for the instance's snapshot ceiling to cover a commit. At its head, before its snapshot is minted, the commit is its own session's last acknowledged one, so it sees its own row, and it holds nothing while it waits. Mid-statement, the commit is that of a row's writer which a check found busy and which has already released (`WaitForRowWriter`, `foreign-keys.md` §3a, `index.md` §10.2), and the statement holds what it has taken so far.
+- **Meaning:** A statement waits for the instance's snapshot ceiling to cover a commit. At its head, before its snapshot is minted, the commit is its own session's last acknowledged one, so it sees its own row, and it holds nothing while it waits; or, after an advisory lock's grant, it is the key's earlier holders', and the transaction's locks are held; under `REPEATABLE READ` the granting `LOCK ADVISORY` itself waits for it, before it takes the transaction's view. Mid-statement, the commit is that of a row's writer which a check found busy and which has already released (`WaitForRowWriter`, `foreign-keys.md` §3a, `index.md` §10.2), and the statement holds what it has taken so far.
 - **Usual causes:** Another commit's marker held below that commit, typically for a whole `strict` sync; on the mid-statement site the marker can be on the waiter's own core.
 - **Remedies:** Look at `commit.wal_flush` on the other cores; the cause is usually there.
-- **Sites:** The ceiling park at the head of the dispatcher's statement run, and its write-block wait when the block names a commit rather than a slot.
+- **Sites:** The ceiling park at the head of the dispatcher's statement run, an advisory grant's (`AwaitGrantView`), and its write-block wait when the block names a commit rather than a slot.
 
 ### io.page_read
 
@@ -117,7 +117,7 @@ data-file sync.
 - **Meaning:** A foreground page fault read the page from the data file. **Two shapes, one event, one count a read** (DE-R9). Where the read is a blocking `pread` on the reactor, the whole core stalls for its duration (CJ-Q8) and the scope never suspends. Where the read left the reactor (`page.md` §12: a top-level `SELECT`'s descent, a `SELECT`'s walk awaited on a reactor), the event is the statement's park until the page reader has read the page, and the core runs its other sessions meanwhile; the copy into the pool that follows is not counted again, and a refused attempt is not counted at all. Either way the time is booked to the event, not to ON_CPU. A parked read is `io.page_read` whatever its page turns out to be: the park does not know the page's kind.
 - **Usual causes:** A buffer pool smaller than the working set; a cold start; a scan over a cold relation.
 - **Remedies:** Raise `buffer_pool_frames`; an index that touches fewer pages.
-- **Sites:** The device page store's read; the dispatcher's park for a discarded head (`AwaitPageRead`) and its synchronous twin; the walk's park at a leaf.
+- **Sites:** The device page store's read; the dispatcher's park for a discarded head (`AwaitPageRead`) and its synchronous twin; the walk's park at a leaf; a `WARM` task's park, one for all the pages of a pass and no statement's wait (`page.md` §12.3; `sys.meta`'s `warm_parks` counts them).
 
 ### io.var_heap_read
 
@@ -127,10 +127,10 @@ data-file sync.
 - **p1:** page_id
 - **p2:** rel_oid — the owning relation, from the page header.
 - **p3:** (unused)
-- **Meaning:** A page fault whose page turned out to be a var-heap page (a spilled value). Booked as `io.page_read` until the header is read, then renamed. A spilled value's read that left its reactor (`page.md` §12) stays `io.page_read`: the park is booked before any byte is read, and the copy after it books nothing.
+- **Meaning:** A page fault whose page turned out to be a var-heap page (a spilled value). Booked as `io.page_read` until the header is read, then renamed. A spilled value's read that left its reactor (`page.md` §12) stays `io.page_read`: the park is booked before any byte is read, and the copy after it books nothing. But a search's park for the vectors of rows it set aside (§12.2 there) is this event, whose pages are known: one event a round, `page_id` the page parked for, and one more for each other page of the round copied into the pool, short once the kernel has read it.
 - **Usual causes:** Wide values read through a cold pool.
 - **Remedies:** As `io.page_read`; keep hot values inline with a larger `varchar(N)` width.
-- **Sites:** The device page store's read, by reclassification.
+- **Sites:** The device page store's read, by reclassification; a search's park for the rows it set aside (`ChainRunner::ReadSetAside`).
 
 ### io.scan_ring_read
 
@@ -292,10 +292,10 @@ data-file sync.
 - **p1:** holding_trx — the transaction holding what the statement waits for.
 - **p2:** (unused)
 - **p3:** (unused)
-- **Meaning:** A statement waits for another transaction's lock: a row writer's decide, a relation lock, an index drain.
+- **Meaning:** A statement waits for another transaction's lock: a row writer's decide, a relation lock, an advisory key, an index drain.
 - **Usual causes:** Long transactions; hot rows; DDL against a busy relation.
-- **Remedies:** Shorter transactions; find the holder in `p1` and `sys.lock_waits`.
-- **Sites:** The dispatcher's write-block, relation-lock and index-drain waits.
+- **Remedies:** Shorter transactions; find the holder in `p1`, `sys.lock_waits` and, for an advisory key, `sys.advisory_locks`.
+- **Sites:** The dispatcher's write-block, relation-lock, advisory-lock and index-drain waits.
 
 ### app.horizon_wait
 
@@ -357,10 +357,10 @@ data-file sync.
 - **p1:** (unused)
 - **p2:** (unused)
 - **p3:** (unused)
-- **Meaning:** A background task waiting for work, or background work giving way. Outside DB time. Three sites book it: the server's host loop, parked until a connection is handed to its core or the server stops; a cadence checkpoint run between two steps or two publish batches, parked for its spread (`wal.md` §8 item 2); and a `GATHER STATISTICS` walk between two slices, parked for its pace (CY-Q31 (a), `plan-stats.md` PS20) - so a session running a gather reads as idle for most of its walk.
+- **Meaning:** A background task waiting for work, or background work giving way. Outside DB time. Four sites book it: the server's host loop, parked until a connection is handed to its core or the server stops; a cadence checkpoint run between two steps or two publish batches, parked for its spread (`wal.md` §8 item 2); a `WARM` the disk queue had no room for, before it asks again (`page.md` §12.3); and a `GATHER STATISTICS` walk between two slices, parked for its pace (CY-Q31 (a), `plan-stats.md` PS20) - so a session running a gather reads as idle for most of its walk.
 - **Usual causes:** Normal operation.
 - **Remedies:** None.
-- **Sites:** The server's host loop; `Checkpointer::ParkPaced` (a cadence run's spread); `BuildRun::Execute`'s paced park (a gather).
+- **Sites:** The server's host loop; `Checkpointer::ParkPaced` (a cadence run's spread); `BuildRun::Execute`'s paced park (a gather); `CommandDispatcher::RunWarm`'s back-off.
 
 ## What the events do not cover
 

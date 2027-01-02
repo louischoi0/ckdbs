@@ -28,7 +28,9 @@ TEST_F(StatementStatsTest, AKindIsAStatementVerbOrOther) {
     EXPECT_EQ(StatementKindOf("commit"), "COMMIT");
     // Every verb the dispatcher routes is a kind of its own.
     EXPECT_EQ(StatementKindOf("USE ledger"), "USE");
+    EXPECT_EQ(StatementKindOf("LOCK ADVISORY 1, 2"), "LOCK");
     EXPECT_EQ(StatementKindOf("reindex index t_v"), "REINDEX");
+    EXPECT_EQ(StatementKindOf("WARM t WHERE id = 1"), "WARM");
 }
 
 TEST_F(StatementStatsTest, OneShapeOnTwoCoresIsOneRowMerged) {

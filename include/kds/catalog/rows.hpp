@@ -83,29 +83,23 @@ static_assert(offsetof(SysObjectRow, name) == SysObjectRow::kNameOffset);
 // ---- sys.tables -----------------------------------------------------------
 
 // `SysTableRow::key_form`'s values, and how many columns an embedded key may
-// have: its positions are one byte each in the four bytes the row has for
-// them. Four is also a unique index's cap (`kMaxIndexKeyColumns`), so no
+// have. Eight is also a unique index's cap (`kMaxIndexKeyColumns`), so no
 // primary key has more.
 //
-// `kKeyFormHashed` (DR-S3f): the key is the unique index `$pkey_<oid>` over a
-// hidden Keystone, and a row's id is its key's home where that is free
-// (`exec/hashed_key.hpp`), else an issued id at or above
-// `kHashedKeyIssuedBase` - where such a relation's `next_id` starts, so no
-// issued id is ever a home.
+// 2 was a btree's key kept in an index, its rows placed by a hash of it (DR);
+// no relation is made with it since KEY-AB-001-S3 and none loads. Not reused.
 inline constexpr std::uint8_t kKeyFormIssued = 0;
 inline constexpr std::uint8_t kKeyFormEmbedded = 1;
-inline constexpr std::uint8_t kKeyFormHashed = 2;
-inline constexpr std::uint64_t kHashedKeyIssuedBase = std::uint64_t{1} << 47;
-inline constexpr std::size_t kMaxEmbeddedKeyColumns = 4;
+inline constexpr std::size_t kMaxEmbeddedKeyColumns = 8;
 
 struct SysTableRow {
     Oid oid;
     Oid namespace_oid;
     // **No `name`.** The relation's name is its `sys.objects` row's alone:
     // a copy here was written at CREATE TABLE and never rewritten, so a
-    // `RENAME TO` left `sys.tables` on the old name. The 64 bytes at
-    // `kRetiredNameOffset` are written 0 and never read; a volume written
-    // before keeps a stale name there that nothing reads.
+    // `RENAME TO` left `sys.tables` on the old name. The embedded key took
+    // 16 of the copy's 64 bytes at superblock 45; the 48 at
+    // `kRetiredNameOffset` are written 0 and never read.
     PageId desc_page_id;
     ClusteredType clustered_type;
 
@@ -113,8 +107,7 @@ struct SysTableRow {
     // `CREATE TABLE`): `kKeyFormIssued` - a row names its id or the engine
     // issues one, every relation's until superblock 41 - or
     // `kKeyFormEmbedded` - the id is the code of the row's primary key
-    // columns (`exec/embedded_key.hpp`) - or `kKeyFormHashed` - the id is
-    // the key's home where free, else issued (`exec/hashed_key.hpp`). The byte was the retired key-order
+    // columns (`exec/embedded_key.hpp`). The byte was the retired key-order
     // byte, written 0 since BD-R8's superblock 20, so every row from before
     // reads as `kKeyFormIssued`. `CheckKeyForm` refuses any other value.
     std::uint8_t key_form = kKeyFormIssued;
@@ -160,27 +153,37 @@ struct SysTableRow {
     // before slots existed. Appended after the anchor (superblock 25).
     std::uint16_t spare_slots = 0;
 
-    // **The embedded key's columns** (DR-S3e, superblock 41): where
-    // `key_form` is `kKeyFormEmbedded`, the positions of the primary key's
-    // columns, in key order, one byte each, 0 past the last - position 0 is
-    // the hidden Keystone, never a key column. All 0 for every other
-    // relation. The four bytes after `varheap_page_id`
-    // (`kEmbeddedKeyColsOffset`) were the retired `owner_core` word (AT-S9,
-    // D17), written 0 and never read, so every row from before reads as no
-    // embedded key. Nothing on this row names a core.
+    // **The embedded key's columns** (DR-S3e; eight since superblock 45):
+    // where `key_form` is `kKeyFormEmbedded`, the positions of the primary
+    // key's columns, in key order, one byte each, 0 past the last - position
+    // 0 is the hidden Keystone, never a key column. All 0 for every other
+    // relation. The four bytes at `kRetiredKeyColsOffset` held them until
+    // superblock 45 and are written 0 and never read.
     std::array<std::uint8_t, kMaxEmbeddedKeyColumns> embedded_key_cols{};
+
+    // **The bits each of those columns is bounded to** (KEY-AB-001-R2):
+    // `BITS n`'s n, or 0 for a column declared without it, which takes its
+    // type's whole width. Beside the positions, so one row says the whole
+    // key and one check refuses it; in memory a byte of the column
+    // (`SysColumnRow::key_bits`), which is what the encoder reads.
+    std::array<std::uint8_t, kMaxEmbeddedKeyColumns> embedded_key_bits{};
 
     static constexpr std::size_t kOidOffset = 0;
     static constexpr std::size_t kNamespaceOidOffset = 8;
-    static constexpr std::size_t kRetiredNameOffset = 16;
-    static constexpr std::size_t kDescPageIdOffset = kRetiredNameOffset + kCatalogNameMax;
+    static constexpr std::size_t kEmbeddedKeyColsOffset = 16;
+    static constexpr std::size_t kEmbeddedKeyBitsOffset =
+        kEmbeddedKeyColsOffset + kMaxEmbeddedKeyColumns;
+    static constexpr std::size_t kRetiredNameOffset =
+        kEmbeddedKeyBitsOffset + kMaxEmbeddedKeyColumns;
+    static constexpr std::size_t kRetiredNameSize = 48;
+    static constexpr std::size_t kDescPageIdOffset = kRetiredNameOffset + kRetiredNameSize;
     static constexpr std::size_t kClusteredTypeOffset = kDescPageIdOffset + sizeof(PageId);
     // uint64 rather than 8-byte-aligned: catalog rows are packed byte
     // streams read through memcpy, never overlaid on the buffer.
     static constexpr std::size_t kNextIdOffset = kClusteredTypeOffset + sizeof(std::uint8_t);
     static constexpr std::size_t kVarHeapPageIdOffset = kNextIdOffset + sizeof(std::uint64_t);
-    static constexpr std::size_t kEmbeddedKeyColsOffset = kVarHeapPageIdOffset + sizeof(PageId);
-    static constexpr std::size_t kKeyFormOffset = kEmbeddedKeyColsOffset + kMaxEmbeddedKeyColumns;
+    static constexpr std::size_t kRetiredKeyColsOffset = kVarHeapPageIdOffset + sizeof(PageId);
+    static constexpr std::size_t kKeyFormOffset = kRetiredKeyColsOffset + 4;
     static constexpr std::size_t kAnchorPageIdOffset = kKeyFormOffset + sizeof(std::uint8_t);
     static constexpr std::size_t kSpareSlotsOffset = kAnchorPageIdOffset + sizeof(PageId);
     static constexpr std::size_t kOnDiskSize = kSpareSlotsOffset + sizeof(std::uint16_t);
@@ -189,8 +192,8 @@ struct SysTableRow {
     static StatusOr<SysTableRow> Decode(std::span<const std::byte> bytes);
 
     // **A key form this build never writes is `Corruption`** (DR-R12): a
-    // form it does not know, or key columns without the form that carries
-    // them. Asked where a relation's row is loaded for use
+    // form it does not know, key columns without the form that carries
+    // them, or a bound on no key column. Asked where a relation's row is loaded for use
     // (`Catalog::InitTableAccess`, `BuildSchemaFromColumns`), never in
     // `Decode`.
     Status CheckKeyForm() const;
@@ -200,12 +203,14 @@ struct SysTableRow {
 // stream, not a mirror struct, so `offsetof` cannot check it; these do.
 // They were absent, which is how the one place a layout mistake would show
 // had nothing to show it. A change here is a format event.
-static_assert(SysTableRow::kRetiredNameOffset == 16, "the retired name copy; its bytes stay");
+static_assert(SysTableRow::kEmbeddedKeyColsOffset == 16);
+static_assert(SysTableRow::kEmbeddedKeyBitsOffset == 24);
+static_assert(SysTableRow::kRetiredNameOffset == 32, "what is left of the name copy");
 static_assert(SysTableRow::kDescPageIdOffset == 80);
 static_assert(SysTableRow::kClusteredTypeOffset == 84);
 static_assert(SysTableRow::kNextIdOffset == 85);
 static_assert(SysTableRow::kVarHeapPageIdOffset == 93);
-static_assert(SysTableRow::kEmbeddedKeyColsOffset == 97, "where the owner_core word was");
+static_assert(SysTableRow::kRetiredKeyColsOffset == 97, "where four key columns were");
 static_assert(SysTableRow::kKeyFormOffset == 101, "where the key-order byte was");
 static_assert(SysTableRow::kAnchorPageIdOffset == 102);
 static_assert(SysTableRow::kSpareSlotsOffset == 106);
@@ -214,9 +219,8 @@ static_assert(SysTableRow::kOnDiskSize == 108);
 static_assert(offsetof(SysTableRow, oid) == SysTableRow::kOidOffset);
 static_assert(offsetof(SysTableRow, namespace_oid) == SysTableRow::kNamespaceOidOffset);
 // No field from `desc_page_id` on gets an offsetof assert: the retired name
-// has no member, the members are not in on-disk order (`key_form` and
-// `embedded_key_cols` sit where the struct had padding, so the row a
-// catalog scan copies did not grow for them), and everything from `next_id`
+// has no member, the members are not in on-disk order (`key_form` sits where
+// the struct had padding), and everything from `next_id`
 // on sits behind the compiler's alignment padding, so its in-memory offset
 // and its on-disk offset are different numbers by design. Encode/Decode
 // address the buffer through the constants above, field by field, which is
@@ -277,6 +281,14 @@ struct SysColumnRow {
     // dropped.
     std::uint8_t flags = 0;
 
+    // **In memory alone, and not this row's fact**: the bits an embedded
+    // key's column is bounded to (`SysTableRow::embedded_key_bits`), put
+    // here by the catalog's load because every reader of the bound holds the
+    // column. 0 for a column with no bound and one outside the key. Never in
+    // `len`: two columns are matched for a join by `len` whole. In padding,
+    // so a `SysColumnRow` is the size it was.
+    std::uint8_t key_bits = 0;
+
     // How many times an `ADD COLUMN` has taken this row's slot (CD-OI-5 (a),
     // `instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md`): a
     // reuse keeps the row's oid and position, so only this tells the column
@@ -334,6 +346,7 @@ static_assert(offsetof(SysColumnRow, len) == SysColumnRow::kLenOffset);
 static_assert(offsetof(SysColumnRow, notnull) == SysColumnRow::kNotNullOffset);
 static_assert(offsetof(SysColumnRow, cabin_policy) == SysColumnRow::kCabinPolicyOffset);
 static_assert(offsetof(SysColumnRow, flags) == SysColumnRow::kFlagsOffset);
+static_assert(offsetof(SysColumnRow, generation) == 96, "`key_bits` fills the byte before it");
 static_assert(SysColumnRow::kGenerationOffset == 95);
 static_assert(SysColumnRow::kOnDiskSize == 99, "a change here is a format event (superblock)");
 
@@ -347,7 +360,7 @@ static_assert(SysColumnRow::kOnDiskSize == 99, "a change here is a format event 
 // under 255 by TY2 (1 <= p <= 18, 0 <= s <= p), so sixteen of `len`'s
 // thirty-two bits are used and the rest stay zero and available.
 // **A column's `type_mod` as a description carries it** - the packed
-// `(p, s)` for the two decimal types, zero for everything else.
+// `(p, s)` for the two decimal types, a vector's N, zero for everything else.
 //
 // One function because the rule is one rule and was written out at eight
 // sites: `len` means a *storage* width for `char`/`varchar` and a packed
@@ -365,12 +378,55 @@ inline constexpr std::uint8_t DecimalPrecisionOf(std::uint32_t len) noexcept {
     return static_cast<std::uint8_t>((len >> 8) & 0xFF);
 }
 
+// ---- A vector column's `len` (TYPE-AC-001) -----------------------------
+//
+//     bits 0 to 12    N, the dimensions, 1 to 4,096
+//     bit 16          1 where the column's values are out of the row
+//     bits 24 to 27   the element: 0, `float32`, is the only one
+//     the rest        zero
+//
+// `[quiet-wrong]` **The place is read from here and never from N** (R5): where
+// a declaration that names no place keeps its values - out of the row, at any N,
+// since TYPE-AC-001-S4 - may move between builds, and a stored row's cell is the
+// one its column was declared with.
+inline constexpr std::uint32_t kMaxVectorDimensions = 4096;
+inline constexpr std::uint32_t kVectorElementBytes = 4;
+inline constexpr std::uint32_t kVectorDimensionBits = 0x1FFF;
+inline constexpr std::uint32_t kVectorOutOfRowBit = 1u << 16;
+
+inline constexpr std::uint32_t PackVectorLen(std::uint32_t dimensions, bool out_of_row) noexcept {
+    return dimensions | (out_of_row ? kVectorOutOfRowBit : 0);
+}
+inline constexpr std::uint32_t VectorDimensionsOf(std::uint32_t len) noexcept {
+    return len & kVectorDimensionBits;
+}
+inline constexpr bool VectorIsOutOfRow(std::uint32_t len) noexcept {
+    return (len & kVectorOutOfRowBit) != 0;
+}
+// The bytes of one value, 4N.
+inline constexpr std::uint32_t VectorBytesOf(std::uint32_t len) noexcept {
+    return VectorDimensionsOf(len) * kVectorElementBytes;
+}
+inline constexpr bool IsVectorDimensions(std::uint64_t n) noexcept {
+    return n >= 1 && n <= kMaxVectorDimensions;
+}
+// Whether `len` is one this build writes. Any other is a column it refuses.
+inline constexpr bool IsVectorLen(std::uint32_t len) noexcept {
+    return (len & ~(kVectorDimensionBits | kVectorOutOfRowBit)) == 0 &&
+           IsVectorDimensions(VectorDimensionsOf(len));
+}
+
 // Defined here, after `PackDecimalLen`, because it is the same word read
-// the other way round. The two decimal type numbers are spelled literally
+// the other way round. The type numbers are spelled literally
 // rather than through `well_known.hpp`, which includes this header - the
-// values are frozen (`kTypeValDecimal` = 7, `kTypeValDecimalWide` = 13) and
-// a static_assert in `well_known.hpp` pins the two spellings together.
+// values are frozen (`kTypeValDecimal` = 7, `kTypeValDecimalWide` = 13,
+// `kTypeValVector` = 17) and a static_assert in `well_known.hpp` pins the
+// spellings together.
+//
+// A vector's is its N **without its place**: two columns of one N kept in two
+// places are one type.
 constexpr std::uint32_t TypeModOf(std::uint32_t type_val, std::uint32_t len) noexcept {
+    if (type_val == 17) return len & ~kVectorOutOfRowBit;
     return (type_val == 7 || type_val == 13) ? len : 0;
 }
 
@@ -504,7 +560,7 @@ static_assert(offsetof(SysTypeRow, len) == SysTypeRow::kLenOffset);
 // marked complete is a wrong answer with a right answer's shape. Both are
 // `[PROPOSED]`, chosen to keep the row inside one catalog slot; nothing may
 // depend on either number, only on the rule.
-inline constexpr std::size_t kMaxIndexKeyColumns = 4;
+inline constexpr std::size_t kMaxIndexKeyColumns = 8;
 inline constexpr std::size_t kMaxIndexCoveredColumns = 8;
 
 // `CREATE UNIQUE INDEX` (spec IX11, BX): a write that would give two live
@@ -577,9 +633,9 @@ struct SysIndexRow {
     static constexpr std::size_t kReserved0Offset = kFlagsOffset + 1;               // 91
     static constexpr std::size_t kKeyColsOffset = kReserved0Offset + 1;             // 92
     static constexpr std::size_t kCoveredColsOffset =
-        kKeyColsOffset + kMaxIndexKeyColumns * sizeof(std::uint16_t);               // 100
+        kKeyColsOffset + kMaxIndexKeyColumns * sizeof(std::uint16_t);               // 108
     static constexpr std::size_t kOnDiskSize =
-        kCoveredColsOffset + kMaxIndexCoveredColumns * sizeof(std::uint16_t);       // 116
+        kCoveredColsOffset + kMaxIndexCoveredColumns * sizeof(std::uint16_t);       // 124
 
     std::array<std::byte, kOnDiskSize> Encode() const;
     static StatusOr<SysIndexRow> Decode(std::span<const std::byte> bytes);
@@ -597,6 +653,7 @@ static_assert(offsetof(SysIndexRow, flags) == SysIndexRow::kFlagsOffset);
 static_assert(offsetof(SysIndexRow, reserved0) == SysIndexRow::kReserved0Offset);
 static_assert(offsetof(SysIndexRow, key_cols) == SysIndexRow::kKeyColsOffset);
 static_assert(offsetof(SysIndexRow, covered_cols) == SysIndexRow::kCoveredColsOffset);
+static_assert(SysIndexRow::kOnDiskSize == 124, "a change here is a format event (superblock)");
 
 // ---- sys.patterns ----------------------------------------------------
 //

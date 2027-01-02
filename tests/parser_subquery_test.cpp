@@ -46,7 +46,7 @@ TEST(ParserSubqueryTest, AScalarComparisonSubqueryParses) {
     const SelectStmt& inner = *sel.where[0].subquery;
     EXPECT_EQ(inner.from.table_name, "u");
     ASSERT_EQ(inner.projection.size(), 1u);
-    EXPECT_EQ(inner.projection[0].name, "id");
+    EXPECT_EQ(inner.projection[0].column.name, "id");
     ASSERT_EQ(inner.where.size(), 1u);
     EXPECT_EQ(inner.where[0].col.name, "flag");
 }
@@ -139,7 +139,7 @@ TEST(ParserSubqueryTest, ASubqueryMayItselfJoinAndProject) {
     const SelectStmt& inner = *sel.where[0].subquery;
     EXPECT_EQ(inner.relation_count(), 2u);
     ASSERT_EQ(inner.projection.size(), 1u);
-    EXPECT_EQ(inner.projection[0].qualifier, "a");
+    EXPECT_EQ(inner.projection[0].column.qualifier, "a");
 }
 
 // ---- The depth cap --------------------------------------------------------

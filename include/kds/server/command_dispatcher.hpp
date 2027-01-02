@@ -39,6 +39,7 @@
 #include "kds/exec/plan_ddl.hpp"
 #include "kds/exec/plan_memo.hpp"
 #include "kds/exec/step_compiler.hpp"
+#include "kds/server/warm_counters.hpp"
 #include "kds/stats/column_statistics.hpp"
 #include "kds/stats/plan_stats.hpp"
 #include "kds/exec/fk_check.hpp"
@@ -130,7 +131,7 @@
 // was re-read from (`insert_log_crash_rig_test.cpp`).
 
 namespace kds::sched {
-// Only the pointer is held here; `set_scheduler_view` below says what for.
+// Only the pointer is held here; `set_scheduler` below says what for.
 class Scheduler;
 class UnitStamps;  // `unit_stamps.hpp`
 }  // namespace kds::sched
@@ -286,8 +287,19 @@ struct DispatchOutcome {
         // `WriteBlock::ceiling_lsn`): the holder's commit, above the
         // snapshot ceiling. Never set on a relation wait.
         std::uint64_t ceiling_lsn = 0;
+        // **An advisory key's only** (`AwaitAdvisoryLock`): how long its
+        // statement waits, whole.
+        sched::MonoTimeNs bound_ns = 0;
     };
     std::optional<LockWait> lock_wait = std::nullopt;
+
+    // **An advisory lock was granted to a REPEATABLE READ transaction, and
+    // its view is owed** (`txn.md` §5a, `[quiet-wrong]`): the commit a
+    // snapshot must cover before the view is taken again. Beside a reply that
+    // says granted, which stands only once `TakeGrantView` has run; the
+    // statement is never run again for it, since a second ask would find the
+    // key held, add no hold and take no view.
+    std::optional<wal::Lsn> grant_view = std::nullopt;
 
     // **A statement judged a row it may not write yet** (BH PU4, PU5): its
     // latest writer is undecided, or its committed deleter is still
@@ -454,6 +466,7 @@ struct DispatchOutcome {
     struct Examined {
         std::uint64_t rows = 0;
         std::uint64_t pages = 0;
+        bool cap_declined = false;  // `exec::ExecStats`'s
     };
     std::optional<Examined> examined;
     std::optional<std::uint64_t> compile_ns;
@@ -531,6 +544,18 @@ Status OutcomeStatus(const DispatchOutcome& outcome);
 // the victim waited on: a row and its holder, or a core's transaction.
 Status DeadlockVictim(const std::string& waited_for);
 
+// The default of `txn_lifetime_ceiling_ms` (AN-R14, docs/spec/txn.md §1):
+// an explicit transaction older than this, counted from its `BEGIN`, is
+// rolled back by the listener's sweep. The operator's number, provisional
+// until AS-E measures the lifetime distribution; 60 s is six times the
+// 10 s envelope the engine is built for.
+inline constexpr sched::MonoTimeNs kDefaultTxnLifetimeCeilingNs = 60ull * 1000 * 1000 * 1000;
+
+// `advisory_lock_wait_ms`' default, provisional: about 24 of the slowest
+// contended transactions of the TPC-C shaped archive in a row, at p99.9
+// (`instructions/v3.7.0/txn-ac-001-s0-census.md` §8).
+inline constexpr sched::MonoTimeNs kDefaultAdvisoryLockWaitNs = 1ull * 1000 * 1000 * 1000;
+
 // **The statement limits a config file sets, as one value** (AT-S8). Every
 // core accepts sessions, so every core's dispatcher runs under the same
 // ones: built once from the config, applied by one call on every core. Each
@@ -543,6 +568,11 @@ struct StatementLimits {
     std::size_t join_build_max_rows = exec::kDefaultJoinBuildMaxRows;
     bool scan_kernel = true;
     bool pass_emptied_leaves = false;
+    // `advisory_lock_wait_ms`: how long a `LOCK ADVISORY` with no clause of
+    // its own waits (`txn.md` §5a). Not the fault net: reaching it is an
+    // outcome. And the most a `WAIT` may ask for, the lifetime ceiling.
+    sched::MonoTimeNs advisory_lock_wait_ns = kDefaultAdvisoryLockWaitNs;
+    sched::MonoTimeNs txn_lifetime_ceiling_ns = kDefaultTxnLifetimeCeilingNs;
 };
 
 // **The Cabin controller's surface, as one value** (AT-S8, on the
@@ -585,6 +615,8 @@ struct OptimizerSurface {
     // (`stats/column_statistics.hpp`, PLAN-AE-002). A null leaves the
     // dispatcher's own.
     stats::ColumnStatistics* column_statistics = nullptr;
+    // What the instance's `WARM`s did; null leaves the dispatcher its own.
+    WarmCounters* warm_counters = nullptr;
     std::atomic<bool>* cabin_optimizer_on = nullptr;
     // The controller and its executor are not here: they are the tick's
     // alone, and a core that held a pointer to them could read them.
@@ -1155,14 +1187,34 @@ private:
     sched::Coro AwaitRelationLock(std::string_view line, Session* session, DispatchOutcome* out,
                                   sched::MonoTimeNs* statement_deadline_ns);
 
-    // **BA-R1c**: the session's last commit LSN while no snapshot minted now
-    // would cover it, else `wal::kNoLsn` - consuming a covered one, since
-    // the ceiling never falls back below it. What `DispatchAsync` parks on
-    // and `Dispatch` spins on before the statement runs.
-    wal::Lsn UncoveredCommit(Session* session);
+    // **The wait for an advisory key** (`txn.md` §5a), in place of the one
+    // above where `out->lock_wait` names that unit. The bound is the ask's own
+    // and reaching it is an outcome: no defect is logged, no holder's progress
+    // extends it, and a cancel ends the wait. Bound, cycle and cancel each fail
+    // the transaction.
+    sched::Coro AwaitAdvisoryLock(std::string_view line, Session* session, DispatchOutcome* out,
+                                  sched::MonoTimeNs* statement_deadline_ns);
 
-    // The statement's waits (page read, walk pause, write block, relation
-    // lock), looped until none is set, through one function so they cannot
+    // **What a REPEATABLE READ grant still owes** (`DispatchOutcome::
+    // grant_view`): the wait for the snapshot ceiling, which a cancel ends and
+    // no clock does, and then the view. The wait is of no unit - the key is
+    // held - and has the bound every ceiling wait has (`instance_visibility.hpp`).
+    sched::Coro AwaitGrantView(Session* session, DispatchOutcome* out);
+    void TakeGrantView(Session& session, DispatchOutcome* out);
+    void FailGrant(Session& session, DispatchOutcome* out, const Status& refused);
+    // `Dispatch`'s wait for the ceiling to cover `bound`, with nowhere to park.
+    void SpinUntilCovered(wal::Lsn bound);
+
+    // **BA-R1c**: the session's bound while no snapshot minted now would cover
+    // it, else `wal::kNoLsn` - consuming a covered one, since the ceiling never
+    // falls back below it. What `DispatchAsync` parks on and `Dispatch` spins
+    // on before the statement runs. `kNoLsn` too for a `line` that mints no
+    // snapshot and may stand between an advisory grant and the read it is owed
+    // to, the bound kept for the statement after it.
+    wal::Lsn UncoveredCommit(std::string_view line, Session* session);
+
+    // The statement's waits (page read, walk pause, write block, a lock, a
+    // grant's view), looped until none is set, through one function so they cannot
     // diverge (AT-S5e): each wait's re-run is a whole fresh statement and can
     // meet what another waits for. Then a stranded park is ended and a
     // handed-on walk or build run.
@@ -1392,6 +1444,10 @@ private:
                                std::uint64_t* blocker,
                                txn::LockMode mode = txn::LockMode::kExclusive);
 
+    // `max_locks_per_txn` reached: counted, logged, and its wire detail
+    // recorded for the outcome. Answers `cap`.
+    Status RefuseLockCap(const Status& cap);
+
     // **One wait per statement, and the registration of the one it drops
     // goes with it.** A statement can reach two asks that each want to
     // park: since AT-S5f the forward foreign-key check takes the parent
@@ -1497,6 +1553,27 @@ private:
     // every other: a drop the transaction made is queued for reclamation
     // only on the first (BF-R9), and forgotten on either.
     void EndDdlScopeById(std::uint64_t txn_id, wal::Lsn committed_lsn = wal::kNoLsn);
+    // The spilled values a write of `scope`'s transaction left with no live
+    // version, owed at its commit. `[quiet-wrong]` Called only once the write
+    // can no longer be taken back (VHEAP-AA-001 OW2).
+    void OweSpills(const WriteScope& scope, catalog::Oid rel_oid,
+                   std::span<const exec::SpillRef> spills);
+    // `[quiet-wrong]` What a step that releases into `rel_oid`'s var-heap, or
+    // sets a page of it back, asks first (VHEAP-AA-001 RL2): the relation's
+    // `IX` for `holder`, without waiting - no drop holds its `X` then - and the
+    // memo made current under it, so an oid that is found still owns every page
+    // of its chain. False where the `IX` is refused; `NotFound` for an oid no
+    // relation has any more.
+    StatusOr<bool> HoldLiveRelation(std::uint64_t holder, std::uint64_t rel_oid,
+                                    txn::LockHoldings& holdings);
+    // One step over the var-heap slots and pages releases left
+    // (`storage/varheap_reuse.hpp`): the slots whose stamp is past offered and
+    // the next batch closed and stamped. Then the pages a release emptied: each relation's
+    // awaiting pages set back and listed once their stamp is past, then its
+    // noted ones looked at and stamped. At most `budget` pages, ended at the
+    // first done at `until` or after. The first failure is the answer; the
+    // page it is about is lost and the others go on.
+    Status StepPageReuse(std::uint32_t budget, sched::MonoTimeNs until);
     // BY-R2: records what an index DDL may orphan, settled at its decide.
     void NoteOwedIndex(const WriteScope& scope, catalog::Oid rel_oid, catalog::Oid index_oid,
                        bool created);
@@ -2000,6 +2077,51 @@ private:
     // The first of `oids` that is neither a relation nor a view of the
     // catalog as it stands, or nullopt.
     std::optional<catalog::Oid> FirstGoneRelation(std::span<const catalog::Oid> oids);
+    // `LOCK ADVISORY` (`txn.md` §5a): a key an application names, held by the
+    // session's transaction to its decide.
+    DispatchOutcome HandleAdvisoryLock(std::string_view line, Session& session);
+
+    // **`WARM <relation> WHERE <keys>`** (IO-AE-001; `docs/spec/page.md`
+    // §12.3). The statement parses, binds and answers; `RunWarm` is the task
+    // it leaves on this core, which descends to each key's leaf a pass at a
+    // time and hands every page the pool does not hold to the disk queue.
+    // Between two passes the task holds nothing: no pin, no lock, no epoch.
+    //
+    // `[provisional]` numbers, every one.
+    static constexpr std::size_t kWarmKeysAStatement = WarmRate::kBurst;
+    // A core's live warms: half the polls of a scheduler round, so other
+    // `maintenance` work is met every round however fast warms are sent.
+    static constexpr std::size_t kWarmsACore = 32;
+    static constexpr std::uint32_t kWarmPasses = 8;
+    static constexpr std::uint64_t kWarmDeadlineNs = 1'000'000'000;
+    static constexpr std::uint64_t kWarmBackOffNs = 200'000;  // the queue had no room
+    // One hold's bound: the keys it descends for, and its time.
+    static constexpr std::size_t kWarmKeysAStep = 64;
+    static constexpr std::uint64_t kWarmStepNs = 2'000'000;
+    struct WarmRun {
+        struct Key {
+            std::uint64_t id = 0;
+            PageId awaited = kInvalidPageId;  // its first page the pool did not hold
+            bool read = false;                // a page of it was asked of the queue
+            bool finished = false;
+        };
+        struct Asked {
+            PageId page = kInvalidPageId;
+            sched::DiskQueue::Ticket ticket;
+        };
+        catalog::Oid relation = 0;
+        std::uint64_t deadline_ns = 0;
+        std::vector<Key> keys;     // the unfinished ones, between passes
+        std::vector<Asked> asked;  // this pass's reads, a page once
+        std::size_t next = 0;      // the pass's place in `keys`
+
+        bool all_read() const noexcept;
+    };
+    DispatchOutcome HandleWarm(std::string_view line, Session& session);
+    sched::Coro RunWarm(WarmRun run);
+    // One hold of a pass, from `run.next`. A reason ends the warm with it.
+    std::optional<WarmDrop> StepWarm(WarmRun& run);
+    std::optional<WarmDrop> StepWarmPages(WarmRun& run);
     // **The statistics statements** (CY-S1b, CY-S4; `plan-stats.md` §9):
     // `GATHER`, `LOCK`, `UNLOCK`, `PUBLISH`, `DISCARD PENDING`, `RESTORE`,
     // `EXPORT`, `IMPORT` and `DELETE STATISTICS ON <relation> ...`.
@@ -2236,12 +2358,15 @@ private:
     // insert-over undo record (IO-2), then clears the mark and writes the
     // bytes, both stamped with the record's pointer. `AlreadyExists` for a
     // deleter still in flight, with nothing written. The log records are
-    // `LogInsert`'s, the trail entry the caller's.
+    // `LogInsert`'s, the trail entry the caller's. `kept` is left holding the
+    // values the tombstone names, which the caller owes once the insert is
+    // logged (VHEAP-AA-001 OW2).
     StatusOr<storage::InsertPlacement> PlaceOverTombstone(WriteScope& scope,
                                                           const catalog::TableAccess& ta,
                                                           std::uint64_t id,
                                                           std::span<const std::byte> encoded,
-                                                          storage::InsertPlacement placed);
+                                                          storage::InsertPlacement placed,
+                                                          std::vector<exec::SpillRef>& kept);
     // One row's no-refuse window (`eviction.md` §3.3), its share the usual one
     // and a frame for each page its spilled values may create
     // (`exec::SpillPages`). An unremembered var-heap tail is found first, so a
@@ -2574,7 +2699,8 @@ private:
 
     // `DispatchInner`'s per-statement stamps - the boundary not yet taken,
     // the commit's durability class - which a relation-X build's tail
-    // (`BuildRun`) takes again, since other statements of this core ran since its head.
+    // (`BuildRun`) takes again, since other statements of this core ran since its head,
+    // and a load chunk (`ExecuteInsert`) takes for itself.
     void StampStatement(Session& session);
 
     // The statement log line `DispatchAndStage` writes, split out so a
@@ -2660,6 +2786,8 @@ public:
         set_join_build_max_rows(limits.join_build_max_rows);
         budget_.set_scan_kernel(limits.scan_kernel);
         budget_.set_pass_emptied_leaves(limits.pass_emptied_leaves);
+        advisory_lock_wait_ns_ = limits.advisory_lock_wait_ns;
+        advisory_lock_wait_max_ns_ = limits.txn_lifetime_ceiling_ns;
     }
 
 
@@ -2767,6 +2895,19 @@ public:
     // transaction manager there is no fence and no horizon to judge under,
     // and it does nothing (DD-R8).
     StatusOr<bool> StepTombstoneRetire(std::uint32_t budget);
+    // **One step of the superseded values' release** (VHEAP-AA-001,
+    // `txn/owed_values.hpp`): the queue moved on one stage, then up to
+    // `budget` ready values released, relation by relation, each under its
+    // relation's `IX` as a read holder - a refused `IX` leaves that relation's
+    // for a later step - and ended at the first value that ends `kOwedStepNs`
+    // or more after it began, or half of that after the releases did if that is
+    // later. Core 0's `system` task calls it on a tick. Returns whether a value is still
+    // held. With no queue, no lock table or no stamps it does nothing.
+    //
+    // **The freed slots' and emptied pages' step runs first, in half the time** (`StepPageReuse`,
+    // `storage/varheap_reuse.hpp`).
+    StatusOr<bool> StepOwedRelease(std::uint32_t budget);
+    static constexpr sched::MonoTimeNs kOwedStepNs = 200'000;  // 0.2 ms, each 1 ms at most
     // Whether an `INSERT` retires the resolved tombstones it meets - the one
     // its key names (retire first) and a full leaf's (RT6). On; a test turns
     // it off to hold a tombstone for the path it pins.
@@ -2999,6 +3140,8 @@ public:
     // where none runs or waits and the instance is quiet.
     void OfferColumnGather(const sched::Scheduler& scheduler);
     stats::ColumnStatistics& column_statistics() noexcept { return *column_statistics_; }
+    const WarmCounters& warm_counters() const noexcept { return *warm_counters_; }
+    WarmRate& warm_rate() noexcept { return warm_counters_->rate; }
     // A step's rest: this many times what it took, so a gather has at most
     // half a per cent of its core, and never under the floor (CY-Q31's 2 ms).
     static constexpr std::uint64_t kGatherRest = 200;
@@ -3037,6 +3180,7 @@ public:
         }
         if (surface.access_stats != nullptr) access_stats_ = surface.access_stats;
         if (surface.column_statistics != nullptr) column_statistics_ = surface.column_statistics;
+        if (surface.warm_counters != nullptr) warm_counters_ = surface.warm_counters;
         if (surface.cabin_optimizer_on != nullptr) cabin_optimizer_on_ = surface.cabin_optimizer_on;
         cabin_view_board_ = surface.view_board;
     }
@@ -3060,13 +3204,15 @@ public:
     // (BR-Q2 (a)).
     void set_archiver(const WalArchiver* archiver) noexcept { archiver_ = archiver; }
 
-    // This core's reactor, for `SHOW META`'s group-accounting block
-    // (`docs/spec/sched.md` §4's last bullet). It outlives this dispatcher on
+    // This core's reactor: what `SHOW META`'s group-accounting block reads
+    // (`docs/spec/sched.md` §4's last bullet) and where a `WARM` puts its
+    // task (`RunWarm`). It outlives this dispatcher on
     // every core. Null wherever no reactor runs the dispatcher - every
     // socket-free test - and the block is then omitted rather than printed
-    // as zeroes, the rule the recovery block already follows.
-    void set_scheduler_view(const sched::Scheduler* scheduler) noexcept {
-        scheduler_view_ = scheduler;
+    // as zeroes, the rule the recovery block already follows; a
+    // `WARM` is then accepted and dropped.
+    void set_scheduler(sched::Scheduler* scheduler) noexcept {
+        scheduler_ = scheduler;
     }
 
     // The assertion registry, exposed for the two things only a mount does:
@@ -3175,16 +3321,17 @@ private:
     stats::IndexUse* IndexUseOf(catalog::Oid index_oid);
     // **The tuple keys a write collects through an index before it writes
     // a row** (DU; DR-S3a): the entries of `ix` between each pair of
-    // `ranges`' bounds (`exec::AppendIndexRangeTupleKeys`), less the keys
-    // outside `bound` where one is given, ascending and distinct - a
-    // superset of the rows the statement can write. `first` says the
-    // statement's first collection, not a resume's. Then:
+    // `ranges`' bounds (`exec::AppendIndexRangeTupleKeys`), less the entries
+    // `tests` reject and the keys outside `bound` where one is given,
+    // ascending and distinct - a superset of the rows the statement can
+    // write. `first` says the statement's first collection, not a resume's.
+    // Then:
     //
     // - **A collection of more than `max_locks_per_txn` entries is not
     //   written from** (DU-Q2 (a)): nullopt, its read stopped one entry past
-    //   the cap, and the caller's walk answers as it did before DU. The
-    //   bound is on the first collection alone: a resume is of a key loop
-    //   that was inside it (`WalkCursor::walked`).
+    //   the cap, a rejected entry counted, and the caller's walk answers as
+    //   it did before DU. The bound is on the first collection alone: a
+    //   resume is of a key loop that was inside it (`WalkCursor::walked`).
     // - It is one use of the index (DR-Q23), a range's with `ranged` and a
     //   probe's otherwise, counted where the collection is written from:
     //   the entries read and the rows the write then descends for.
@@ -3192,8 +3339,8 @@ private:
     // Called holding no page.
     using IndexRange = std::pair<std::span<const std::byte>, std::span<const std::byte>>;
     StatusOr<std::optional<std::vector<std::uint64_t>>> CollectWriteKeys(
-        const catalog::TableAccess::IndexRef& ix, std::span<const IndexRange> ranges, bool ranged,
-        const WalkBound* bound, bool first);
+        const catalog::TableAccess::IndexRef& ix, std::span<const IndexRange> ranges,
+        std::span<const exec::EntryTest> tests, bool ranged, const WalkBound* bound, bool first);
     // The tuple keys a write's whole unique key names (DR-S3a): the key's
     // run, by `CollectWriteKeys`.
     StatusOr<std::optional<std::vector<std::uint64_t>>> UniqueKeyRun(
@@ -3483,6 +3630,7 @@ private:
     StatusOr<exec::CatalogView> StatisticsGathersView();
     StatusOr<exec::CatalogView> CabinOptimizerView(std::uint32_t byte);
     StatusOr<exec::CatalogView> LockWaitsView();
+    StatusOr<exec::CatalogView> AdvisoryLocksView();
     StatusOr<exec::CatalogView> StatementStatsView();
     StatusOr<exec::CatalogView> StatementHistogramView();
     StatusOr<exec::CatalogView> RefusalStatsView();
@@ -3945,6 +4093,9 @@ private:
     std::optional<stats::GatherRequest> StaleColumns(catalog::Oid relation, std::uint64_t now_ns);
     stats::ColumnStatistics own_column_statistics_;
     stats::ColumnStatistics* column_statistics_ = &own_column_statistics_;
+    std::size_t live_warms_ = 0;  // this core's `RunWarm` tasks
+    WarmCounters own_warm_counters_;
+    WarmCounters* warm_counters_ = &own_warm_counters_;
     std::unique_ptr<ColumnGatherRun> gather_run_;
     GatherLook gather_look_;
     // Core 0's walk of the relations, one list a round.
@@ -4218,6 +4369,7 @@ private:
         std::string declined;
         std::string plan;
         std::string folded;
+        exec::AheadCounts ahead;  // its key loop's window (`page.md` §12.1)
     };
     std::optional<WriteAnalysis> write_analysis_;
     DispatchOutcome AnalyzedWrite(DispatchOutcome out, bool is_delete);
@@ -4229,11 +4381,15 @@ private:
     sched::MonoTimeNs statement_head_ns_ = 0;
     std::optional<std::uint64_t> statement_compile_ns_;
 
-    // **The fault net every wait in this file is bounded by**, and the
-    // one thing `lock_wait_fault_net_ms` sets; defaults to the constant.
+    // **The fault net every wait in this file is bounded by** but an
+    // advisory lock's (`AwaitAdvisoryLock`), and the one thing
+    // `lock_wait_fault_net_ms` sets; defaults to the constant.
     // **0 is a value, not an absence**: the other policy, a statement
     // refused at once instead of waiting.
     sched::MonoTimeNs lock_wait_fault_net_ns_ = txn::kLockWaitFaultNetNs;
+    // `StatementLimits`' two.
+    sched::MonoTimeNs advisory_lock_wait_ns_ = kDefaultAdvisoryLockWaitNs;
+    sched::MonoTimeNs advisory_lock_wait_max_ns_ = kDefaultTxnLifetimeCeilingNs;
     // See `set_locks`. Null means no detector, so AO-S3's guard.
     txn::LockTable* locks_ = nullptr;
 
@@ -4346,8 +4502,8 @@ private:
     const stats::CabinOptimizer* cabin_controller_ = nullptr;
     const exec::CabinOptimizerExecutor* cabin_executor_ = nullptr;
 
-    // This core's reactor, set_scheduler_view(); null off a reactor.
-    const sched::Scheduler* scheduler_view_ = nullptr;
+    // This core's reactor, set_scheduler(); null off a reactor.
+    sched::Scheduler* scheduler_ = nullptr;
 
     // Statement shipping and cross-owner 2PC retired (AT-S6); their history
     // is at cf889b63.
@@ -4383,6 +4539,11 @@ private:
     // The write slice's age (`WalkSlice`'s comment says why it is here and
     // why last).
     mutable exec::SliceClock write_slice_clock_;
+    // The var-heap pages a write's rows read their vectors from and its slice
+    // has not counted yet (TYPE-AC-001, R8); a key loop's, since its slice began.
+    mutable std::uint32_t write_vector_pages_ = 0;
+    // What a walk's finished leaf adds to its slice: itself and those pages.
+    std::uint32_t TakeWalkStep() noexcept { return 1 + std::exchange(write_vector_pages_, 0); }
 
     // **What a write's or a locking read's row walk judged** (FE-S1,
     // KG-217, KG-355): every row `WriteWalk::Qualify` was asked of - the

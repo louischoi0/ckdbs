@@ -123,7 +123,10 @@ struct ArmPin {
     // (`parser::PlanForm`'s values). A form is a met test, not a rank: the
     // ladder chooses within the class by its own rules, and a step whose
     // arm is of another form leaves the pin unmet - declined, never forced.
-    enum class Form : std::uint8_t { kAny, kPoint, kSet, kRange, kProbe, kIndexRange, kOrdered };
+    // **`kSkip` is the one arm the ladder never takes unasked** (PLAN-AG-001):
+    // an index entered without its leading column (`IndexProbe::skip_width`),
+    // whose cost hangs on how many values that column holds.
+    enum class Form : std::uint8_t { kAny, kPoint, kSet, kRange, kProbe, kIndexRange, kOrdered, kSkip };
     Arm arm = Arm::kLadder;
     bool forbid = false;
     // What a pin names: a pinned `kIndex`'s index, or a pinned `kCabin`'s
@@ -131,7 +134,14 @@ struct ArmPin {
     // arm, nor on a forbidden one.
     std::string name;
     Build build = Build::kLadder;
-    Form form = Form::kAny;  // last, so the three-field spelling reads as before
+    Form form = Form::kAny;  // after `build`, so the three-field spelling reads as before
+    // **`CAP n`** (PLAN-AG-001): the most descents a pinned `kIndex`'s step
+    // makes through its index, past which it walks the relation; 0, none. A
+    // bound on cost and never a fact about the data. Whether a step takes one
+    // is the compile's (`Step::Boxed::cap`): the driving step alone, never
+    // beside `kOrdered`, and on a heap under no `LIMIT` `[quiet-wrong]`. The
+    // fall is the plan, not a departure from it: no decline counts it.
+    std::uint32_t cap = 0;
 
     // Whether the relation's step is pinned at all - its arm, its build, or
     // both.
@@ -162,7 +172,8 @@ static_assert(static_cast<int>(ArmPin::Form::kAny) == static_cast<int>(parser::P
               static_cast<int>(ArmPin::Form::kRange) == static_cast<int>(parser::PlanForm::kRange) &&
               static_cast<int>(ArmPin::Form::kProbe) == static_cast<int>(parser::PlanForm::kProbe) &&
               static_cast<int>(ArmPin::Form::kIndexRange) == static_cast<int>(parser::PlanForm::kIndexRange) &&
-              static_cast<int>(ArmPin::Form::kOrdered) == static_cast<int>(parser::PlanForm::kOrdered));
+              static_cast<int>(ArmPin::Form::kOrdered) == static_cast<int>(parser::PlanForm::kOrdered) &&
+              static_cast<int>(ArmPin::Form::kSkip) == static_cast<int>(parser::PlanForm::kSkip));
 static_assert(static_cast<int>(ArmPin::Build::kLadder) == static_cast<int>(parser::PlanBuild::kLadder) &&
               static_cast<int>(ArmPin::Build::kOn) == static_cast<int>(parser::PlanBuild::kOn) &&
               static_cast<int>(ArmPin::Build::kOff) == static_cast<int>(parser::PlanBuild::kOff));
@@ -198,8 +209,9 @@ constexpr ArmPin::Arm ArmClassOf(AccessKind kind) noexcept {
 // line always reads back as a pin the same step meets. `kAny` for a Cabin,
 // a walk or an index union, which have no forms.
 inline ArmPin::Form FormOf(const Step& step) noexcept {
-    const bool ordered = step.emit_order == EmitOrder::kIndexKeyForward ||
-                         step.emit_order == EmitOrder::kIndexKeyBackward;
+    // On an index kind every order but `kAny` is a walk in the index's own.
+    const bool ordered = step.emit_order != EmitOrder::kAny;
+    if (SkipsLeadingColumn(step)) return ArmPin::Form::kSkip;
     switch (step.kind) {
         case AccessKind::kLookup:
             return step.key_set.has_value() ? ArmPin::Form::kSet : ArmPin::Form::kPoint;

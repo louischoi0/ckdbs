@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <functional>
 #include <optional>
@@ -10,6 +11,7 @@
 #include "kds/exec/budget.hpp"
 #include "kds/exec/bytes_fold.hpp"
 #include "kds/exec/chain_frame.hpp"
+#include "kds/exec/read_ahead.hpp"
 #include "kds/exec/step_chain.hpp"
 #include "kds/exec/trail_collector.hpp"
 #include "kds/exec/trail_replay.hpp"
@@ -53,6 +55,8 @@
 //      because a bound only one layer enforces is not a bound.
 
 namespace kds::exec {
+
+class OutputSort;  // exec/sort.hpp
 
 // Called once per output row, with the frame holding every bound relation.
 // Returning kStop ends the statement successfully - which is what `LIMIT`
@@ -108,6 +112,9 @@ struct StepStats {
     // one never does - and because it is the one page fetch on the decode
     // path that a row count does not imply.
     std::uint64_t spill_fetches = 0;
+    // The var-heap page reads of those that were vectors, a shared page once a
+    // value (PLAN-AF-001-R6).
+    std::uint64_t vector_pages = 0;
 
     // Pages this step demonstrably read (cabin-controller.md §II.2
     // S2 - the cost-benefit model's currency is page accesses, and this is
@@ -156,25 +163,24 @@ struct StepStats {
     // The gap between them is what the layer actually saved, and it has two
     // sources the third counter separates: a duplicate tuple key (maintenance is
     // append-only, so a key round trip leaves two entries naming one row)
-    // and `index_entries_filtered`, a row a **covered** column already
-    // disqualified.
-    //
-    // That last one is the only number that prices covering, and it prices
-    // it honestly: a covered column saves a base *descent*, never a base
-    // read, because visibility still requires the tuple (spec §7). So
-    // `index_entries_filtered` counts descents avoided and nothing else -
-    // one per row **every** entry of which the filter rejected (AT-S22: a
-    // row one entry rejects and another passes is resolved, and counts
-    // nothing here) - and if it is zero, a COVERING clause bought exactly
-    // the write cost it added.
+    // and `index_entries_filtered`, the entries whose own bytes - a key
+    // column past the bounds, or a covered one - failed a conjunct (spec §7).
+    // **One per entry, on every step, and so no count of rows**: a row with
+    // several entries counts each that fails, resolved by another or not
+    // (AT-S22). It bounds the descents avoided from above. What is saved is a
+    // *descent*, never a base read: visibility still requires the tuple.
     std::uint64_t index_entries_scanned = 0;
     std::uint64_t index_entries_filtered = 0;
     std::uint64_t index_rows_resolved = 0;
+
+    // The step's window (`read_ahead_pages`, `page.md` §12.1); zero with it off.
+    AheadCounts ahead;
     // The times the step walked its index between one pair of bounds: one
     // an opening of an equality or a range step, one a value of a key set
-    // (CU), and none where the step fell back to a walk of its relation -
+    // (CU), one a descent under `INDEX (SKIP)`, and none where the step fell back to a walk of its relation -
     // which `relation_opens` cannot tell from a use - but for an index
-    // union's, which read its indexes before it declined. Printed nowhere;
+    // union's and a capped step's, which read their index before they
+    // declined. Printed nowhere;
     // `sys.indexes`' `probes` and `ranges` are folded from it (DF-S3).
     std::uint64_t index_walks = 0;
 
@@ -257,6 +263,15 @@ struct ExecStats {
     // Not on `StepStats`, which every step of every statement pays for.
     std::vector<UnionBranchStats> union_branches;
     bool union_declined = false;
+    // The driving step's index asked for more than its plan's `CAP` (`CapOf`)
+    // or, under `INDEX (SKIP)` with none, than `kMaxSkipValues`, so the step
+    // walked its relation.
+    bool cap_declined = false;
+    // The leading values an `INDEX (SKIP)` step found.
+    std::uint64_t skip_values = 0;
+    // The distances computed, whatever read them (`ChainFrame::CountDistance`):
+    // the statement's and no step's, as a computed value is none's.
+    std::uint64_t distances = 0;
 
     // The step's counters, growing the vector as needed. Called on the hot
     // path, so it does not check anything a compiled chain guarantees, and
@@ -341,6 +356,9 @@ private:
 // There is deliberately no switch for index **maintenance**. An index that
 // stops being maintained is *wrong* rather than slow, and a config key that
 // can produce a wrong answer is not a config key.
+// `sorter` is the top-N `sink` offers its rows to, asked ahead of it where the
+// last step says what to ask (`Step::ask_columns`); null asks nothing and the
+// answer is the same.
 // The executor declares nothing to the lock family: a statement's relations
 // are declared at the bind (`step_compiler.hpp`, `PositionSink`, AT-S1), and
 // the per-page slice `IS` the outermost walk reported until CP-S2a left with
@@ -350,7 +368,7 @@ Status Execute(catalog::Catalog& catalog, storage::PageStore& store, const StepC
                const Budget& budget = Budget(), TrailCollector* trail = nullptr,
                const TrailReplay* replay = nullptr, stats::CabinStore* cabins = nullptr,
                const txn::Snapshot* snapshot = nullptr, bool indexes = true,
-               BytesFold* fold = nullptr);
+               BytesFold* fold = nullptr, OutputSort* sorter = nullptr);
 
 // **A statement's walk yields every `pages_per_slice` pages** (BA-S15,
 // BA-R12): the outermost walk, at the bottom of its page loop - its one
@@ -364,7 +382,9 @@ Status Execute(catalog::Catalog& catalog, storage::PageStore& store, const StepC
 // outermost index step yields too** (FA-S1), between two of the descents
 // that resolve its rows, counted by `descents_per_slice()`; its collection
 // of the range's entries is read whole first - but an index union's, which
-// yields between two walks and between two leaves (`index.md` §8b). **A slice
+// yields between two walks and between two leaves (`index.md` §8b), and a
+// step's a few rows can end, which collects by passes (IX8d), and a skip's,
+// which yields between two seeks or two leaves (IX8f). **A slice
 // ends at its time too** (FA-S2, `SlicePolicy::clock`).
 //
 // **The boundary is where a cancel is observed** (docs/spec/protocol.md §10):
@@ -449,9 +469,12 @@ struct SliceClock {
     }
     // Whether the slice is older than `SlicePolicy::kSliceTimeNs`, asked of
     // the clock at every `kPagesPerClockRead`th of the `done` pages or
-    // descents since the slice began.
-    bool Spent(const sched::Clock* clock, std::uint32_t done) noexcept {
-        if (clock == nullptr || done == 0 || done % SlicePolicy::kPagesPerClockRead != 0) {
+    // descents since the slice began. `step` is how many of them the last ask
+    // did not count: more than one where a row's vectors were read from pages
+    // of their own (R8 of TYPE-AC-001), which may step over that count.
+    bool Spent(const sched::Clock* clock, std::uint32_t done, std::uint32_t step = 1) noexcept {
+        constexpr std::uint32_t kEvery = SlicePolicy::kPagesPerClockRead;
+        if (clock == nullptr || done / kEvery == (done - std::min(step, done)) / kEvery) {
             return false;
         }
         const sched::MonoTimeNs now = clock->Now();
@@ -472,7 +495,8 @@ sched::Coro ExecuteAsync(catalog::Catalog& catalog, storage::PageStore& store,
                          const StepChain& chain, const RowSink& sink, ExecStats* stats,
                          const Budget& budget, TrailCollector* trail, const TrailReplay* replay,
                          stats::CabinStore* cabins, const txn::Snapshot* snapshot, bool indexes,
-                         const SlicePolicy& slice, BytesFold* fold = nullptr);
+                         const SlicePolicy& slice, BytesFold* fold = nullptr,
+                         OutputSort* sorter = nullptr);
 
 // Evaluates one step's whole conjunct list - ordinary predicates *and*
 // sub-chains - against a frame already holding that step's row. **The

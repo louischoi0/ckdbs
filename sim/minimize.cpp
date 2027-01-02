@@ -209,9 +209,11 @@ Status WriteCase(const std::string& path, const SimConfig& config, const SimPlan
         << (config.shapes ? "\tshapes=1" : "")
         // TYPE-AB-001: which refusals of a column step the stream can earn.
         << (config.conversions ? "\tconversions=1" : "")
+        << (config.vectors ? "\tvectors=1" : "")
         << (config.heap ? "\theap=1" : "")  // its lock table
         // WAL-AB-001: a case shrunk over a pooled log replays over one.
         << (config.pool_bodies ? "\tpool=1" : "")
+        << (config.warm ? "\twarm=1" : "")
         << (config.power_cut != PowerCut::kNone
                 ? std::string("\tpower-cut=") + PowerCutName(config.power_cut)
                 : std::string())
@@ -297,10 +299,14 @@ StatusOr<LoadedCase> ReadCase(const std::string& path) {
                     loaded.config.shapes = v == "1";
                 } else if (Field(f[i], "conversions=", v)) {
                     loaded.config.conversions = v == "1";
+                } else if (Field(f[i], "vectors=", v)) {
+                    loaded.config.vectors = v == "1";
                 } else if (Field(f[i], "heap=", v)) {
                     loaded.config.heap = v == "1";
                 } else if (Field(f[i], "pool=", v)) {
                     loaded.config.pool_bodies = v == "1";
+                } else if (Field(f[i], "warm=", v)) {
+                    loaded.config.warm = v == "1";
                 } else if (Field(f[i], "power-cut=", v)) {
                     const auto cut = ParsePowerCut(v);
                     if (!cut.has_value()) {

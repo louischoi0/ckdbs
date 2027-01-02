@@ -3,6 +3,7 @@
 #include "kds/sched/ash_sampler.hpp"
 
 #include "kds/server/restore.hpp"
+#include "kds/server/standby.hpp"
 #include "kds/server/volume_census.hpp"
 
 
@@ -12,11 +13,8 @@
 #include <algorithm>
 #include <cassert>
 #include <cctype>
-#include <cstring>
-#include <fstream>
 #include <charconv>
 #include <limits>
-#include <sstream>
 #include <thread>
 #include <utility>
 
@@ -37,30 +35,9 @@
 #include <openssl/rand.h>
 #endif
 
-#if KDS_WITH_TLS
-#include "kds/server/auth.hpp"
-#include "kds/server/tls_channel.hpp"
-#endif
+#include "kds/server/client_security.hpp"
 
 namespace kds::server {
-
-namespace {
-
-// PEM files are read whole at startup and never again: the TLS context
-// keeps its own copy of what it parsed, and a cert rotated on disk takes
-// effect at the next start, stated rather than discovered.
-StatusOr<std::string> ReadWholeFile(const std::string& path, const char* what) {
-    std::ifstream in(path);
-    if (!in) {
-        return Status::NotFound(std::string(what) + " '" + path +
-                                "' cannot be opened: " + std::strerror(errno));
-    }
-    std::ostringstream buf;
-    buf << in.rdbuf();
-    return buf.str();
-}
-
-}  // namespace
 
 std::string Expeditor::Config::LogPath() const {
     if (log_file.empty()) return {};                 // logging to a file disabled
@@ -71,7 +48,7 @@ std::string Expeditor::Config::LogPath() const {
 
 std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
     return {"data_file",  "port",     "listen_address", "wal_dir",  "archive_dir", "archive_command",
-            "archive_command_timeout_s",
+            "archive_command_timeout_s", "wal_seal_interval_s",
             "checkpoint_interval_ms", "checkpoint_backlog", "checkpoint_spread_percent", "checkpoint_publish",
             "checkpoint_backlog_pages", "checkpoint_skip_log_percent", "max_wal_size_mb",
             "checkpoint_wal_percent", "durability",
@@ -91,17 +68,18 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "cabin_max_entries_per_value", "cores",  "reactor_cpus",
             "aggregate_max_groups",  "aggregate_max_distinct", "sort_max_rows",
             "join_build_max_rows",   "scan_kernel",  "pass_emptied_leaves",
-            "join_order",  "statistics_update", "disk_queue",
+            "join_order",  "statistics_update", "disk_queue", "read_ahead_pages",
+            "warm_keys_per_second",
             "lock_wait_fault_net_ms",
             "plan_holder_max_plans", "plan_holder_ddl_per_minute",
             "max_locks_per_txn",     "tcp_keepalive_s",
-            "txn_lifetime_ceiling_ms", "statement_ceiling_ms",
+            "txn_lifetime_ceiling_ms", "statement_ceiling_ms", "advisory_lock_wait_ms",
             "max_connections", "reserved_admin_connections", "idle_session_timeout_s",
             "decay_half_life",
             "index_purge_driver",    "unlink_emptied_leaves", "reclaim_skip_ids",
             "latch_spin_us",         "lock_wake",             "leaf_division_cut",
             "wal_sync_gap_us",       "wal_pool_bodies",       "wal_update_delta",
-            "call_yields_to_durable_commit",
+            "call_yields_to_durable_commit", "varheap_reuse",
             "cabin_optimizer",       "cabin_optimizer_page_budget",
             "cabin_optimizer_theta_create_pct", "cabin_optimizer_theta_drop_pct",
             "cabin_optimizer_theta_swap_pct",   "cabin_optimizer_theta_extend_pct",
@@ -109,7 +87,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "cabin_optimizer_amort_windows", "cabin_optimizer_cooldown_half_lives",
             "cabin_optimizer_snapshot_interval_ms",
             "ash_enabled", "ash_interval_ms", "ash_ring_bytes_per_core", "ash_capture_arg_hash",
-            "volume_census_at_mount"};
+            "volume_census_at_mount", "standby_reads", "standby_promotable"};
 }
 
 stats::CabinOptimizerConfig Expeditor::Config::CabinOptimizerSettings() const {
@@ -270,6 +248,12 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         if (!file.Has(key)) return Status::OK();
         auto v = file.GetUint(key);
         if (!v.ok()) return v.status();
+        // Cast, a wider value would pass for its low bits.
+        if (!std::in_range<T>(v.value())) {
+            return Status::InvalidArgument(file.origin() + ": " + key + " " +
+                                           std::to_string(v.value()) + " is past " +
+                                           std::to_string(std::numeric_limits<T>::max()));
+        }
         out = static_cast<T>(v.value());
         return Status::OK();
     };
@@ -321,6 +305,22 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         return Status::InvalidArgument(file.origin() +
                                        ": archive_command_timeout_s bounds archive_command, "
                                        "which is not set; archive_dir's copy is not a command");
+    }
+    // The age a segment is sealed at for the archive (HA-AA-001-S2), 0 =
+    // none. With no archive a seal would buy nothing, so it is refused.
+    if (file.Has("wal_seal_interval_s")) {
+        auto v = file.GetUint("wal_seal_interval_s");
+        if (!v.ok()) return v.status();
+        auto ns = IntervalNs("wal_seal_interval_s", v.value(), 1'000'000'000ULL);
+        if (!ns.ok()) {
+            return Status::InvalidArgument(file.origin() + ": " + ns.status().message());
+        }
+        if (ns.value() != 0 && !archive.enabled()) {
+            return Status::InvalidArgument(file.origin() +
+                                           ": wal_seal_interval_s seals a segment so that the "
+                                           "archive takes it; set archive_dir or archive_command");
+        }
+        wal_seal_interval_ns = ns.value();
     }
     // The buffer pool's maximum (BE-R3): **required**. A file without it is
     // refused here rather than run with some pool the operator did not
@@ -403,6 +403,13 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
     }
     if (Status s = flag("waystone_recording", waystone_recording); !s.ok()) return s;
     if (Status s = flag("volume_census_at_mount", volume_census_at_mount); !s.ok()) return s;
+    if (Status s = flag("standby_promotable", standby_promotable); !s.ok()) return s;
+    bool standby_reads = false;
+    if (Status s = flag("standby_reads", standby_reads); !s.ok()) return s;
+    if (standby_reads) {
+        return Status::NotImplemented(file.origin() +
+                                      ": standby_reads = on: no standby answers a read yet");
+    }
     if (Status s = flag("ash_enabled", ash_enabled); !s.ok()) return s;
     if (Status s = flag("ash_capture_arg_hash", ash_capture_arg_hash); !s.ok()) return s;
     if (file.Has("ash_interval_ms")) {
@@ -473,6 +480,7 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
     if (Status s = number("sort_max_rows", sort_max_rows); !s.ok()) return s;
     if (Status s = flag("scan_kernel", scan_kernel); !s.ok()) return s;
     if (Status s = flag("pass_emptied_leaves", pass_emptied_leaves); !s.ok()) return s;
+    if (Status s = flag("varheap_reuse", varheap_reuse); !s.ok()) return s;
     if (file.Has("join_order")) {
         auto v = file.GetString("join_order");
         if (!v.ok()) return v.status();
@@ -503,6 +511,20 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
                                            v.value() + "'");
         }
         disk_queue_ring = v.value() == "ring";
+    }
+    if (Status s = number("read_ahead_pages", read_ahead_pages); !s.ok()) return s;
+    if (read_ahead_pages > storage::PageStore::kMaxReadAheadPages) {
+        return Status::InvalidArgument(
+            file.origin() + ": read_ahead_pages must be 0 (off) to " +
+            std::to_string(storage::PageStore::kMaxReadAheadPages) + ", not " +
+            std::to_string(read_ahead_pages));
+    }
+    if (Status s = number("warm_keys_per_second", warm_keys_per_second); !s.ok()) return s;
+    if (warm_keys_per_second > WarmRate::kMaxKeysPerSecond) {
+        return Status::InvalidArgument(
+            file.origin() + ": warm_keys_per_second must be 0 (off) to " +
+            std::to_string(WarmRate::kMaxKeysPerSecond) + ", not " +
+            std::to_string(warm_keys_per_second));
     }
     // 0 is the off-switch, not a refusal: no statement is refused by
     // this knob at any value. The semantics have one home, at
@@ -537,6 +559,22 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         if (!ns.ok()) return ns.status();
         txn_lifetime_ceiling_ns = ns.value();
     }
+    // After the ceiling, which bounds it whichever of the two the file sets.
+    std::optional<sched::MonoTimeNs> advisory = advisory_lock_wait_ns;
+    if (file.Has("advisory_lock_wait_ms")) {
+        auto v = file.GetUint("advisory_lock_wait_ms");
+        if (!v.ok()) return v.status();
+        auto ns = IntervalNs("advisory_lock_wait_ms", v.value(), 1'000'000ULL);
+        if (!ns.ok()) return ns.status();
+        advisory = ns.value();
+    }
+    if (advisory.has_value() && (*advisory == 0 || *advisory > txn_lifetime_ceiling_ns)) {
+        return Status::InvalidArgument(
+            "advisory_lock_wait_ms = " + std::to_string(*advisory / 1'000'000) +
+            " is outside [1, " + std::to_string(txn_lifetime_ceiling_ns / 1'000'000) +
+            "], the most being txn_lifetime_ceiling_ms (docs/spec/txn.md §5a)");
+    }
+    advisory_lock_wait_ns = advisory;
     if (file.Has("statement_ceiling_ms")) {
         auto v = file.GetUint("statement_ceiling_ms");
         if (!v.ok()) return v.status();
@@ -1020,12 +1058,7 @@ Expeditor::Expeditor(Config config, std::unique_ptr<storage::PageDevice> device,
                      std::unique_ptr<storage::DevicePageStore> store) noexcept
     : config_(std::move(config)), device_(std::move(device)), store_(std::move(store)) {}
 
-StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
-                                                     std::uint64_t now_unix_seconds) {
-    if (config.wal_dir.empty()) {
-        config.wal_dir = config.data_file + ".wal";
-    }
-
+Status Expeditor::CheckMachine(const Config& config) {
     // Checked here rather than in ApplyFile() because it is the one
     // validation that depends on the machine rather than on the value: a
     // config file is portable and a hardware core count is not, so the same
@@ -1052,6 +1085,19 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     if (Status s = CheckReactorCpus(config.reactor_cpus, config.cores, hardware_cores); !s.ok()) {
         return s;
     }
+    return Status::OK();
+}
+
+StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
+                                                     std::uint64_t now_unix_seconds) {
+    if (config.wal_dir.empty()) {
+        config.wal_dir = config.data_file + ".wal";
+    }
+
+    if (Status s = CheckMachine(config); !s.ok()) return s;
+    // Before the data file is opened: a mount of a standby's volume would undo
+    // and append where only following may (`standby.hpp`, `[quiet-wrong]`).
+    if (Status s = RefuseStandbyVolume(config.data_file); !s.ok()) return s;
 
     auto device = storage::FilePageDevice::Open(config.data_file);
     if (!device.ok()) return device.status();
@@ -1505,6 +1551,13 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                                   ? btree::LeafDivisionCut::kRun
                                   : btree::LeafDivisionCut::kMedian);
     expeditor->unit_stamps_.emplace(expeditor->config_.cores);
+    // `varheap_reuse`: off, neither is built, so no commit owes a value and no
+    // release notes a page or a slot.
+    if (expeditor->config_.varheap_reuse) {
+        expeditor->owed_values_.emplace(expeditor->config_.cores);
+        expeditor->varheap_reuse_.emplace(expeditor->config_.cores);
+        expeditor->store_->SetVarHeapReuse(&*expeditor->varheap_reuse_);
+    }
     // **The instance's lock table** (AO-S5), before the manager that takes
     // it. Sized by the instance's core count, so its partitions are latched
     // exactly where a second reactor can reach them and latchless at one
@@ -1529,6 +1582,9 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // (AT-S5e) - the instance's, every core's catalog asks it.
     expeditor->txn_manager_->SetSchemaWord(&expeditor->instance_words_.schema_word);
     expeditor->txn_manager_->SetUnitStamps(&*expeditor->unit_stamps_);
+    if (expeditor->owed_values_.has_value()) {
+        expeditor->txn_manager_->SetOwedValues(&*expeditor->owed_values_);
+    }
 
     expeditor->dispatcher_.emplace(
         expeditor->database_->superblock, expeditor->database_->catalog, *expeditor->store_,
@@ -1926,6 +1982,7 @@ OptimizerSurface Expeditor::Optimizer() {
     surface.index_stats = &index_stats_;
     surface.access_stats = &*access_stats_;
     surface.column_statistics = &column_statistics_;
+    surface.warm_counters = &warm_counters_;
     surface.cabin_optimizer_on = &cabin_optimizer_on_;
     if (cabin_controller_) surface.view_board = &cabin_view_board_;
     return surface;
@@ -2057,10 +2114,6 @@ void Expeditor::BroadcastShutdown() {
 // view of the reactor and detaches the listeners.
 struct Expeditor::ServeRuntime {
     std::optional<sched::EpollIoBackend> io_backend;
-#if KDS_WITH_TLS
-    std::optional<TlsContext> tls_context;
-    std::optional<FileCredentialStore> credentials;
-#endif
     // §10's registry, before the listeners so it outlives every session
     // registered in it (BA-S15).
     CancelRegistry cancels;
@@ -2068,7 +2121,7 @@ struct Expeditor::ServeRuntime {
     std::optional<TcpServer> text_listener;
     std::optional<KwpLoadServer> kwp_listener;
     std::optional<sched::Scheduler> scheduler;
-    // The dispatcher holding a view of `scheduler` (`set_scheduler_view`,
+    // The dispatcher holding a view of `scheduler` (`set_scheduler`,
     // `SHOW META`'s group-accounting block), or null. Withdrawn by the
     // destructor below, before any member - the reactor it names included -
     // is destroyed.
@@ -2083,7 +2136,7 @@ struct Expeditor::ServeRuntime {
     // (`~Expeditor`) unwind this struct without the tail, so it detaches
     // here too. Idempotent, so the tail's explicit detach still stands.
     ~ServeRuntime() {
-        if (scheduler_view_of != nullptr) scheduler_view_of->set_scheduler_view(nullptr);
+        if (scheduler_view_of != nullptr) scheduler_view_of->set_scheduler(nullptr);
         if (listener.has_value()) listener->Detach();
         if (text_listener.has_value()) text_listener->Detach();
         if (kwp_listener.has_value()) kwp_listener->Detach();
@@ -2120,6 +2173,34 @@ Expeditor::~Expeditor() {
 Status Expeditor::Serve() {
     if (Status s = Start(); !s.ok()) return s;
     return RunUntilStopped();
+}
+
+void Expeditor::ArmOwedRelease(sched::Scheduler& scheduler, sched::MonoTimeNs after) {
+    scheduler.SubmitAt(clock_.Now() + after, [this, &scheduler] { OwedReleaseTick(scheduler); });
+}
+
+// One step of `CommandDispatcher::StepOwedRelease` (`txn/owed_values.hpp`,
+// `storage/varheap_reuse.hpp`, `heap-and-tuple.md` §3.4a to §3.4d), a timer of core
+// 0's, its next by `txn::ReleaseCadence`. What the steps do not keep up with is a
+// relation's growth. Where nothing is owed, or what is waits on an old reader, the
+// step is a few uncontended latches every 10 ms.
+void Expeditor::OwedReleaseTick(sched::Scheduler& scheduler) {
+    constexpr std::uint32_t kValuesAStep = 4096;
+    auto stepped = dispatcher_->StepOwedRelease(kValuesAStep);
+    // Said once a failure, not once a tick: one that lasts keeps its values and
+    // is met again at each.
+    std::string message = stepped.ok() ? std::string() : stepped.status().message();
+    if (!stepped.ok() && message != owed_release_failure_ && logger_->enabled(LogLevel::kWarn)) {
+        logger_->Warn("varheap", "superseded value release or page set-back step failed: " + message);
+    }
+    owed_release_failure_ = std::move(message);
+
+    const txn::OwedValues::Counters owed = owed_values_->counters();
+    const varheap::PageReuse::Counters reuse = varheap_reuse_->counters();
+    const std::uint64_t moved = owed.noted.values + owed.released.values + reuse.slots_noted +
+                                reuse.noted + reuse.set_back;
+    ArmOwedRelease(scheduler,
+                   owed_release_cadence_.After(moved, stepped.ok() && stepped.value()));
 }
 
 Status Expeditor::Start() {
@@ -2181,61 +2262,21 @@ Status Expeditor::Start() {
         io_backend.emplace(std::move(opened.value()));
     }
 
-    // The TLS context, built before the port binds so a bad certificate
-    // refuses to serve rather than serving briefly and failing per
-    // connection. Declared before the listener - stricter than the
-    // channel requires (a channel keeps its OpenSSL state alive on its
-    // own, tls_channel.hpp), but keeping the context up for the server's
-    // whole life makes the ownership story one sentence.
-#if KDS_WITH_TLS
-    auto& tls_context = live.tls_context;
-#endif
+    // The TLS context and the credential store, built before the port binds
+    // so a bad certificate or users file refuses to serve
+    // (`client_security.hpp`). Each connection's channel and gate share them.
+    auto security = LoadClientSecurity({config_.tls, config_.tls_cert_file, config_.tls_key_file,
+                                        config_.auth_scram, config_.users_file});
+    if (!security.ok()) return security.status();
     if (config_.tls) {
-#if KDS_WITH_TLS
-        auto cert_pem = ReadWholeFile(config_.tls_cert_file, "tls_cert_file");
-        if (!cert_pem.ok()) return cert_pem.status();
-        auto key_pem = ReadWholeFile(config_.tls_key_file, "tls_key_file");
-        if (!key_pem.ok()) return key_pem.status();
-        auto ctx = TlsContext::NewServer(cert_pem.value(), key_pem.value());
-        if (!ctx.ok()) return ctx.status();
-        tls_context.emplace(std::move(ctx.value()));
         logger_->Info("server", "TLS on: every connection on port " +
                                     std::to_string(config_.port) +
                                     " must open with a TLS 1.3 handshake");
-#else
-        return Status::NotImplemented(
-            "tls = on, but this server was built without TLS (KDS_WITH_TLS=OFF); "
-            "rebuild with OpenSSL or turn the key off");
-#endif
     }
-
-    // The credential store, same lifetime story as the TLS context: built
-    // before the port binds so a bad users file refuses to serve, alive
-    // until every connection's gate is gone.
-#if KDS_WITH_TLS
-    auto& credentials = live.credentials;
-#endif
     if (config_.auth_scram) {
-#if KDS_WITH_TLS
-        auto store = FileCredentialStore::Load(config_.users_file);
-        if (!store.ok()) return store.status();
-        if (store.value().size() == 0) {
-            // An empty users file with auth on is a server nobody can
-            // reach - almost certainly a provisioning step that never
-            // ran, so it refuses loudly rather than starting uselessly.
-            return Status::InvalidArgument("auth = scram, but users file '" +
-                                           config_.users_file +
-                                           "' holds no users; provision one with --add-user");
-        }
-        credentials.emplace(std::move(store.value()));
         logger_->Info("server", "auth on: SCRAM-SHA-256, " +
-                                    std::to_string(credentials->size()) + " user(s) from " +
+                                    std::to_string(security.value().users) + " user(s) from " +
                                     config_.users_file);
-#else
-        return Status::NotImplemented(
-            "auth = scram, but this server was built without KDS_WITH_TLS; "
-            "rebuild with OpenSSL or turn the key off");
-#endif
     }
 
     // **Every core listens on the port** (AT-S8, AT-R12, D19's mark): a
@@ -2291,15 +2332,9 @@ Status Expeditor::Start() {
     connection_limits_.reserved_admin_connections = config_.ReservedAdminConnections();
     client_setup.limits = &connection_limits_;
     client_setup.idle_session_timeout_ns = config_.idle_session_timeout_ns;
+    client_setup.channel = security.value().channel;
+    client_setup.auth = security.value().gate;
 #if KDS_WITH_TLS
-    if (tls_context.has_value()) {
-        client_setup.channel = [ctx = &*tls_context] { return ctx->NewChannel(); };
-    }
-    if (credentials.has_value()) {
-        client_setup.auth = [store = &*credentials] {
-            return std::make_unique<ScramAuthGate>(store);
-        };
-    }
     // **One identity source for every listener on the port.** A session id
     // minted from a per-listener counter is unique only within one core -
     // and the kernel decides which core a client lands on. The RNG SCRAM's
@@ -2366,7 +2401,7 @@ Status Expeditor::Start() {
     if (optimizer_signals_) scheduler.ash().set_wait_sink(&*optimizer_signals_);
     // `SHOW META`'s group-accounting block on core 0 (sched.md §4), cleared
     // on every exit by `~ServeRuntime`.
-    dispatcher_->set_scheduler_view(&scheduler);
+    dispatcher_->set_scheduler(&scheduler);
     live.scheduler_view_of = &*dispatcher_;
     dispatcher_->set_connection_limits(&connection_limits_);
 
@@ -2408,7 +2443,9 @@ Status Expeditor::Start() {
                                        std::to_string(storage::ThreadDiskQueue::kPageReadThreads) +
                                        " threads");
     }
+    warm_counters_.rate.Set(config_.warm_keys_per_second);
     dispatcher_->set_disk_queue(ActiveDiskQueue());
+    store_->SetReadAhead(config_.read_ahead_pages);
     // Gate 1's word for core 0 (`sched/unit_stamps.hpp`), before any task is
     // submitted on it.
     scheduler.AttachUnitStamps(&*unit_stamps_, /*core=*/0);
@@ -2609,6 +2646,7 @@ Status Expeditor::Start() {
                                           [this] { return PersistTrxIdCeiling(); },
                                           StagedTrxIdCeiling(), &trx_id_lead_};
             core_config.unit_stamps = &*unit_stamps_;
+            core_config.owed_values = owed_values_.has_value() ? &*owed_values_ : nullptr;
             core_config.pending_leaves = PendingLeavesSource();
 
             auto core = CoreRuntime::Open(core_config, *device_, clock_, &*logger_);
@@ -2854,6 +2892,10 @@ Status Expeditor::Start() {
         }
     });
 
+    // **The superseded values' release, and the freed slots and emptied pages
+    // offered again** (VHEAP-AA-001; `OwedReleaseTick`).
+    if (owed_values_.has_value()) ArmOwedRelease(scheduler, txn::ReleaseCadence::kIdleNs);
+
     // **The unasked index purge** (DW; `exec/index_purge_driver.hpp`,
     // `index.md` §2.3), only where `index_purge_driver` built the driver:
     // the relations' write counts offered once a second, and one slice of
@@ -2908,6 +2950,36 @@ Status Expeditor::Start() {
     // An open backup with nothing running past `kAbandonNs` is ended (BR-S2).
     constexpr sched::MonoTimeNs kBackupTickNs = 1'000'000'000;  // 1 s
     scheduler.SubmitEvery(kBackupTickNs, [this] { backup_->ExpireIfAbandoned(); });
+
+    // **The seal at an age** (HA-AA-001-S2, `wal/seal_age.hpp`), only where
+    // `wal_seal_interval_s` asks for it: two atomics a tick, and a roll when
+    // the segment is due.
+    if (config_.wal_seal_interval_ns > 0 && archiver_) {
+        constexpr sched::MonoTimeNs kSealAgeTickNs = 100'000'000;  // 100 ms
+        seal_age_.emplace(config_.wal_seal_interval_ns, kSealAgeTickNs, wal::kDefaultSegmentSize,
+                          wal_->appended_lsn(), clock_.Now());
+        scheduler.SubmitEvery(kSealAgeTickNs, [this] {
+            const wal::Lsn appended = wal_->appended_lsn();
+            const wal::SealAge::Ask ask =
+                seal_age_->Look(clock_.Now(), appended, visibility_->CommitCeiling());
+            const std::uint64_t segment = seal_age_->segment();
+            if (ask == wal::SealAge::Ask::kPrepare) wal_->stream()->PrepareNext(segment);
+            // **Not ahead of the archive**: a segment waits its turn there,
+            // so sealed behind a backlog it would arrive no sooner, and an
+            // archive that is down would be owed 64 MiB an interval more.
+            if (ask != wal::SealAge::Ask::kSeal || archiver_->next_segment() < segment) return;
+            auto sealed = wal_->SealAndRoll(segment);
+            if (sealed.ok() && sealed.value()) archiver_->NoteAgeSeal();
+            // Once: a roll that failed has stopped the log for good.
+            if (!sealed.ok() && !std::exchange(seal_failed_, true)) {
+                logger_->Error("wal", "a segment due at wal_seal_interval_s was not sealed: " +
+                                          sealed.status().message());
+            }
+        });
+        logger_->Info("expeditor",
+                      "a segment holding a commit is sealed for the archive at " +
+                          std::to_string(config_.wal_seal_interval_ns / 1'000'000'000) + " s");
+    }
 
     scheduler.SubmitEvery(kWritebackIntervalNs, [this] {
         // The delete-mark purge (BP-H11): a predicate and a return unless a

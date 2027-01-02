@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
@@ -36,6 +37,13 @@
 // its own** (TMPL-AA-001-S3): the parse keeps the expression apart and a
 // `kParam` in its place, at its operator's byte, whose ordinal follows the
 // holes'; `Bind` computes it from the holes and binds it behind them.
+//
+// **A vector is the one value a hole takes in two forms** (TYPE-AC-001-S2): as
+// its literal, and - where the hole is a whole value a write gives a column, a
+// VALUES row's or a SET's (`TakesBytes`) - as the bytes that literal parses to,
+// admitted by the one gate (`exec::AdmitVector`). **The value is still its
+// literal to every reader** `[quiet-wrong]`: a column that is no vector is given
+// its text (`exec::SpellBoundVector`), and so is an argument (`arguments()`).
 //
 // **Kept only where the two can be shown to agree**, and otherwise not kept,
 // so the statement runs its substituted text exactly as before:
@@ -85,7 +93,8 @@ namespace kds::parser {
 // lexes: an integer (`kInt`, its digits as written in `raw_int_text`), a
 // numeric with a point (`kStr` holding its spelling, `bare_numeric`), or a
 // string (`kStr`, the value without quotes - a quote included, which no
-// literal can spell).
+// literal can spell). A vector's string may be held as its bytes, `kVector`,
+// where the hole takes them (`KeptParse::TakesBytes`).
 struct HoleValue {
     AstValue value;
     bool bare_numeric = false;
@@ -143,6 +152,11 @@ public:
     // its `arg_hash` is of the text with its holes, and no bind's.
     const Fingerprint& fingerprint() const noexcept { return fingerprint_; }
 
+    // Whether `hole` is a whole value an `INSERT`'s VALUES row or an `UPDATE`'s
+    // SET gives its column, so a vector may be bound there as its bytes (above).
+    // Not under `ON CONFLICT DO UPDATE`, whose statement is run filled.
+    bool TakesBytes(std::size_t hole) const noexcept { return takes_bytes_[hole]; }
+
     // Each hole's `?` byte, by hole ordinal.
     const std::vector<std::uint32_t>& hole_offsets() const noexcept { return hole_offsets_; }
 
@@ -179,6 +193,7 @@ private:
     std::vector<std::shared_ptr<const Expr>> computed_;  // over the holes alone
     std::vector<std::uint32_t> hole_offsets_;
     std::vector<std::uint32_t> value_offsets_;
+    std::vector<bool> takes_bytes_;
     Fingerprint fingerprint_;
     // `ArgumentsOf` of the text, owned: inline literals as written, holes
     // `kUnbound`, in token order.
@@ -208,8 +223,8 @@ struct BoundStatement {
 
     // The text the dispatch is handed and the dispatcher matches against
     // (`CommandDispatcher::KeptFor`): the substituted text, a value with no
-    // spelling left as its `?` - which a form that reads the text again then
-    // refuses by name (`Parser::ParseValue`).
+    // spelling, or a vector held as its bytes, left as its `?` - which a form
+    // that reads the text again then refuses by name (`Parser::ParseValue`).
     std::string text;
     // The substituted text's fingerprint (above), its `arg_hash` folded at
     // the call: a write's shape ids are `KeptParse::fingerprint`'s, and it
@@ -246,6 +261,7 @@ private:
     // `arguments()`'s. Mutable with no lock: a bound statement is its
     // session's, which runs one statement at a time on one core.
     mutable std::vector<StatementArgument> arguments_;
+    mutable std::deque<std::string> vector_texts_;  // what `arguments_` views of a `kVector`
 };
 
 // `kept` bound with one value per hole, in marker order; `text` is what the

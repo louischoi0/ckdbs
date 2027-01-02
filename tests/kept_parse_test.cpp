@@ -84,6 +84,8 @@ void D(std::ostream& o, const BoolExpr& b) {
 void D(std::ostream& o, const SelectItem& i) {
     o << "I(" << i.is_aggregate << static_cast<int>(i.func) << i.star_arg << i.distinct;
     D(o, i.column);
+    o << " " << i.alias;
+    if (i.call != nullptr) o << " " << i.call->text << i.call->call.constant->str_val;
     o << ")";
 }
 void D(std::ostream& o, const RelationRef& r) {
@@ -91,7 +93,8 @@ void D(std::ostream& o, const RelationRef& r) {
 }
 void D(std::ostream& o, const SelectStmt& s) {
     o << "Select(";
-    for (const ColumnName& c : s.projection) D(o, c);
+    for (const SelectItem& i : s.projection) D(o, i);
+    o << s.distances;
     D(o, s.from);
     for (const JoinClause& j : s.joins) {
         D(o, j.relation);
@@ -387,6 +390,10 @@ TEST(KeptParseTest, EachShapeOfTheExtraSetKeepsWhereTheHeaderSaysItDoes) {
                             "UPDATE t SET v = (SELECT MAX(w) FROM u WHERE k = 3) WHERE id = 1",
                             "INSERT INTO t SELECT * FROM u WHERE k = 1",
                             "SELECT * FROM t LIMIT 5",
+                            // A call's constant, wherever the call stands.
+                            "SELECT id, l2_distance(v, '[1]') FROM t WHERE id = 5",
+                            "SELECT id FROM t WHERE id = 5 ORDER BY l2_distance(v, '[1]')",
+                            "DELETE FROM t WHERE id = 5 AND l2_distance(v, '[1]') < 2",
                             // `CASE -5 WHEN` is the column `case` minus 5 to
                             // the grammar, `CASE ? WHEN` a simple CASE.
                             "UPDATE t SET v = CASE -5 WHEN 1 THEN 10 ELSE 20 END WHERE id = 1"}) {
@@ -503,6 +510,29 @@ TEST(KeptParseTest, AnUpdateFilledAgainIsItsBindsOwnCopy) {
         ASSERT_TRUE(bound.ok()) << sql;
         FilledUpdate none;
         EXPECT_EQ(bound.value()->FillUpdate(none), nullptr) << sql;
+    }
+}
+
+// A vector's bytes are taken where the hole is a column's whole value and
+// nowhere else, and what reads the argument reads its text.
+TEST(KeptParseTest, AVectorsBytesAreTakenOnlyWhereAWriteGivesAColumnTheHole) {
+    const std::vector<std::pair<std::string, std::vector<bool>>> cases = {
+        {"INSERT INTO t VALUES (?, ?), (1, ?)", {true, true, true}},
+        {"INSERT INTO t (v, id) VALUES (?, ?) RETURNING v", {true, true}},
+        {"INSERT INTO t VALUES (?, ?) ON CONFLICT DO NOTHING", {true, true}},
+        {"INSERT INTO t VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET v = ?", {false, false, false}},
+        {"UPDATE t SET v = ?, n = n + ? WHERE w = ?", {true, false, false}},
+        {"DELETE FROM t WHERE v = ?", {false}},
+        {"SELECT id FROM t WHERE v = ?", {false}},
+    };
+    for (const auto& [sql, want] : cases) {
+        const auto kept = KeptParse::Of(sql);
+        if (!kept.has_value()) {
+            ADD_FAILURE() << sql << " keeps no parse";
+            continue;
+        }
+        ASSERT_EQ(kept->holes(), want.size()) << sql;
+        for (std::size_t i = 0; i < want.size(); ++i) EXPECT_EQ(kept->TakesBytes(i), want[i]) << sql << i;
     }
 }
 

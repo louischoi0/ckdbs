@@ -314,7 +314,28 @@ StatusOr<Location> BtreeLookup(storage::PageStore& store, PageId root, std::uint
 //
 // The distinction from BtreeLookup is the whole point: a lookup answers
 // NotFound when the key is absent, and a range's low bound very often is.
-StatusOr<PageId> BtreeSeekLeaf(storage::PageStore& store, PageId root, std::uint64_t id);
+//
+// `access` is a read's: `kRead`, or `kHint` for a descent made so that a
+// later one finds its pages resident (`docs/spec/page.md` §12.3).
+StatusOr<PageId> BtreeSeekLeaf(storage::PageStore& store, PageId root, std::uint64_t id,
+                               storage::PageAccess access = storage::PageAccess::kRead);
+
+// **The first page on `id`'s path that is not in the pool** (IO-AF-001,
+// `docs/spec/page.md` §12.1): an inner page, or the leaf, named one level
+// above it. `kInvalidPageId` where every page of the path is resident, the tree
+// is one resident leaf, or a page does not read as the path's. `[low, end)` is
+// the keys the answer holds for, so a caller with sorted keys asks once a page.
+// Reads no device, fetches no leaf below the root and leaves no note.
+//
+// **A place to start a read and nothing else** `[quiet-wrong]`: no coverage is
+// checked, so the page may have been divided or freed since.
+struct ColdPage {
+    PageId page = kInvalidPageId;
+    bool leaf = false;  // named by a level-1 node; else what lies below is not known yet
+    std::uint64_t low = 0;
+    std::uint64_t end = 0;
+};
+ColdPage BtreeNameColdPage(storage::PageStore& store, PageId root, std::uint64_t id);
 
 // A leaf, fetched and held, with its id.
 struct HeldLeaf {

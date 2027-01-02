@@ -52,7 +52,7 @@ CoreRuntime::~CoreRuntime() {
     // below dispatches today, so this is the contract rather than a live
     // fix.
     if (dispatcher_.has_value()) {
-        dispatcher_->set_scheduler_view(nullptr);
+        dispatcher_->set_scheduler(nullptr);
     }
     // No `scheduler_.reset()` here: `scheduler_` is declared above every
     // borrower, so reverse-order destruction drops each of them first. The
@@ -263,6 +263,7 @@ StatusOr<std::unique_ptr<CoreRuntime>> CoreRuntime::Open(Config config,
     runtime->txn_manager_->SetSchemaWord(
         config.instance_words != nullptr ? &config.instance_words->schema_word : nullptr);
     runtime->txn_manager_->SetUnitStamps(config.unit_stamps);
+    runtime->txn_manager_->SetOwedValues(config.owed_values);
 
     // **The instance's Cabin store where one was handed** (AT-S7); this
     // core's own only where nobody did, which is a fixture.
@@ -308,7 +309,7 @@ StatusOr<std::unique_ptr<CoreRuntime>> CoreRuntime::Open(Config config,
     // reactor, and every core runs one. Set on the startup thread, before
     // this runtime's worker exists, so the reactor-local read rule holds.
     // `~CoreRuntime` nulls the view by hand before members are destroyed.
-    runtime->dispatcher_->set_scheduler_view(&*runtime->scheduler_);
+    runtime->dispatcher_->set_scheduler(&*runtime->scheduler_);
     // The catalog's one-writer rule, `PeerDdlRefused`, `SetCatalogReadOnly`
     // and the access batch retired (AT-S5, AT-S7); their history is at cf889b63.
 

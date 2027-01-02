@@ -1,7 +1,7 @@
 # Work order TXN-AC-001 - an advisory lock: a key an application names, asked for by a statement and held to the transaction's end
 
-Status: **WRITTEN 2026-12-29, not opened; amended the same day**
-(`raft-marks-2026-12-29.md` §2): `REPEATABLE READ` is served by this order,
+Status: **CLOSED 2026-12-31**, opened the same day, under auto gate (§4a); S0 to S5 landed. Written
+2026-12-29, amended the same day (`raft-marks-2026-12-29.md` §2): `REPEATABLE READ` is served by this order,
 by a view taken again at the grant (R13, Q6 marked). New letters in `TXN`
 (`docs/rules/rule-document-ids.md` rule 2.3). It builds on AO
 (`instructions/v3.0.0/workorder-ao-m2-lock-family.md`), whose table it adds
@@ -39,13 +39,13 @@ without it is not refused.
 The form proposed `[design]`:
 
 ```sql
-BEGIN;
-LOCK ADVISORY 1001, 42;                      -- exclusive, waits the default bound
--- LOCK ADVISORY 1001, 42 SHARED;
--- LOCK ADVISORY 1001, 42 WAIT 3000 MS;      -- waits 3 s at most
--- LOCK ADVISORY 1001, 42 IF AVAILABLE;      -- never waits; answers busy
+BEGIN
+LOCK ADVISORY 1001, 42                      -- exclusive, waits the default bound
+-- LOCK ADVISORY 1001, 42 SHARED
+-- LOCK ADVISORY 1001, 42 WAIT 3000 MS      -- waits 3 s at most
+-- LOCK ADVISORY 1001, 42 IF AVAILABLE      -- never waits; answers busy
 ...
-COMMIT;                                      -- released here, or at ROLLBACK
+COMMIT
 ```
 
 1. **A statement, not a function and not a frame.** KWP carries it as any
@@ -298,6 +298,35 @@ item is unmarked.**
 | Q10 | The reply's form | (a) R8's tags and count; (b) one row, `granted bool` | (a) |
 | Q11 | A view of held advisory locks | (a) in this order, if S0 finds none shows a held unit; (b) later | (a): "who holds it" has no other answer, `sys.lock_waits` shows waits only |
 
+## 4a. Marks
+
+Q6 is the operator's. None of the rest is: each is **CLA's proposal, adopted
+under auto gate (runner run 1798727988289)**, 2026-12-31, and is the operator's
+to change. "Census" is `txn-ac-001-s0-census.md`.
+
+| what | adopted in S0 |
+|---|---|
+| Q0 | (a): opened. The operator's standing word opened the run |
+| Q1, Q2 | (a), (a) |
+| Q3 `[quiet-wrong]` | (a): `IF AVAILABLE`, busy an answer. Its risk stands as the item states it and is the manual's to say (R12) |
+| Q4 | (a), 1,000 ms, `[provisional]` until S5: about 24 times C02's slowest p99.9 (census §8) |
+| Q5 | (a). `WAIT 0 MS` is refused `OutOfRange` naming `IF AVAILABLE`; the setting is held to `[1, txn_lifetime_ceiling_ms]` at boot |
+| Q6 `[operator]` | **its condition is met**: no reader of the view is left outside R13's fact, so the item does not return (census §3) |
+| Q7 to Q10 | (a) each |
+| Q11 | (a): no view shows a held unit (census §7) |
+| **H2's bound** `[quiet-wrong]` | a grant that adds a hold carries the published commit ceiling: the session's next statement waits for it under `READ COMMITTED`, the grant itself under `REPEATABLE READ`, which then mints in place (census §4) |
+| H5 and R6, amended | `IF AVAILABLE` never parks **for the key**; a grant under `REPEATABLE READ` may wait for commits in progress (census §4.3) |
+| H6, narrowed | a cycle through one of several `SHARED` holders is found when the holder first named lets go, or at the bound (census §5.3) |
+| R11, one exception | R13's fact is a byte stored per `REPEATABLE READ` statement (census §3) |
+
+Adopted in S5, **CLA's proposals under auto gate (runner run 1798737023713)**:
+
+| what | adopted in S5 |
+|---|---|
+| The close's method | `DEV-TMPFS`: what the milestone adds to a statement that asks for no advisory lock is CPU, and a sync's cost is not in question |
+| Q4 | 1,000 ms, no longer `[provisional]`: the bound moves no throughput, and a wait longer than it is `WAIT`'s to ask for. The manual states how long |
+| C01 and C02 with templates off | added to H4: there each statement passes the dispatcher by itself |
+
 ## 5. Stages
 
 | | stage | lands |
@@ -344,3 +373,214 @@ reads both levels; Q6 marked (d). Read for it: `StartStatement`
 (`src/txn/manager.cpp:186`) and `EnsureStatementBoundary`. **Not read**:
 every reader of a transaction's view, and whether any structure keeps the
 view `BEGIN` took - both S0's, and R13 stands on them.
+
+### S0 - the census, 2026-12-31
+
+On `wf-txn-ac-001` from `93590eb3e`: `txn-ac-001-s0-census.md`. No code changed.
+
+- [verified] R13 can be kept: every reader of an explicit transaction's view
+  stands behind `StartStatement`, and nobody else holds the view `BEGIN` took.
+  Q6 does not return to the operator.
+- [refuted] H2 of a bare grant, by reading, at both levels: another core's commit
+  marker can hold the snapshot ceiling below the previous holder's commit. The
+  bound that closes it is marked in §4a; S3's rig must fail without it first.
+- [hypothesis] H6 holds for a key held `EXCLUSIVE` or upgraded by two; a cycle
+  through a second `SHARED` holder waits for the first, or for the bound.
+- [error] §1.3's "after an error inside a transaction only `ROLLBACK` is
+  admitted" is true of a write's failure and not of a read's: R8's `failed` rows
+  are this statement's own act.
+- [error] An older defect found by the review: a load chunk can skip its statement
+  boundary (`docs/inflight/bugs/load-chunk-skips-its-statement-boundary.md`).
+  S3a mends it.
+- Reviewed by `critics-developer`: ten findings, all applied to the census. It
+  tried to falsify R13 and the commit order and could not.
+- **Suite: not executed**: no build input changed. Overhead not measured;
+  measured at the milestone's close. No measurement budget spent.
+
+### S1 - the unit, 2026-12-31
+
+On `wf-txn-ac-001` from `4ac1c75d2`. No statement asks for the unit yet.
+
+- [implemented] `LockUnit::kAdvisory` and `LockKey::Advisory(class, id)`: the
+  class widened with zeros, all 64 bits of the id, no interval (R2). R9 is
+  `LockHoldings::HoldsNoWriteUnit`, which leaves the unit out by name.
+  `sys.lock_waits` gains `advisory_class`, last; an advisory row's `rel_oid` is
+  NULL and it is counted into no relation (R10).
+- [verified] H1 at the table: 54 keys over both types' edges are held exclusive
+  at once at one core and at eight, each refused to a stranger by its own holder;
+  none meets a relation's own units with the class equal to its oid; eight
+  threads over two keys that differ in bit 63 never held one in conflicting
+  modes, upgrades included.
+- [verified] H3 at the table: a commit, an abort and a manager torn down leave no
+  entry and no edge. The session's ends are S2's and S3's.
+- [error] Found by the review and fixed: the view showed signed values under
+  `uint64` columns, so one negative id refused `ORDER BY key` for the whole view.
+  **`key` is now `int64`** for every unit, which changes its type on KWP; no
+  other unit's bound reaches bit 63.
+- Reviewed by `critics-developer`: the defect above, two cells sharpened, a
+  false comment, and spec text brought forward from S4 (`txn.md` §1 and §5,
+  `sys-views.md`, `sql.md`) - applied. Rejected: resting `Overlaps` on the empty
+  interval alone (census §1.1 has the name written beside it), and dropping the
+  cell's count assertion through the view.
+- Suite (`ctest -LE bs-nightly -j4`, Debug): 6738 passed, 2 skipped, 2 disabled,
+  0 failed. Overhead not measured; measured at the milestone's close.
+
+### S2 - the statement, 2026-12-31
+
+On `wf-txn-ac-001` from `001a1d53e`. The contract as built is `txn.md` §5a.
+
+- [implemented] `LOCK ADVISORY <class>, <id> [SHARED | EXCLUSIVE] [IF AVAILABLE]`
+  (R1, R3, R4, R8's first two rows), read by the lexer's tokens
+  (`exec/advisory_lock.hpp`); `readwrite` by `RequiredRole`; `UNLOCK ADVISORY`
+  refused `NotImplemented`. A malformed statement and R5's cases fail nothing; the
+  lock cap and a bare ask on a held key fail the transaction.
+- [verified] Bound and unbound KWP give the same tags and counts, the id's sign kept
+  to `INT64_MIN`; a template's body refuses the statement with no code added (Q8); a
+  busy or refused ask leaves no hold, no waiter and no edge.
+- **Refused until its stage**, CLA's proposal, adopted under auto gate (runner run
+  1798729554746): `WAIT <n> MS` is read and answered `NotImplemented` (S3), and so
+  is `REPEATABLE READ` (S3a), whose grant under `BEGIN`'s view is the wrong answer
+  R13 is for. Under `READ COMMITTED` H2's bound is S3's: **until then a grant does
+  not promise the previous holder's commit is seen**, and `txn.md` §5a says so.
+- Reviewed by `critics-developer`: no correctness bug. Applied: the routing and role
+  tests moved behind every other verb (R11), `LOCK` and `UNLOCK` a kind of their
+  own in `sys.statement_stats`, a wrong citation, two incomplete lists and two
+  sharpened cells. Left to S3: the range printed for a `WAIT` past `int64`.
+  Rejected: one home for two file-local token helpers, the tree's habit.
+- Suite (`ctest -LE bs-nightly -j4`, Debug): 6747 passed, 2 skipped, 2 disabled,
+  0 failed, 495 s. Overhead not measured; measured at the milestone's close.
+- **The group's tag (S0 to S2) is not made.** The runner's gate holds the tag
+  command, and KEY-AB-001's `v3.8.0`, due before it, is not made either; this
+  group's number follows that one. Both are the operator's to make.
+
+### S3 - the wait, 2026-12-31
+
+On `wf-txn-ac-001` from `1a2e64f4e`. The contract as built is `txn.md` §5a.
+
+- [implemented] A held key is waited for under the ask's own bound (R6): `WAIT <n>
+  MS`, else `advisory_lock_wait_ms` (1,000; `[1, txn_lifetime_ceiling_ms]` at boot,
+  the ceiling where unset and that is lower). The bound, a cycle and a cancel (R7)
+  each fail the transaction; the bound is a `timeout` row and logs no defect (R10).
+  `sys.advisory_locks` shows who holds a key and how many wait (Q11).
+- [verified] H2 under `READ COMMITTED`, at two cores: with the grant's bound left out
+  a read under the key answers 0 where the previous holder committed 5, on the
+  holder's core and on the marker's, waited or not, `SHARED` too; with it, 5. A
+  counter bumped 400 times under the key by four sessions on two cores, half
+  `strict` and half `relaxed`, lost no step.
+- [verified] H5, H6 for a key held `EXCLUSIVE` or upgraded by two, and H3's closed
+  connection, holding and waiting, and its cancel. Leaving out the cancel, the
+  edge or the rollback's skip each turns a cell red.
+- **CLA's proposals, adopted under auto gate (runner run 1798730919073)**: a further
+  `LOCK ADVISORY` in the transaction skips the head's wait as a `ROLLBACK` does,
+  since it takes no snapshot and would else wait outside the bound it names; a
+  `COMMIT` does not skip it; and the default gives way to a lower lifetime ceiling
+  rather than refusing the boot of a file that never named it.
+- [error] Found by the review and fixed: under `lock_wake = first`, a release landing
+  as the bound was reached left the next waiter unwoken. The window is between two
+  adjacent reads, and **no cell covers it**.
+- Reviewed by `critics-developer`: the defect above; two rig cells whose wait could
+  run out on a loaded host; the ceiling's default moved beside its neighbour -
+  applied. It could not falsify H2 on any entry path. Nothing rejected.
+- Suite (`ctest -LE bs-nightly -j4`, Debug): 6766 passed, 2 skipped, 2 disabled,
+  0 failed, 502 s. Overhead not measured; measured at the milestone's close.
+
+### S3a - REPEATABLE READ, 2026-12-31
+
+On `wf-txn-ac-001` from `0d6c9d075`. The contract as built is `txn.md` §5a.
+
+- [implemented] R13. The fact is `Transaction::view_used`, set in `StartStatement`'s
+  `REPEATABLE READ` branch; a grant that adds a hold waits for the snapshot ceiling
+  (`AwaitGrantView`; `Dispatch` spins, and publishes its own core's parked commits)
+  and then takes the view in place (`TransactionManager::RetakeView`), which refuses
+  a used one. An ask that would add a hold after a read or write is `InvalidArgument`
+  at byte 0, judged before the ask, and fails nothing.
+- [verified] H7: fifteen reads and writes, three DDL statements and a name resolved
+  while a DDL is open each close the transaction to a new lock; statements handed no
+  view do not. In a Debug build each reader of the view asserts the fact for a
+  transaction the session adopted, and no cell of the suite trips it.
+- [verified] H2 under `REPEATABLE READ`, two cores, with and without a wait, `SHARED`,
+  `IF AVAILABLE` and through `Dispatch`: the grant waits for another core's marker and
+  the read answers 5. Minted without the wait, or not minted, five cells go red. The
+  400-step counter runs with both levels on its one key and loses none.
+- [implemented] A load chunk takes its own statement boundary (`ExecuteInsert` stamps
+  its statement); its cell fails without it, on the view and not on an answer - the
+  `TxnConflict` the entry named as possible did not appear in the one shape tried. The
+  `bugs/` file is deleted; it reads at `0d6c9d075`.
+- [verified] A rename inside the transaction, as a declaration in the census's §3,
+  runs over latest state and reads no session view, so a lock may follow either.
+  `txn.md` names both.
+- Reviewed by `critics-developer`: no correctness bug, H2 and H7 not falsified.
+  Applied: five more statement kinds in the H7 cells, two wordings, one helper for two
+  refusal exits. **It also ran many suites in one process and met two failures**,
+  `IndexUnionModelTest.ItAnswersAsTheModel` and
+  `IndexWriteHoldTest.AWriteCountsTheRowsItsWalkJudged`; each passes in a process of its
+  own, which is how the suite runs them. Whether they predate this order is
+  **unverified**; S5 builds the opening commit and can ask it.
+- Suite (`ctest -LE bs-nightly -j4`, Debug): 6778 passed, 2 skipped, 2 disabled,
+  0 failed, 494 s. Overhead not measured; measured at the milestone's close.
+
+### S4 - the texts, 2026-12-31
+
+On `wf-txn-ac-001` from `495acbb24`. Documents, and one comment of `kds.conf.sample`.
+
+- [implemented] The statement in `manual/sql/sql.md` §5 with its errors in §8, and
+  R12 in `manual/client/client.md` §5, Q3's risk included; `protocol.md` §9 and §11,
+  `client-manual.md`, `sched.md`, `wait-events.md`, the milestone row of `CLAUDE.md`.
+  `txn.md`, `sys-views.md` and the settings' texts landed with S1 to S3a and were read
+  against the code again: nothing false found.
+- [verified] Every form run over KWP on a two-core server: grant, busy, the bound at
+  300 ms and at the default, each malformed form's byte, the wait to a holder's commit
+  read under `REPEATABLE READ`, bound parameters, and a holder past the lifetime
+  ceiling, whose next `LOCK ADVISORY` is refused while `PING` still answers.
+- [error] The SQL manual said a trailing `;` is ignored. `BEGIN;`, `COMMIT;`, `PING;`,
+  `SHOW ...;` and `SET ...;` are refused, and so is `COMMIT -- note`: the manual now
+  names them, and §0's example is written without either.
+- Reviewed by `critics-developer`: no false sentence about the engine's lock, and three
+  passages of the draft that led an application wrong, all rewritten: a fencing token
+  a holder could draw after losing the lock (it now asks for the key again before it
+  uses the token), "closes all four write skews" without `EXCLUSIVE`, and a contract that
+  left out `SHARED` and the work's own connection. Its other findings - ten false or
+  incomplete sentences and five lists - applied; nothing rejected.
+- **Not run**: the four write-skew shapes under an advisory lock. The manual says so;
+  the claim rests on H2 and S3a's counter.
+- Suite (`ctest -LE bs-nightly -j4`, Debug): 6778 passed, 2 skipped, 2 disabled,
+  0 failed, 489 s. Overhead not measured; measured at the milestone's close.
+- **The group's tag (S3 to S4) is not made**, as S0 to S2's was not: the runner's gate
+  holds the tag command, and KEY-AB-001's `v3.8.0`, due before both, is not on
+  `origin` (highest there: `v3.7.11`). The operator's to make.
+
+### S5 - the close, 2026-12-31
+
+On `wf-txn-ac-001`, code at `9243e9461` (`v3.7.11-75-g9243e9461`) against `93590eb3e`:
+`bench/v3.7.11/results-txn-ac-001-close-v3.7.11-75-g9243e9461.md`, `DEV-TMPFS`.
+
+- [verified] H4. C01 +0.98 % and C02 +1.74 % in throughput with templates, +0.53 % and
+  +1.21 % without; none of 36 figures outside the opening commit's spread on the losing
+  side. A transaction that locks and reads logs the 64 B one that only reads does,
+  with no group commit in 2,000.
+- [measured] One key: no update lost in 96 cells. The ask is one round trip, 17 µs at p50.
+  With no work under the key, 8 sessions move 14,892 tps against 20,610 by `FOR UPDATE`,
+  which locks and reads in one trip.
+- [measured] Q4's bound costs no throughput and some sessions their turn: 32 sessions of
+  50 ms each under 1,000 ms leave at least 6 with nothing done in 10 s; under 10,000 ms
+  each finishes 7 or 8 (KG-555). The manual now says how long a `WAIT` should be.
+- [hypothesis] 32 sessions with no work swing between 2,877 and 9,213 tps, 18 to 59 % of
+  `FOR UPDATE`'s. The slow spells are in round trips that wait for no lock, and at equal
+  round trips `FOR UPDATE` was the slower in three pairs of three: the host's idle CPUs
+  are suspected, unproven (KG-555).
+- [verified] S3a's two failures in a shared process are the fixtures' and older than this
+  order: `IndexUnionModelTest`'s reproduces after `TemplateCarriageRigTest` alone (KG-549),
+  and PLAN-AG-001's log names both. The opening commit's tests were not built.
+- [error] `manual/client/client.md` said a `BEGIN` that writes nothing logs a commit record
+  and, under `strict`, syncs. It has not since EQ, but where it took a `FOR UPDATE`; corrected.
+- Reviewed by `critics-developer` twice. The driver, before its contended part ran: it left
+  out transactions still refused at a cell's end and lost rows of `sys.lock_waits`. The close:
+  the measurements stand; two manual rules were wrong (a long `WAIT` promises no turn; a
+  `COMMIT` that wrote nothing) and three conclusions stronger than the data (32 sessions,
+  C02's weight in H4, `FOR UPDATE`'s starvation). All applied; the corrected texts had no
+  third review.
+- **Suite: not run again**: no build input changed after S4's run, 6778 passed, 2 skipped,
+  2 disabled, 0 failed.
+- **Budget**: about 50 minutes of the close's 80.
+- **No tag is made.** The close's `z` tag, and the two groups' before it, wait on
+  KEY-AB-001's `v3.8.0`; the runner's gate holds the tag command. The operator's to make.

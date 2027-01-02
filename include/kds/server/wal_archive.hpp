@@ -69,6 +69,8 @@ struct ArchiveSettings {
     bool enabled() const noexcept { return !archive_dir.empty() || !archive_command.empty(); }
 };
 
+// A lineage as every archived name spells it.
+std::string LineageText(std::uint64_t lineage);
 // The archive name of `segment` under `lineage`.
 std::string ArchiveName(std::uint64_t lineage, std::uint64_t segment);
 
@@ -116,6 +118,9 @@ public:
     // The last failure's text, empty while archiving keeps up.
     std::string last_error() const;
 
+    // Counts a segment sealed for its age (`wal/seal_age.hpp`). Core 0's.
+    void NoteAgeSeal() noexcept { age_seals_.fetch_add(1, std::memory_order_relaxed); }
+
     void AppendMeta(std::ostream& os) const;
 
     // `[provisional]`: free WAL-filesystem space, in segments, below which a
@@ -137,6 +142,7 @@ private:
     std::atomic<bool> blocking_{false};
     std::atomic<std::uint64_t> archived_{0};
     std::atomic<std::uint64_t> failures_{0};
+    std::atomic<std::uint64_t> age_seals_{0};
     // A running archive_command's pid; **negative when the command leads
     // its own process group** (a bounded one), so `kill(child_, ...)` reaches
     // the group and `Stop` need not know which it was.

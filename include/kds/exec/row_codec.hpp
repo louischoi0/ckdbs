@@ -109,7 +109,7 @@ struct AppendedSpill {
     // no chain walk reaches.
     PageId created_page_id = kInvalidPageId;
     PageId linked_page_id = kInvalidPageId;
-
+    varheap::SlotUse use = varheap::SlotUse::kNew;
 };
 
 // Where EncodeRow() puts a value that does not fit inline: one relation's
@@ -141,6 +141,10 @@ struct VarHeapSink {
     // holds the leaf and asks for the var-heap page to resolve the spill -
     // two cores deadlocked on page latches that never time out.
     const std::function<Status(const AppendedSpill&)>* on_append = nullptr;
+    // Whether a spill may take a released slot or a var-heap page set back
+    // (`varheap::ChainAppend`).
+    // `[quiet-wrong]` Only with an `on_append` that logs under a transaction.
+    bool reuse = false;
 
     bool usable() const noexcept { return store != nullptr && root != kInvalidPageId; }
 };
@@ -151,6 +155,20 @@ struct VarHeapSink {
 // pending list exists.
 Status ResolveSpills(storage::PageStore& store, const std::vector<PendingSpill>& spills,
                      std::span<parser::AstValue> out);
+
+// The var-heap pages `spills` read for a vector column, which a walk's slice
+// counts beside its own (TYPE-AC-001, R8). Another type's are not counted.
+// Inline: every walk asks it of every row, and most rows spill nothing (R9).
+inline std::uint32_t VectorPagesRead(const catalog::Schema& schema,
+                                     const std::vector<PendingSpill>& spills) noexcept {
+    std::size_t pages = 0;
+    for (const PendingSpill& spill : spills) {
+        if (schema.columns[spill.column].type_val == catalog::kTypeValVector) {
+            pages += varheap::ChunkCount(spill.len);
+        }
+    }
+    return static_cast<std::uint32_t>(pages);
+}
 
 // "Decode everything", spelled where the decoders live rather than where
 // the compiler does: `Step::kAllColumns` is the same value, and a
@@ -164,10 +182,11 @@ inline constexpr std::uint64_t kAllColumnsMask = ~std::uint64_t{0};
 // no hook decodes only the columns its SET expressions read and fills every
 // other slot with this, so an expression the mask missed is refused
 // `Corruption` by the SET evaluator rather than handed a default value. A
-// hook (Cabin, index, assertion) never sees one, because a relation with any
-// of them decodes whole, and the encoder never does since BN-R3 encodes only
-// the assigned values. A `kParam`, because no other one reaches a decoded
-// row since declared patterns were withdrawn.
+// hook (Cabin, index, assertion) never reads one, because a relation with any
+// of them decodes every column but a vector, which none of them reads, and the
+// encoder never does since BN-R3 encodes only the assigned values. A `kParam`,
+// because no other one reaches a decoded row since declared patterns were
+// withdrawn.
 inline const parser::AstValue kUndecoded = [] {
     parser::AstValue v;
     v.type = parser::ValueType::kParam;
@@ -228,6 +247,12 @@ Status DecodeAndResolve(storage::PageStore& store, const catalog::Schema& schema
 // rows than exist - the failure `docs/spec/cabin.md` §5 calls invisible.
 Status CoerceLiteralToColumn(const catalog::SysColumnRow& col, parser::AstValue& value);
 
+// `[quiet-wrong]` A vector bound as its bytes (`parser::KeptParse::TakesBytes`)
+// is its literal to a column of any other type: the value made that text, which
+// the column then takes or refuses as it does the literal. Asked where a bound
+// value first meets its column, before anything else reads it.
+void SpellBoundVector(std::uint32_t type_val, parser::AstValue& value);
+
 // Writes one column's value into `cell`, which is exactly that column's
 // width in the relation's fixed row (catalog::RowLayout) and zero. Nothing
 // here appends or decides a size: the size was decided by the schema. A NULL
@@ -252,7 +277,8 @@ Status CheckIntegerLiteralFits(const catalog::SysColumnRow& col, const parser::A
 // one family, compared by value - and a `CAST` crosses families only where
 // `set_expr`'s table admits it.
 enum class TypeFamily : std::uint8_t {
-    kInt, kDec, kText, kDate, kTimestamp, kBool, kUuid, kFloat, kInterval, kBytes, kOther
+    kInt, kDec, kText, kDate, kTimestamp, kBool, kUuid, kFloat, kInterval, kBytes, kVector,
+    kOther
 };
 TypeFamily TypeFamilyOf(std::uint32_t type_val);
 
@@ -262,15 +288,19 @@ TypeFamily TypeFamilyOf(std::uint32_t type_val);
 // refusal's byte, as its caller words one.
 Status Float64FoldNotBuilt(const std::string& label, const std::string& at);
 
-// `[quiet-wrong]` The refusal of an order between intervals (types.md §2e),
-// `what` naming the use. **Every place that puts values in an order asks for
-// it at its compile**: the comparison itself answers a bool and can refuse
-// nothing.
-Status IntervalHasNoOrder(const std::string& what, const std::string& at);
-// Whether a comparison `op` of values of `type_val` is that order. Asked before
-// the refusal's text is built: every compiled comparison asks it.
-constexpr bool OrdersIntervals(std::uint32_t type_val, parser::CompareOp op) {
-    return type_val == catalog::kTypeValInterval &&
+// `[quiet-wrong]` The refusal of an order between values of a type that has
+// none (`catalog::IsUnorderedType`: types.md §2e, TYPE-AC-001 §2.2), `what`
+// naming the use. **Every place that puts values in an order asks for it at its
+// compile**: the comparison itself answers a bool and can refuse nothing.
+Status HasNoOrder(std::uint32_t type_val, const std::string& what, const std::string& at);
+// `[quiet-wrong]` The refusal of a vector where a value is a key: a group, a
+// `DISTINCT`, a set operation, an index, a Cabin, an assertion.
+Status VectorIsNoKey(const std::string& what, const std::string& at);
+// Whether a comparison `op` of values of `type_val` is an order the type has
+// not. Asked before the refusal's text is built: every compiled comparison
+// asks it.
+constexpr bool OrdersTheUnordered(std::uint32_t type_val, parser::CompareOp op) {
+    return catalog::IsUnorderedType(type_val) &&
            (op == parser::CompareOp::kLt || op == parser::CompareOp::kLte ||
             op == parser::CompareOp::kGt || op == parser::CompareOp::kGte);
 }
@@ -471,8 +501,8 @@ bool CompareValues(std::uint32_t type_val, const parser::AstValue& lhs,
 //              int64 it is, as `CompareValues` does);
 //   kUint64    the cell against `ValueAsUint64(literal)`, unsigned;
 //   kWide      the 128-bit pair, high half signed and low half unsigned;
-//   kKeystone  column 0, as the 48-bit id `KeystoneIdOfPayload` reads -
-//              never as its 8-byte cell, whose top two bytes are not the id;
+//   kKeystone  column 0, as the id `KeystoneIdOfPayload` reads -
+//              never as its 8-byte cell, whose top 12 bits are not the id;
 //   kChar      a `char(N)` cell read back to its first NUL, as the decoder
 //              trims it, then bytes against the literal's;
 //   kVarchar   a `varchar` cell through `DecodeCell` only, and only when it

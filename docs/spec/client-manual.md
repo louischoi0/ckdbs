@@ -71,8 +71,8 @@ statement (`docs/spec/protocol.md` §10):
 
 | Role | May run |
 |---|---|
-| `readonly` | `SELECT`, `WITH`, `ANALYZE`, `SHOW *`, `DESCRIBE`, `PING`, `BEGIN`/`COMMIT`/`ROLLBACK`, `SET ISOLATION`, `SET DURABILITY`, `SET PRIORITY` (all but `TRANSACTIONAL`, which is `admin`'s), `USE`, `RESET SESSION` |
-| `readwrite` | everything above, plus `INSERT`, `UPDATE`, `DELETE` |
+| `readonly` | `SELECT`, `WARM`, `WITH`, `ANALYZE`, `SHOW *`, `DESCRIBE`, `PING`, `BEGIN`/`COMMIT`/`ROLLBACK`, `SET ISOLATION`, `SET DURABILITY`, `SET PRIORITY` (all but `TRANSACTIONAL`, which is `admin`'s), `USE`, `RESET SESSION` |
+| `readwrite` | everything above, plus `INSERT`, `UPDATE`, `DELETE`, `LOCK ADVISORY` |
 | `admin` | everything, including `CREATE`/`DROP`/`ALTER`, `STOP`, `SYNC`, `SET CABIN_OPTIMIZER`, `SET JOIN_ORDER`, `SET ASH`, `CREATE PLAN`, `ALTER PLAN`, `DROP PLAN` |
 
 **A user may also hold the `plan` capability**, written beside the role as
@@ -120,7 +120,9 @@ defaults → config file (`--config <path>`) → command-line flags.** See
 | `reserved_admin_connections` | — | `3` | Seats past `max_connections` for sessions authenticated as `admin`; in force only beside `max_connections` and `auth = scram`, and refused at startup where named without either. |
 | `idle_session_timeout_s` | — | `0` | Seconds a connection may sit with no statement running, no transaction open and no portal held before the server tells it why (`RESOURCE_EXHAUSTED`, idle-session-timeout detail) and closes it; `0` is no timeout, `1`-`59` is refused. A `C_PING` is not activity. |
 | `max_locks_per_txn` | — | `65536` | The lock family's per-transaction entry budget (`docs/spec/txn.md` §5). |
-| `lock_wait_fault_net_ms` | — | `1000` | The longest a lock wait runs before it is refused `TxnConflict`; `0` refuses immediately. |
+| `lock_wait_fault_net_ms` | — | `1000` | The longest a lock wait other than `LOCK ADVISORY`'s runs before it is refused `TxnConflict`; `0` refuses immediately. |
+| `advisory_lock_wait_ms` | — | `1000` | The longest a `LOCK ADVISORY` with no `WAIT` of its own waits before it is refused `TxnConflict`; from `1` to `txn_lifetime_ceiling_ms`, whose value it takes where unset and that is lower (`docs/spec/txn.md` §5a). |
+| `warm_keys_per_second` | — | `0` | The most keys the instance's `WARM`s together may ask for in a second, `0` to `1000`, up to 128 at once after an idle time, the rest let go; `0` is off, and a `WARM` is then answered and does nothing (`docs/spec/page.md` §12.3). |
 | `ash_enabled` / `ash_interval_ms` / `ash_capture_arg_hash` / `ash_ring_bytes_per_core` | — | `on` / `1000` / `off` / `4194304` | The active-session sampler behind `sys.ash` (`docs/spec/sys-views.md` §6.7). The interval is 100-10000 ms and the ring 1-64 MiB; `SET ASH` changes the first three at runtime, the ring only on restart. |
 | `txn_lifetime_ceiling_ms` | — | `60000` | An explicit transaction older than this is rolled back at its listener's sweep; `0` is refused, there is no off-switch (`docs/spec/txn.md` §1). |
 | `tls` | — | `off` | Direct TLS 1.3 on the port above (`docs/spec/protocol.md` §1): every connection opens with a handshake, no plaintext fallback, no STARTTLS-style upgrade. Requires both file keys below; a server built with `-DKDS_WITH_TLS=OFF` refuses `on` naming the flag. |
@@ -287,8 +289,8 @@ client author has to know to write one.
   the description, a `UUID` is its 16 bytes in text order, a
   `FLOAT64` its 8 IEEE 754 bytes, an `INTERVAL` its microseconds (int64) and
   then its months (int32) in 16 - as a parameter in arithmetic, written
-  `CAST(? AS interval)`, and a `BYTEA` its bytes as they are, in a result and
-  as a parameter alike. Rendering them for a human is the client's job, and
+  `CAST(? AS interval)`, a `BYTEA` its bytes as they are, and a `VECTOR` its `float32`s little-endian with
+  N in the description's `type_mod`, each in a result and as a parameter alike. Rendering them for a human is the client's job, and
   `tools/kwp.py`'s `render_value` is the reference for how.
 - **Pipelining and errors:** a client may send `C_PARSE`/`C_BIND`/
   `C_EXECUTE` without waiting. After any `S_ERROR` the server **discards
@@ -325,9 +327,9 @@ These are the engine's own semantics, unchanged by the framing, and they
 hold on the debug port too (Appendix A gives the text spellings).
 
 - **`TXN_CONFLICT` with `retryable = 1` is the one error worth a retry
-  loop.** Another transaction wrote a row this one wanted; there is no lock
-  to wait on and no partial recovery, so the whole transaction is rolled
-  back and retried. **Every other code is not retryable**, and
+  loop.** Another transaction wrote a row this one wanted, or a wait for a
+  lock closed a cycle or reached its bound; there is no partial recovery, so
+  the whole transaction is rolled back and retried. **Every other code is not retryable**, and
   the bit is the compatibility surface: read the bit, not the message.
   After a conflict the session is in a failed transaction and answers only
   `C_TXN_ABORT` and `C_SYNC` until it is rolled back - except a
@@ -335,6 +337,10 @@ hold on the debug port too (Appendix A gives the text spellings).
   ASSERTION`, `CREATE TRANSITION` or an `ALTER TABLE` rename its relation
   fails nothing, and when the session's own transaction holds that
   relation, end the transaction, then re-issue the statement.
+- **`LOCK ADVISORY ... IF AVAILABLE` that finds the key held is a success**:
+  `S_COMPLETE` with the tag `LOCK ADVISORY BUSY` and `rows_affected = 0`,
+  against `LOCK ADVISORY` and 1 for a grant. A client library hands the count
+  to its caller. What an application owes: `manual/client/client.md` §5.
 - **`UNKNOWN_OUTCOME` means the statement may have run, and must not be
   retried.** The engine answers it to a commit whose record reached the
   log and whose sync then failed (`txn.md` §6): the log has stopped, so
@@ -355,7 +361,7 @@ hold on the debug port too (Appendix A gives the text spellings).
   both carry the byte position of what was declined, and neither is
   retryable. They differ in one thing, and it is the thing a client library
   wants: `UNSUPPORTED` is a form this engine's architecture cannot admit —
-  updating a tuple key, comparing two decimals of different width, a
+  updating `keyidentity`, comparing two decimals of different width, a
   subquery nested deeper than the engine's fixed limit — so **no later server answers
   it** and the statement must be rewritten. `NOT_IMPLEMENTED` is a form the
   design admits and this release has not built — outer joins, CTEs,
@@ -380,8 +386,9 @@ EL-Q2 (a)); the recipe's tests are the cells of
 `tests/el_token_recipe_rig_test.cpp`.
 
 ```sql
-CREATE TABLE tok (token char(16) PRIMARY KEY, state int64, result int64);
--- or: (token int64 PRIMARY KEY, ...), a named 48-bit tuple key
+CREATE TABLE tok (token char(16) PRIMARY KEY, state int64, result int64) HEAP;
+-- HEAP: a BTREE, which a table with no storage word is, refuses a string key
+-- or: (token int64 PRIMARY KEY, ...), a named 52-bit tuple key, on either
 
 -- the work, and every resend of it, with the request's token:
 BEGIN;

@@ -385,6 +385,88 @@ TEST_F(KwpLoadServerTest, AnAbortUnwindsAndAProtocolErrorKillsTheLoad) {
     client.join();
 }
 
+// KEY-AB-001-R3 `[quiet-wrong]`: a load places no row outside a key column's
+// `BITS`, and the chunk that names one dies whole.
+TEST_F(KwpLoadServerTest, ALoadPlacesNoRowOutsideAKeysBound) {
+    constexpr std::uint16_t kTextPort = 25731;
+    constexpr std::uint16_t kKwpPort = 25732;
+    ASSERT_EQ(dispatcher_
+                  ->Dispatch("CREATE TABLE t (a int64, b int64, PRIMARY KEY (a BITS 4, b BITS 4))")
+                  .response.substr(0, 7),
+              "CREATED");
+
+    auto text = TcpServer::Listen(kTextPort);
+    auto kwp = KwpLoadServer::Listen(kKwpPort);
+    ASSERT_TRUE(text.ok());
+    ASSERT_TRUE(kwp.ok());
+
+    std::thread client([&] {
+        StopGuard stop{kTextPort};
+        int fd = ConnectToLoopback(kKwpPort);
+        ASSERT_GE(fd, 0);
+        wire::FrameDecoder decoder;
+        ASSERT_TRUE(Handshake(fd, decoder));
+
+        const std::pair<std::int64_t, std::int64_t> inside[] = {{15, 15}, {0, 1}};
+        const std::pair<std::int64_t, std::int64_t> outside[] = {{1, 1}, {2, 16}};
+        const auto good = Begin(fd, decoder, "t");
+        ASSERT_TRUE(good.has_value());
+        SendFrame(fd, wire::ClientFrameType::kLoadChunk, Chunk(good->first, 0, inside));
+        auto ack = ReadFrame(fd, decoder);
+        ASSERT_TRUE(ack.has_value());
+        ASSERT_EQ(ack->type, static_cast<std::uint8_t>(wire::ServerFrameType::kLoadAck));
+        SendFrame(fd, wire::ClientFrameType::kLoadEnd, {});
+        ASSERT_TRUE(ReadFrame(fd, decoder).has_value());
+
+        const auto bad = Begin(fd, decoder, "t");
+        ASSERT_TRUE(bad.has_value());
+        SendFrame(fd, wire::ClientFrameType::kLoadChunk, Chunk(bad->first, 0, outside));
+        auto err = ReadFrame(fd, decoder);
+        ASSERT_TRUE(err.has_value());
+        ASSERT_EQ(err->type, static_cast<std::uint8_t>(wire::ServerFrameType::kError));
+        const std::string said(reinterpret_cast<const char*>(err->payload.data()),
+                               err->payload.size());
+        EXPECT_NE(said.find("primary key column 'b' is BITS 4"), std::string::npos) << said;
+        ::close(fd);
+
+        int text_fd = ConnectToLoopback(kTextPort);
+        ASSERT_GE(text_fd, 0);
+        EXPECT_EQ(SendAndReceiveLine(text_fd, "SELECT a, b FROM t"), "a,b\\n0,1\\n15,15");
+        ::close(text_fd);
+    });
+
+    RunReactor(text.value(), kwp.value());
+    client.join();
+}
+
+TEST_F(KwpLoadServerTest, AChunkTakesItsOwnBoundaryWhateverTheCoreRanBefore) {
+    // The boundary's latch is the core's: another session's statement leaves
+    // it set, and a chunk that trusted it ran under the view of the chunk
+    // before.
+    const auto ok = [&](Session* session, const std::string& sql) {
+        const std::string reply = dispatcher_->Dispatch(sql, session).response;
+        ASSERT_NE(reply.rfind("ERR", 0), 0u) << sql << ": " << reply;
+    };
+    Session load, other;
+    const auto chunk = [&](std::int64_t id) {
+        parser::InsertStmt stmt;
+        stmt.table_name = "c";
+        stmt.rows.push_back({Int(id), Int(1)});
+        const std::string reply = dispatcher_->ExecuteInsert(stmt, load).response;
+        EXPECT_EQ(reply.rfind("INSERTED", 0), 0u) << reply;
+        return load.transaction()->view_lsn();
+    };
+    ok(nullptr, "CREATE TABLE c (id int64, v int64)");
+    ok(&load, "BEGIN");
+    const auto first = chunk(6);
+    ok(nullptr, "INSERT INTO c VALUES (5, 0)");
+    ok(&other, "BEGIN");
+    ok(&other, "SELECT v FROM c");
+    EXPECT_GT(chunk(7), first) << "the chunk ran under the view of the one before";
+    ok(&load, "COMMIT");
+    ok(&other, "COMMIT");
+}
+
 TEST_F(KwpLoadServerTest, AFrameBeforeHelloIsRefusedAndClosed) {
     constexpr std::uint16_t kTextPort = 25715;
     constexpr std::uint16_t kKwpPort = 25716;
@@ -489,7 +571,7 @@ TEST_F(KwpLoadServerTest, EveryTypeLoadsAndOneChunkMixesNamedAndIssuedKeys) {
         dispatcher_
             ->Dispatch("CREATE TABLE t (id int64, a int8, b int16, c int32, d uint64, "
                        "e bool, f date, g timestamp, h decimal(10,2), i decimal(30,4), "
-                       "j char(4), k varchar, l uuid, m float64, o interval, p bytea(16), n int64 NULL)")
+                       "j char(4), k varchar, l uuid, m float64, o interval, p bytea(16), q vector(2) IN ROW, r vector(5) OUT OF ROW, n int64 NULL)")
             .response;
     ASSERT_EQ(created.rfind("CREATED", 0), 0u) << created;
     auto access = boot_->catalog.InitTableAccess(boot_->catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, "t").value());
@@ -509,7 +591,7 @@ TEST_F(KwpLoadServerTest, EveryTypeLoadsAndOneChunkMixesNamedAndIssuedKeys) {
         ASSERT_TRUE(Handshake(fd, decoder));
         const auto ready = Begin(fd, decoder, "t");
         ASSERT_TRUE(ready.has_value());
-        EXPECT_EQ(ready->second, 17u);
+        EXPECT_EQ(ready->second, 19u);
 
         // Row 1 takes an issued id, row 2 names 500, row 3 takes the next
         // issued one - above the named key, which moved the mark - and row 4
@@ -531,6 +613,11 @@ TEST_F(KwpLoadServerTest, EveryTypeLoadsAndOneChunkMixesNamedAndIssuedKeys) {
         parser::AstValue bytea;
         bytea.type = parser::ValueType::kBytes;
         bytea.str_val = std::string("\0'\xff", 3) + std::string(20, '\x01');  // past its cell
+        parser::AstValue pair;  // 1.5, and a negative zero, stored as zero
+        pair.type = parser::ValueType::kVector;
+        pair.str_val = std::string("\x00\x00\xc0\x3f\x00\x00\x00\x80", 8);
+        parser::AstValue five = pair;
+        five.str_val = pair.str_val + pair.str_val + pair.str_val.substr(0, 4);
         const auto row = [&](parser::AstValue tuple_key, std::int64_t tag) {
             return std::vector<parser::AstValue>{
                 std::move(tuple_key),       Int(-7),     Int(-300),       Int(70000),
@@ -538,6 +625,7 @@ TEST_F(KwpLoadServerTest, EveryTypeLoadsAndOneChunkMixesNamedAndIssuedKeys) {
                 Dec(-12345, 2),      DecWide(-1, -123456789, 4),
                 Str("ab"),           Str(std::string(100, 'x')),
                 uuid,                zero,       interval,         bytea,
+                pair,                five,
                 tag == 0 ? Null() : Int(tag)};
         };
         const auto chunk = Chunk(ready->first, 0, schema,
@@ -560,11 +648,11 @@ TEST_F(KwpLoadServerTest, EveryTypeLoadsAndOneChunkMixesNamedAndIssuedKeys) {
         EXPECT_EQ(SendAndReceiveLine(text_fd, "SELECT id, n FROM t"),
                   "id,n\\n1,NULL\\n300,4\\n500,2\\n501,3");
         EXPECT_EQ(SendAndReceiveLine(text_fd,
-                                     "SELECT a, b, c, d, e, f, g, h, i, j, l, m, o, p FROM t WHERE id = 500"),
-                  "a,b,c,d,e,f,g,h,i,j,l,m,o,p\\n-7,-300,70000,18446744073709551615,1,2026-01-01,2026-01-01 "
+                                     "SELECT a, b, c, d, e, f, g, h, i, j, l, m, o, p, q, r FROM t WHERE id = 500"),
+                  "a,b,c,d,e,f,g,h,i,j,l,m,o,p,q,r\\n-7,-300,70000,18446744073709551615,1,2026-01-01,2026-01-01 "
                   "00:00:00,-123.45,-12345.6789,ab,"
                   "00112233-4455-6677-8899-aabbccddeeff,0,-1 year -2 months 1.5 seconds,0027ff"
-                  "0101010101010101010101010101010101010101");
+                  "0101010101010101010101010101010101010101,[1.5,0],[1.5,0,1.5,0,1.5]");
         EXPECT_EQ(SendAndReceiveLine(text_fd, "SELECT COUNT(*) FROM t WHERE k = '" +
                                                   std::string(100, 'x') + "'"),
                   "count(*)\\n4");

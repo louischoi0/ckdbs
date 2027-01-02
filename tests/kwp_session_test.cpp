@@ -1,8 +1,11 @@
 #include <algorithm>
+#include <cstring>
 #include <limits>
+#include <memory>
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <random>
 #include <regex>
 #include <string>
 #include <utility>
@@ -19,6 +22,7 @@
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/kwp_session.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
+#include "kds/txn/lock_table.hpp"
 #include "kds/txn/manager.hpp"
 #include "kds/txn/trx_id.hpp"
 #include "kds/txn/undo_log.hpp"
@@ -58,11 +62,16 @@ protected:
 
         ids_.emplace(boot_->superblock);
         undo_.emplace(store_, /*wal=*/nullptr);
-        mgr_.emplace(*ids_, *undo_, store_, /*wal=*/nullptr);
+        auto locks = txn::LockTable::Create(/*core_count=*/1);
+        ASSERT_TRUE(locks.ok()) << locks.status().message();
+        locks_ = std::move(locks.value());
+        mgr_.emplace(*ids_, *undo_, store_, /*wal=*/nullptr, /*visibility=*/nullptr, /*core=*/0,
+                     locks_.get());
         dispatcher_.emplace(boot_->superblock, boot_->catalog, store_, /*log=*/nullptr,
                             /*clock=*/nullptr, /*wal=*/nullptr, wal::DurabilityClass::kRelaxed,
                             exec::Budget(), /*recorder=*/nullptr, /*replay_enabled=*/false,
                             /*access_statistics=*/false, /*cabins=*/nullptr, &*mgr_);
+        dispatcher_->set_locks(locks_.get());
 
         wire::HandshakeConfig config;
         config.capabilities = wire::kServerCapabilities;
@@ -182,6 +191,8 @@ protected:
     std::optional<bootstrap::BootstrapResult> boot_;
     std::optional<txn::TrxIdSequence> ids_;
     std::optional<txn::UndoLog> undo_;
+    // Above the manager, whose teardown releases through it.
+    std::unique_ptr<txn::LockTable> locks_;
     std::optional<txn::TransactionManager> mgr_;
     std::optional<CommandDispatcher> dispatcher_;
     sched::ManualClock clock_{1000};
@@ -962,6 +973,203 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
     }
 }
 
+// `[quiet-wrong]` EA-R1 and R4 for a vector, which a kept write binds as its
+// bytes: twin relations, one written through the unnamed statement's substituted
+// text and one through a named statement's kept parse, answer every frame alike,
+// taken and refused, and hold the same rows.
+TEST_F(KwpSessionTest, AVectorBindsByItsBytesAsItsTextBinds) {
+    const std::string wide = std::to_string(catalog::kMaxVectorDimensions);
+    for (const std::string t : {"xa", "xb"}) {
+        Run("CREATE TABLE " + t + "p (id int64 PRIMARY KEY, v int64) BTREE");
+        Run("CREATE TABLE " + t + " (id int64, i vector(4) IN ROW, o vector(4) OUT OF ROW NULL, s varchar NULL, "
+            "n int64 NULL, b bytea NULL, c char(40) NULL, f int64 NULL REFERENCES " + t + "p)");
+        for (const std::string n : {std::string("1"), std::string("128"), std::string("768"), wide}) {
+            Run("CREATE TABLE " + t + "_" + n + " (id int64, v vector(" + n + ") OUT OF ROW)");
+        }
+    }
+    Handshake();
+    const auto vec = [](std::initializer_list<float> v) {
+        std::string out;
+        for (const float f : v) {
+            std::uint32_t bits = 0;
+            std::memcpy(&bits, &f, 4);
+            for (int b = 0; b < 4; ++b) out.push_back(static_cast<char>((bits >> (8 * b)) & 0xFF));
+        }
+        return out;
+    };
+    const auto param = [](const std::string& bytes, std::uint32_t mod = 0) {
+        wire::BoundParam p = ea::Text(catalog::kTypeValVector, bytes);
+        p.type_mod = mod;
+        return p;
+    };
+    wire::BoundParam null_vector;
+    null_vector.type_oid = catalog::kTypeValVector;
+    const auto road = [&](const std::string& name, const std::string& sql,
+                          const std::vector<wire::BoundParam>& params) {
+        // The parse's answer names the relation's shape, so it is no twin's.
+        Feed(ClientFrameType::kParse, Parse(name, sql));
+        std::string answer = ea::Answer(Feed(ClientFrameType::kBind, Bind("p" + name, name, params)));
+        if (answer.find("[" + std::to_string(static_cast<int>(ServerFrameType::kError)) + ":") ==
+            std::string::npos) {
+            answer += ea::Answer(Feed(ClientFrameType::kExecute, Execute("p" + name, 0)));
+        }
+        Feed(ClientFrameType::kSync, {});
+        if (!name.empty()) Feed(ClientFrameType::kClose, Handle(1, name));  // a session holds few
+        return answer;
+    };
+    const auto refused = [](const std::string& answer) {
+        return answer.find("[" + std::to_string(static_cast<int>(ServerFrameType::kError)) + ":") !=
+               std::string::npos;
+    };
+    int serial = 0;
+    // `%` is the relation. Returns whether it was refused, by both alike.
+    const auto both = [&](const std::string& sql, const std::vector<wire::BoundParam>& params) {
+        std::string answers[2];
+        for (int k = 0; k < 2; ++k) {
+            std::string named = sql;
+            for (std::size_t at; (at = named.find('%')) != std::string::npos;) {
+                named.replace(at, 1, k == 0 ? "xa" : "xb");
+            }
+            answers[k] = road(k == 0 ? "" : "s" + std::to_string(serial++), named, params);
+        }
+        EXPECT_EQ(answers[1], answers[0]) << sql;
+        const std::string of = "SELECT id, i, o, s, n, b, c, f FROM ";
+        EXPECT_EQ(Run(of + "xb ORDER BY id"), Run(of + "xa ORDER BY id")) << sql;
+        return refused(answers[0]);
+    };
+    const std::string a = vec({1.5F, -2, 0.1F, 3e-4F}), z = vec({0, -0.0F, 7, 1e38F});
+    const float inf = std::numeric_limits<float>::infinity();
+    const std::string bad[] = {vec({1, 2, inf, 4}), vec({1, 2, std::numeric_limits<float>::quiet_NaN(), 4}), vec({1, 2, 3}),
+                               vec({1, 2, 3, 4, 5}), a.substr(0, 15), std::string()};
+    std::vector<std::byte> id_bytes, two_bytes, one_bytes;
+    const wire::BoundParam id = ea::Fixed(catalog::kTypeValInt64, id_bytes, 50, 8);
+    const wire::BoundParam two = ea::Fixed(catalog::kTypeValInt64, two_bytes, 2, 8);
+
+    // Whole values of a write, which the kept road binds as bytes.
+    EXPECT_FALSE(both("INSERT INTO % (i, o) VALUES (?, ?)", {param(a), param(z, 4)}));
+    // A distance to a bound vector, its literal in every place a call may stand:
+    // before a row is so long that its distance is refused.
+    const wire::BoundParam one = ea::Fixed(catalog::kTypeValInt64, one_bytes, 1, 8);
+    for (const std::string& v : {a, vec({9, 8, 7, 6})}) {
+        EXPECT_FALSE(both("SELECT id, l2_distance(i, ?) AS d FROM % WHERE id < 9 ORDER BY inner_product(?, i), id",
+                          {param(v), param(v)}));
+        EXPECT_FALSE(both("SELECT id FROM % WHERE id < ? AND l2_distance(i, ?) < 3 ORDER BY id", {id, param(v)}));
+        EXPECT_FALSE(both("UPDATE % SET n = CASE WHEN l2_distance(i, ?) < 3 THEN 1 ELSE 2 END WHERE id = ?",
+                          {param(v), one}));
+    }
+    EXPECT_FALSE(both("SELECT id, l2_distance(i, ?) AS d FROM % ORDER BY id", {null_vector}));
+    EXPECT_TRUE(both("SELECT id, l2_distance(i, ?) AS d FROM % ORDER BY id", {param(vec({1, 2, 3}))}));
+    EXPECT_TRUE(both("UPDATE % SET n = CASE WHEN l2_distance(i, ?) < 3 THEN 1 ELSE 2 END", {param(vec({1, 2, 3}))}));
+    // A distance to a constant on the step chain: the constant is the bind's.
+    EXPECT_FALSE(both("DELETE FROM % WHERE id = 1 AND l2_distance(i, ?) > 1", {param(a)}));
+    EXPECT_FALSE(both("UPDATE % SET n = 7 WHERE l2_distance(i, ?) < 3 AND id = ?", {param(a), one}));
+    EXPECT_FALSE(both("SELECT id, l2_distance(i, '[1,2,3,4]') AS d FROM % WHERE id = ? ORDER BY d", {one}));
+    EXPECT_TRUE(both("DELETE FROM % WHERE l2_distance(i, ?) < 3", {param(vec({1, 2, 3}))}));
+    // One statement bound twice: no bind is answered by another's vector.
+    Feed(ClientFrameType::kParse, Parse("twice", "SELECT id, l2_distance(i, ?) AS d FROM xa WHERE id = ?"));
+    const std::string bytes[] = {a, vec({9, 8, 7, 6})};
+    std::string twice[2];
+    for (int n = 0; n < 2; ++n) {
+        const std::vector<wire::BoundParam> params = {param(bytes[n]), one};
+        Feed(ClientFrameType::kBind, Bind("ptwice", "twice", params));
+        twice[n] = ea::Answer(Feed(ClientFrameType::kExecute, Execute("ptwice", 0)));
+        Feed(ClientFrameType::kSync, {});
+        EXPECT_FALSE(refused(twice[n])) << twice[n];
+    }
+    Feed(ClientFrameType::kClose, Handle(1, "twice"));
+    EXPECT_NE(twice[0], twice[1]);
+    // Row 1's `o` is so long that its distance has no answer: refused alike.
+    EXPECT_TRUE(both("SELECT id FROM % WHERE id != ? AND cosine_distance(i, o) < 1", {id}));
+    EXPECT_TRUE(both("DELETE FROM % WHERE id != ? AND cosine_distance(i, o) < 1", {id}));
+    EXPECT_TRUE(both("UPDATE % SET n = ?, s = CASE WHEN cosine_distance(i, o) < 1 THEN 'a' ELSE 'b' END", {id}));
+    EXPECT_TRUE(both("UPDATE % SET n = ? WHERE cosine_distance(i, o) < 1", {id}));
+    EXPECT_FALSE(both("INSERT INTO % (o, i) VALUES (?, ?), (?, '[4,3,2,1]')", {param(a), param(z), param(z)}));
+    EXPECT_FALSE(both("INSERT INTO % (id, i, o) VALUES (?, ?, ?)", {id, param(a), null_vector}));
+    EXPECT_FALSE(both("INSERT INTO % (i, o) VALUES (?, ?) RETURNING i, o, i = o AS e", {param(z), param(z)}));
+    EXPECT_FALSE(both("UPDATE % SET o = ? WHERE id = 1", {param(a)}));
+    EXPECT_FALSE(both("UPDATE % SET i = ?, o = ?, n = n + ? WHERE id = ?", {param(z), param(a), two, two}));
+    EXPECT_FALSE(both("UPDATE % SET i = ? WHERE id = 1 RETURNING i", {param(z)}));
+    EXPECT_FALSE(both("INSERT INTO % (id, i) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET i = ?, o = ?",
+                      {id, param(z), param(z), param(a)}));
+    EXPECT_FALSE(both("INSERT INTO % (id, i) VALUES (?, ?) ON CONFLICT DO NOTHING", {id, param(a)}));
+    // Into a column that is no vector it is its text.
+    EXPECT_FALSE(both("INSERT INTO % (i, s, c) VALUES (?, ?, ?)", {param(a), param(a), param(a)}));
+    EXPECT_FALSE(both("UPDATE % SET s = ?, c = ? WHERE id = 1", {param(z), param(z)}));
+    for (const char* column : {"n", "b", "f"}) {
+        EXPECT_TRUE(both(std::string("UPDATE % SET ") + column + " = ? WHERE id = 1", {param(a)}));
+        EXPECT_TRUE(both(std::string("INSERT INTO % (i, ") + column + ") VALUES (?, ?)", {param(a), param(a)}));
+    }
+    // Everywhere else its literal.
+    for (const char* where : {"i = ?", "o != ?", "i IN (?)", "NOT (o = ?)", "s = ?", "n = ?", "i < ?"}) {
+        both(std::string("SELECT id FROM % WHERE ") + where + " ORDER BY id", {param(z)});
+        both(std::string("UPDATE % SET o = ? WHERE ") + where, {param(a), param(z)});
+    }
+    EXPECT_FALSE(both("UPDATE % SET o = COALESCE(o, ?)", {param(z)}));
+    EXPECT_FALSE(both("UPDATE % SET i = CAST(? AS vector(4)) WHERE id = 2", {param(a)}));
+    EXPECT_FALSE(both("SELECT CASE WHEN i = ? THEN 1 ELSE 0 END AS x FROM % ORDER BY id", {param(a)}));
+    // Refused by both, nothing written.
+    for (const std::string& v : bad) {
+        EXPECT_TRUE(both("INSERT INTO % (i) VALUES (?)", {param(v)}));
+        EXPECT_TRUE(both("INSERT INTO % (i, o) VALUES ('[1,1,1,1]', ?)", {param(v)}));
+        EXPECT_TRUE(both("UPDATE % SET i = ?", {param(v)}));
+        EXPECT_TRUE(both("SELECT id FROM % WHERE i = ?", {param(v)}));
+    }
+    EXPECT_TRUE(both("INSERT INTO % (i) VALUES (?)", {param(a, 3)})) << "N is not the bytes'";
+    EXPECT_TRUE(both("INSERT INTO % (i) VALUES (?)", {param(a, 4 | 1u << 16)})) << "a place is no N";
+    EXPECT_FALSE(both("DELETE FROM % WHERE i = ?", {param(a)}));
+
+    // Every N, its bytes out as they went in.
+    std::mt19937 rng(7);
+    for (const std::uint32_t n : {1u, 128u, 768u, catalog::kMaxVectorDimensions}) {
+        SCOPED_TRACE(n);
+        std::string bytes;
+        while (bytes.size() < n * 4) {
+            const auto bits = static_cast<std::uint32_t>(rng());
+            if ((bits & 0x7F800000u) == 0x7F800000u) continue;
+            for (int b = 0; b < 4; ++b) bytes.push_back(static_cast<char>((bits >> (8 * b)) & 0xFF));
+        }
+        const std::string t = "%_" + std::to_string(n);
+        EXPECT_FALSE(both("INSERT INTO " + t + " (v) VALUES (?)", {param(bytes)}));
+        EXPECT_FALSE(both("UPDATE " + t + " SET v = ? WHERE v = ?", {param(bytes), param(bytes)}));
+        for (const std::string r : {"xa_", "xb_"}) {
+            Feed(ClientFrameType::kParse, Parse("", "SELECT v FROM " + r + std::to_string(n)));
+            Feed(ClientFrameType::kBind, Bind("r", ""));
+            const auto frames = Feed(ClientFrameType::kExecute, Execute("r", 0));
+            ASSERT_EQ(frames.size(), 3u);
+            auto described = wire::DecodeRowDescription(frames[0].payload);
+            ASSERT_TRUE(described.ok());
+            EXPECT_EQ(described.value()[0].type_mod, n) << "the place is not on the wire";
+            auto rows = wire::DecodeRowBatch(frames[1].payload, 1);
+            ASSERT_TRUE(rows.ok());
+            ASSERT_EQ(rows.value().size(), 1u);
+            const auto out = rows.value()[0][0].bytes;
+            EXPECT_TRUE(std::string(reinterpret_cast<const char*>(out.data()), out.size()) == bytes);
+        }
+    }
+}
+
+// A plan's rule reads the argument, which the kept road holds as bytes.
+TEST_F(KwpSessionTest, AWritesPlanReadsABoundVectorAsItsText) {
+    Run("CREATE TABLE w (id int64, v vector(2) IN ROW, n int64) BTREE");
+    Run("INSERT INTO w VALUES (1, '[0,0]', 7)");
+    Run("CREATE INDEX w_n ON w (n)");
+    const std::string made = Run(
+        "CREATE PLAN ea_v FOR UPDATE w SET v = '[1,1]' WHERE n = 7 "
+        "VARIANT named WHEN ARG(1) = '[1,2.5]' ORDER (w) ACCESS w SCAN VARIANT other ELSE ORDER (w)");
+    ASSERT_EQ(made.rfind("ERR", 0), std::string::npos) << made;
+    Handshake();
+    const std::string bytes("\x00\x00\x80\x3f\x00\x00\x20\x40", 8);
+    std::vector<std::byte> seven;
+    Feed(ClientFrameType::kParse, Parse("u", "UPDATE w SET v = ? WHERE n = ?"));
+    Feed(ClientFrameType::kBind, Bind("p", "u", {ea::Text(catalog::kTypeValVector, bytes),
+                                                 ea::Fixed(catalog::kTypeValInt64, seven, 7, 8)}));
+    auto frames = Feed(ClientFrameType::kExecute, Execute("p", 0));
+    ASSERT_FALSE(frames.empty());
+    EXPECT_EQ(Run("SELECT v FROM w"), "v\\n[1,2.5]") << ea::Answer(frames);
+    EXPECT_NE(Run("SELECT variant FROM sys.statement_stats WHERE plan_name = 'ea_v'").find("named"),
+              std::string::npos);
+}
+
 TEST_F(KwpSessionTest, AnIntervalParameterWhoseLastFourBytesAreNotZeroIsRefused) {
     Run("CREATE TABLE iv (id int64 PRIMARY KEY, v interval) BTREE");
     Handshake();
@@ -1291,8 +1499,8 @@ TEST_F(KwpSessionTest, AKeptChainAnswersAsItsTextAcrossValuesAndSchemaChanges) {
         Feed(ClientFrameType::kParse, Parse("s" + std::to_string(s), held[s]));
     }
     const std::vector<std::int64_t> values = {1,  2,  3, 12, 13, 0, -1, 7,
-                                              (std::int64_t{1} << 48) - 1,
-                                              std::int64_t{1} << 48, 5, 40, 9};
+                                              static_cast<std::int64_t>(kMaxKeystoneId),
+                                              static_cast<std::int64_t>(kIdSpaceEnd), 5, 40, 9};
     const std::vector<std::string> between = {
         "",
         "ALTER TABLE k1 ADD COLUMN z int64 NULL",
@@ -1381,7 +1589,7 @@ TEST_F(KwpSessionTest, AChainOutsideTheKeyDescentShapeIsNeverKept) {
     // `int32` column's coercion, an embedded key's code - keeps no chain.
     Run("CREATE TABLE n1 (id int64, a int64, c int32)");
     Run("INSERT INTO n1 VALUES (1, 1, 1), (2, 2, 2), (3, 3, 3)");
-    Run("CREATE TABLE e1 (a int32, b int32, v int64, PRIMARY KEY (a, b)) BTREE");
+    Run("CREATE TABLE e1 (a int32, b int32, v int64, PRIMARY KEY (a, b BITS 20)) BTREE");
     Run("INSERT INTO e1 VALUES (1, 1, 10), (1, 2, 20)");
     Handshake();
     const std::vector<std::pair<std::string, std::size_t>> held = {
@@ -1496,6 +1704,39 @@ TEST_F(KwpSessionTest, AParameterCountThatDisagreesWithThePlaceholdersIsRefused)
     auto frames = Feed(ClientFrameType::kBind, Bind("p", "s", {p}));
     ASSERT_EQ(frames.size(), 1u);
     EXPECT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kError));
+}
+
+// PLAN-AG-001-Q4: a plan's bound is written in the plan. A bind pastes its
+// value into the text, so the `?` is refused before one can be.
+TEST_F(KwpSessionTest, ABoundCapIsRefusedAtTheParse) {
+    Handshake();
+    for (const char* sql :
+         {"SELECT id FROM t WHERE v = ? PLAN (ACCESS t INDEX CAP ?)",
+          "SELECT id FROM t WHERE v = 1 PLAN STRICT (ACCESS t INDEX i (PROBE) cap -- n\n ?)",
+          "SELECT id FROM t WHERE v = 1 PLAN (ACCESS t INDEX CAP 5?)",
+          "CREATE PLAN p FOR SELECT id FROM t WHERE v = 1 VARIANT a ELSE ORDER (t) "
+          "ACCESS t INDEX CAP ?"}) {
+        for (const char* name : {"", "s"}) {
+            auto frames = Feed(ClientFrameType::kParse, Parse(name, sql));
+            ASSERT_EQ(frames.size(), 1u) << sql;
+            ASSERT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kError)) << sql;
+            auto err = wire::DecodeError(frames[0].payload);
+            ASSERT_TRUE(err.ok());
+            EXPECT_NE(err.value().message.find("written in the plan (byte " +
+                                               std::to_string(std::string(sql).rfind('?')) + ")"),
+                      std::string::npos)
+                << err.value().message;
+            Feed(ClientFrameType::kSync, {});
+        }
+    }
+    // The statement's own parameters beside a written bound are its own, and a
+    // column may be named `cap`.
+    for (const char* sql : {"SELECT id FROM t WHERE v = ? PLAN (ACCESS t INDEX CAP 5)",
+                            "SELECT id FROM t WHERE cap = ? PLAN (ORDER (t))"}) {
+        auto frames = Feed(ClientFrameType::kParse, Parse("s", sql));
+        ASSERT_EQ(frames.size(), 1u) << sql;
+        EXPECT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kParseOk)) << sql;
+    }
 }
 
 TEST_F(KwpSessionTest, ANamedStatementEndingInsideAStringIsRefusedAtTheBind) {
@@ -2279,6 +2520,92 @@ TEST_F(KwpSessionTest, AReplanAnswersItsTagAndTheNextCallRunsUnderIt) {
     EXPECT_NE(Run("SELECT revision, plans FROM sys.templates")
                   .find("2,1 admin PLAN (ACCESS t SCAN)"),
               std::string::npos);
+}
+
+// ---- TXN-AC-001-S2: an advisory lock over the wire -------------------------
+
+TEST_F(KwpSessionTest, AnAdvisoryLockAnswersATagAndACountBoundOrNot) {
+    Handshake();
+    const auto expect_complete = [](const std::vector<wire::DecodedFrame>& frames,
+                                    const std::string& tag, std::uint64_t count) {
+        ASSERT_EQ(frames.size(), 1u) << "no result set, so a completion alone";
+        ASSERT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kComplete));
+        wire::PayloadReader r(frames[0].payload);
+        auto got = r.Text();
+        ASSERT_TRUE(got.has_value() && got->has_value());
+        EXPECT_EQ(**got, tag);
+        EXPECT_EQ(r.U64(), count);
+    };
+    Session other;
+    ASSERT_EQ(dispatcher_->Dispatch("BEGIN", &other).response.rfind("BEGIN", 0), 0u);
+    ASSERT_EQ(dispatcher_->Dispatch("LOCK ADVISORY -5, 42", &other).response, "LOCK ADVISORY");
+
+    ASSERT_EQ(Run("BEGIN").rfind("BEGIN", 0), 0u);
+    expect_complete(RunStatement("LOCK ADVISORY -5, 43"), "LOCK ADVISORY", 1);
+    expect_complete(RunStatement("LOCK ADVISORY -5, 42 IF AVAILABLE"), "LOCK ADVISORY BUSY", 0);
+
+    // Bound: no pattern, and the same two answers, the id's sign kept.
+    auto parsed = Feed(ClientFrameType::kParse, Parse("l", "LOCK ADVISORY ?, ? IF AVAILABLE"));
+    ASSERT_EQ(parsed.size(), 1u);
+    ASSERT_EQ(parsed[0].type, static_cast<std::uint8_t>(ServerFrameType::kParseOk));
+    EXPECT_EQ(wire::PayloadReader(parsed[0].payload).U64(), 0u);
+    const auto run = [&](std::int32_t cls, std::int64_t id) {
+        std::vector<std::byte> c, i;
+        Feed(ClientFrameType::kBind,
+             Bind("p", "l",
+                  {ea::Fixed(catalog::kTypeValInt32, c, static_cast<std::uint32_t>(cls), 4),
+                   ea::Fixed(catalog::kTypeValInt64, i, static_cast<std::uint64_t>(id), 8)}));
+        return Feed(ClientFrameType::kExecute, Execute("p", 0));
+    };
+    expect_complete(run(-5, 42), "LOCK ADVISORY BUSY", 0);
+    expect_complete(run(-5, INT64_MIN), "LOCK ADVISORY", 1);
+    const auto& holds = session_->session().transaction()->borrows();
+    EXPECT_TRUE(holds.Holds(txn::LockKey::Advisory(-5, INT64_MIN)));
+    EXPECT_FALSE(holds.Holds(txn::LockKey::Advisory(-5, 42)));
+
+    // The conflict is retryable on the wire, and fails the transaction.
+    auto refused = RunStatement("LOCK ADVISORY -5, 42");
+    ASSERT_EQ(refused.size(), 1u);
+    ASSERT_EQ(refused[0].type, static_cast<std::uint8_t>(ServerFrameType::kError));
+    auto err = wire::DecodeError(refused[0].payload);
+    ASSERT_TRUE(err.ok());
+    EXPECT_EQ(err.value().category(), wire::ErrorCategory::kTxnConflict);
+    EXPECT_TRUE(err.value().retryable);
+    EXPECT_TRUE(session_->session().failed());
+    Feed(ClientFrameType::kSync, {});
+    EXPECT_EQ(Run("ROLLBACK").rfind("ROLLBACK", 0), 0u);
+    EXPECT_EQ(dispatcher_->Dispatch("ROLLBACK", &other).response.rfind("ROLLBACK", 0), 0u);
+    EXPECT_EQ(locks_->EntryCount(), 0u);
+}
+
+// ---- IO-AE-001-S3: a key warmed ahead over the wire ------------------------
+
+TEST_F(KwpSessionTest, AWarmTakesItsKeysBoundAndCompletesWithNoRow) {
+    Handshake();
+    ASSERT_EQ(Run("CREATE TABLE ahead (id int64 PRIMARY KEY, v int64) BTREE").rfind("ERR", 0),
+              std::string::npos);
+    const auto expect_complete = [](const std::vector<wire::DecodedFrame>& frames) {
+        ASSERT_EQ(frames.size(), 1u) << "no result set, so a completion alone";
+        ASSERT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kComplete));
+        wire::PayloadReader r(frames[0].payload);
+        auto got = r.Text();
+        ASSERT_TRUE(got.has_value() && got->has_value());
+        EXPECT_EQ(**got, "WARM");
+        EXPECT_EQ(r.U64(), 0u);
+    };
+    expect_complete(RunStatement("WARM ahead WHERE id IN (4, 5)"));
+
+    const std::uint64_t before = dispatcher_->warm_counters().keys.load();
+    auto parsed = Feed(ClientFrameType::kParse, Parse("w", "WARM ahead WHERE id IN (?, ?, ?)"));
+    ASSERT_EQ(parsed.size(), 1u);
+    ASSERT_EQ(parsed[0].type, static_cast<std::uint8_t>(ServerFrameType::kParseOk));
+    std::vector<std::byte> a, b, c;
+    Feed(ClientFrameType::kBind, Bind("p", "w",
+                                      {ea::Fixed(catalog::kTypeValInt64, a, 7, 8),
+                                       ea::Fixed(catalog::kTypeValInt64, b, 9, 8),
+                                       ea::Fixed(catalog::kTypeValInt64, c, 7, 8)}));
+    expect_complete(Feed(ClientFrameType::kExecute, Execute("p", 0)));
+    EXPECT_EQ(dispatcher_->warm_counters().keys.load() - before, 2u) << "a list is distinct";
 }
 
 }  // namespace

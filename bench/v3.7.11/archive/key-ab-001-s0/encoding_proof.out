@@ -1,0 +1,7 @@
+H3 small: 1012 shapes of 1 to 8 columns, 1 to 10 bits, 688298 keys, every key of each
+H3 wide: 3200 shapes to 52 bits, typed and bounded columns mixed, 160416 edge keys in order, 84444 of them at or above 2^48, 1082 full-width top keys refused
+R3: 6416 keys with a value up to 2 past a bound, none given an id
+R6: 72492 prefix-and-range reads over 18 shapes equal the filter over every row; 6138 find rows, 3350 of those cut to the bound
+H4: 16 bits below a 52-bit key: LOSES the top bits
+H4: 12 bits below a 52-bit key: kept
+H4: step 4096 above it packs as step 0

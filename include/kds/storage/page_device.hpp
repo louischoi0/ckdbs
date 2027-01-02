@@ -95,6 +95,13 @@ public:
         return ReadPage(page_id, out);
     }
 
+    // Whether `ReadPageNoWait` can still answer "would wait" here. `false` -
+    // the default, and a file whose kernel refused the read that does not
+    // wait - is "it reads in place", so a caller that must never read on its
+    // reactor (a `WARM`'s pass, `docs/spec/page.md` §12.3) asks this before
+    // it fetches. An answer of yes may turn to no, never back.
+    virtual bool AnswersWouldWait() const noexcept { return false; }
+
     // Brings `page_id` to where a later `ReadPageNoWait` finds it, waiting
     // for the device as long as that takes, and returns nothing: the caller
     // that wants the page reads it, and reads the failure with it. The
@@ -104,6 +111,13 @@ public:
     // concurrently with every other operation here; the default, for a device whose `ReadPageNoWait` never waits,
     // does nothing.
     virtual void WarmPage(PageId /*page_id*/) noexcept {}
+
+    // **Starts the read `WarmPage` waits for, and returns** (IO-AF-001,
+    // `docs/spec/page.md` §12.1): a page asked ahead of the step that named it.
+    // What it leaves is what `WarmPage` leaves, once the device is done; a page
+    // past the capacity, and a device that cannot, leave nothing. Nobody is told
+    // when it ends, and no later read depends on it. The default does nothing.
+    virtual void StartRead(PageId /*page_id*/) noexcept {}
 
     // Where `WarmPage(page_id)`'s read would go, for a backend that makes it
     // itself (B-ring, `storage/ring_disk_queue.hpp`): a descriptor and a byte

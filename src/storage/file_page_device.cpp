@@ -192,6 +192,12 @@ void FilePageDevice::WarmPage(PageId page_id) noexcept {
     (void)ReadAt(page_id, 1, scratch);
 }
 
+void FilePageDevice::StartRead(PageId page_id) noexcept {
+    if (page_id >= page_capacity()) return;
+    (void)::posix_fadvise(fd_.get(), static_cast<::off_t>(PageOffset(page_id)),
+                          static_cast<::off_t>(kPageSize), POSIX_FADV_WILLNEED);
+}
+
 bool FilePageDevice::WarmTarget(PageId page_id, int* fd, std::uint64_t* offset) const noexcept {
     if (page_id >= page_capacity()) return false;
     *fd = fd_.get();

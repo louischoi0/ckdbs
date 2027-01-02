@@ -149,8 +149,20 @@ public:
     Status ReadPageNoWait(PageId page_id, std::span<std::byte, kPageSize> out,
                           bool* would_wait) override;
     void WarmPage(PageId page_id) noexcept override;
+    // Under `kUntilWarmed` every second page asked arrives, as `WarmPage`'s
+    // does; the other is not there when the step reaches it.
+    void StartRead(PageId page_id) noexcept override;
+    // The pages asked, in order, since construction.
+    std::vector<PageId> started_reads() const;
+    bool AnswersWouldWait() const noexcept override {
+        std::lock_guard<std::mutex> guard(mu_);
+        return no_wait_ != NoWait::kNever;
+    }
     // `ReadPageNoWait` calls answered "would wait", since construction.
     std::uint64_t would_wait_answers() const;
+    // Reads made with no `ReadPageNoWait` to say they would not wait: what a
+    // reactor stands still for. Meaningful until `ResetStats`.
+    std::uint64_t waited_reads() const;
 
     // ---- Fault injection -------------------------------------------------
 
@@ -275,6 +287,8 @@ private:
     std::unordered_map<PageId, Page> pending_;
 
     NoWait no_wait_ = NoWait::kNever;
+    std::vector<PageId> started_;            // `StartRead`'s pages
+    std::uint64_t no_wait_reads_ = 0;  // `ReadPageNoWait` calls that read
     std::unordered_set<PageId> warmed_;  // `kUntilWarmed`'s pages a `WarmPage` named
     std::uint64_t would_wait_answers_ = 0;
     InjectedFailure fail_next_read_;

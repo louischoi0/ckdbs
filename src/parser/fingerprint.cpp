@@ -317,6 +317,9 @@ void FingerprintAccumulator::FoldPlan(const Token& tok) noexcept {
     Fnv1a h(plan_);
     h.Byte(static_cast<std::uint8_t>(tag));
     if (tok.type == TokenType::kKeyword || tok.type == TokenType::kIdent) h.FoldedField(tok.text);
+    // `CAP`'s bound: two bounds are two plans (PLAN-AG-001). No clause holding
+    // an integer parsed before it, so no kept hash moves.
+    if (tok.type == TokenType::kIntLit) h.Field(tok.text);
     plan_ = h.value();
 }
 

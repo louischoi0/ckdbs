@@ -1,0 +1,30 @@
+2027-01-01 01:05:05 UTC cores 1 checkpoint_interval_ms 0
+loadavg 0.51 2.75 2.93 1/1311 3577111
+random-run 3072 B x 5000 loaded: 2500 var-heap pages, 15.36 MB live, 0.00 MB dead: 0.0 % of the value bytes; 0 pages with no live value; live is 75.0 % of the pages
+random-run 3072 B x 5000 turn 1 at 1.2 s: pages allocated since the load 1522; values pending 492, dropped 0; pages pending 171, listed 49, set back 1027
+random-run 3072 B x 5000 turn 2 at 2.4 s: pages allocated since the load 1786; values pending 563, dropped 0; pages pending 42, listed 210, set back 3424
+random-run 3072 B x 5000 turn 3 at 3.6 s: pages allocated since the load 1811; values pending 654, dropped 0; pages pending 206, listed 11, set back 5700
+random-run 3072 B x 5000 turn 4 at 9.8 s: pages allocated since the load 1871; values pending 227, dropped 0; pages pending 101, listed 462, set back 8590
+random-run 3072 B x 5000 turn 5 at 12.0 s: pages allocated since the load 1871; values pending 241, dropped 0; pages pending 128, listed 407, set back 11035
+random-run 3072 B x 5000 turn 6 at 14.6 s: pages allocated since the load 1871; values pending 292, dropped 0; pages pending 111, listed 384, set back 13512
+random-run 3072 B x 5000 turn 7 at 16.8 s: pages allocated since the load 1871; values pending 303, dropped 0; pages pending 124, listed 379, set back 16007
+random-run 3072 B x 5000 turn 8 at 19.3 s: pages allocated since the load 1871; values pending 209, dropped 0; pages pending 85, listed 441, set back 18569
+random-run 3072 B x 5000 turn 9 at 21.5 s: pages allocated since the load 1871; values pending 242, dropped 0; pages pending 126, listed 338, set back 20966
+random-run 3072 B x 5000 turn 10 at 25.4 s: pages allocated since the load 1871; values pending 437, dropped 0; pages pending 98, listed 288, set back 23416
+random-run 3072 B x 5000 at the end: 4371 var-heap pages, 16.70 MB live, 8.39 MB dead: 33.4 % of the value bytes; 386 pages with no live value; live is 46.6 % of the pages
+random-run 3072 B x 5000 settled after 0.58 s: 4371 var-heap pages, 15.36 MB live, 7.80 MB dead: 33.7 % of the value bytes; 602 pages with no live value; live is 42.9 % of the pages
+random-run 3072 B x 5000 counters {'pages_allocated': 4462, 'wal_append_lsn': 243091880, 'owed_values_pending': 0, 'owed_values_dropped': 0, 'owed_values_refused': 0, 'varheap_pages_pending': 0, 'varheap_pages_set_back': 23730, 'varheap_pages_listed': 602, 'varheap_pages_lost': 0, 'varheap_pages_dropped': 0}
+random-run 8000 B x 3000 loaded: 3000 var-heap pages, 24.00 MB live, 0.00 MB dead: 0.0 % of the value bytes; 0 pages with no live value; live is 97.7 % of the pages
+random-run 8000 B x 3000 turn 1 at 1.2 s: pages allocated since the load 757; values pending 301, dropped 0; pages pending 199, listed 258, set back 2500
+random-run 8000 B x 3000 turn 2 at 2.6 s: pages allocated since the load 757; values pending 303, dropped 0; pages pending 229, listed 225, set back 5467
+random-run 8000 B x 3000 turn 3 at 3.8 s: pages allocated since the load 757; values pending 345, dropped 0; pages pending 238, listed 174, set back 8416
+random-run 8000 B x 3000 turn 4 at 5.5 s: pages allocated since the load 757; values pending 231, dropped 0; pages pending 176, listed 350, set back 11592
+random-run 8000 B x 3000 turn 5 at 7.2 s: pages allocated since the load 757; values pending 200, dropped 0; pages pending 163, listed 394, set back 14636
+random-run 8000 B x 3000 turn 6 at 8.9 s: pages allocated since the load 757; values pending 277, dropped 0; pages pending 185, listed 295, set back 17537
+random-run 8000 B x 3000 turn 7 at 11.2 s: pages allocated since the load 757; values pending 175, dropped 0; pages pending 186, listed 396, set back 20638
+random-run 8000 B x 3000 turn 8 at 13.0 s: pages allocated since the load 757; values pending 257, dropped 0; pages pending 169, listed 331, set back 23573
+random-run 8000 B x 3000 turn 9 at 15.4 s: pages allocated since the load 757; values pending 212, dropped 0; pages pending 172, listed 373, set back 26615
+random-run 8000 B x 3000 turn 10 at 17.1 s: pages allocated since the load 757; values pending 167, dropped 0; pages pending 191, listed 399, set back 29641
+random-run 8000 B x 3000 at the end: 3757 var-heap pages, 25.34 MB live, 1.54 MB dead: 5.7 % of the value bytes; 590 pages with no live value; live is 82.3 % of the pages
+random-run 8000 B x 3000 settled after 0.40 s: 3757 var-heap pages, 24.00 MB live, 0.01 MB dead: 0.0 % of the value bytes; 757 pages with no live value; live is 78.0 % of the pages
+random-run 8000 B x 3000 counters {'pages_allocated': 3824, 'wal_append_lsn': 333518160, 'owed_values_pending': 0, 'owed_values_dropped': 0, 'owed_values_refused': 0, 'varheap_pages_pending': 0, 'varheap_pages_set_back': 29999, 'varheap_pages_listed': 757, 'varheap_pages_lost': 0, 'varheap_pages_dropped': 0}

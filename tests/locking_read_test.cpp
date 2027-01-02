@@ -899,12 +899,12 @@ TEST_P(LockingReadFirstRowsTest, TheWindowHoldsTheTransactionsOwnWritesAndTheLas
     Begin(s);
     ASSERT_EQ(In(s, "DELETE FROM b WHERE id = 1").response, "DELETED 1");
     ASSERT_EQ(In(s, "UPDATE b SET v = 21 WHERE id = 2").response, "UPDATED 1");
-    ASSERT_EQ(In(s, "INSERT INTO b VALUES (281474976710655, 7), (6, 60)").response.rfind("INSERTED", 0),
+    ASSERT_EQ(In(s, "INSERT INTO b VALUES (4503599627370495, 7), (6, 60)").response.rfind("INSERTED", 0),
               0u);
     EXPECT_EQ(In(s, "SELECT * FROM b ORDER BY id LIMIT 1 FOR UPDATE").response, "id,v\\n2,21");
     EXPECT_EQ(In(s, "SELECT id FROM b WHERE id > 4 ORDER BY id LIMIT 9 FOR UPDATE").response,
-              "id\\n5\\n6\\n281474976710655");
-    EXPECT_EQ(In(s, "SELECT id FROM b WHERE id > 281474976710655 ORDER BY id LIMIT 1 FOR UPDATE")
+              "id\\n5\\n6\\n4503599627370495");
+    EXPECT_EQ(In(s, "SELECT id FROM b WHERE id > 4503599627370495 ORDER BY id LIMIT 1 FOR UPDATE")
                   .response,
               "id");
     In(s, "ROLLBACK");

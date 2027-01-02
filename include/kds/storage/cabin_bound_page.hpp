@@ -22,7 +22,7 @@
 //
 // | offset | width | field                                                  |
 // |--------|-------|--------------------------------------------------------|
-// |    0   |   8   | tuple key (48) | flags (8) | reserved (8): Keystone   |
+// |    0   |   8   | tuple key (52) | flags (8) | reserved (4): Keystone   |
 // |    8   |   8   | location hint: page_id (32) | epoch (16) | slot (16)    |
 // |   16   |   8   | aggregate value, int64                                  |
 // |   24   |   4   | group_id (AS6a)                                         |

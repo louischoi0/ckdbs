@@ -1,0 +1,39 @@
+
+CREATE INDEX x ON t (st)
+  CAP: every row of a common value, by the index: p0 12973 p50 14299 p99 16290 us, n=37
+      SELECT id, ts FROM t WHERE st = 1
+      ['step 0 IndexProbe t opens=1 examined=40107 matched=40107 sel=100% pages=40108 index_scanned=40107 index_resolved=40107
+  CAP: the same by the walk: p0 10231 p50 10672 p99 13986 us, n=49
+      SELECT id, ts FROM t WHERE st = 1 PLAN STRICT (ACCESS t SCAN)
+      ['step 0 Scan t opens=1 examined=200000 matched=40107 sel=20% pages=2000
+  replies equal: True
+
+CREATE INDEX x ON t (st, acct)
+  CAP: a key conjunct drops nine tenths: p0 2311 p50 2549 p99 3522 us, n=198
+      SELECT id, ts FROM t WHERE st = 1 AND acct < 10
+      ['step 0 IndexProbe t opens=1 examined=3987 matched=3987 sel=100% pages=3988 index_scanned=40107 index_filtered=36120 index_resolved=3987
+  CAP: the same by the walk: p0 3503 p50 3665 p99 3786 us, n=140
+      SELECT id, ts FROM t WHERE st = 1 AND acct < 10 PLAN STRICT (ACCESS t SCAN)
+      ['step 0 Scan t opens=1 examined=200000 matched=3987 sel=1% pages=2000
+  replies equal: True
+
+CREATE INDEX x ON t (st, ts)
+  SKIP, 5 values: no leading column: p0 3038 p50 3132 p99 3366 us, n=161
+      SELECT id, ts FROM t WHERE ts BETWEEN 5000 AND 5099
+      ['step 0 Scan t opens=1 examined=200000 matched=100 sel=0% pages=2000
+  SKIP, 5 values: every value by a range on it: p0 1910 p50 2145 p99 2453 us, n=234
+      SELECT id, ts FROM t WHERE st BETWEEN 0 AND 4 AND ts BETWEEN 5000 AND 5099
+      ['step 0 IndexRange t opens=1 examined=100 matched=100 sel=100% pages=101 index_scanned=200000 index_filtered=199900 index_resolved=100
+  SKIP, 5 values: every value listed: p0 71 p50 74 p99 81 us, n=6652
+      SELECT id, ts FROM t WHERE st IN (0, 1, 2, 3, 4) AND ts BETWEEN 5000 AND 5099
+      ['step 0 IndexRange t opens=1 examined=100 matched=100 sel=100% pages=105 index_scanned=100 index_resolved=100
+  replies equal: True
+
+CREATE INDEX x ON t (grp, ts)
+  SKIP, 2,000 values: no leading column: p0 3053 p50 3212 p99 3417 us, n=158
+      SELECT id, ts FROM t WHERE ts BETWEEN 5000 AND 5099
+      ['step 0 Scan t opens=1 examined=200000 matched=100 sel=0% pages=2000
+  SKIP, 2,000 values: every value by a range on it: p0 2015 p50 2239 p99 2455 us, n=225
+      SELECT id, ts FROM t WHERE grp BETWEEN 1 AND 2000 AND ts BETWEEN 5000 AND 5099
+      ['step 0 IndexRange t opens=1 examined=100 matched=100 sel=100% pages=101 index_scanned=200000 index_filtered=199900 index_resolved=100
+  replies equal: True

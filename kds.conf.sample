@@ -216,7 +216,7 @@ tls = off
 #
 # Each user carries a role in the users file - readonly, readwrite or
 # admin, ordered by inclusion - checked per statement: reads and
-# transaction control need readonly, DML needs readwrite, DDL and
+# transaction control need readonly, DML and LOCK ADVISORY need readwrite, DDL and
 # STOP/SYNC/server-wide SET need admin (docs/spec/protocol.md §14). The role
 # is chosen at provisioning (`--add-user --role ...`, default readonly);
 # changing one is delete-then-add. Per-relation GRANT/REVOKE does not
@@ -385,6 +385,13 @@ wal_update_delta = on
 # before it builds. The cost is disk: the pool can hold this many segments
 # (4 is 256 MiB, 16 is 1 GiB). 16 by default; 0 pools nothing; at most 64.
 wal_pool_bodies = 16
+
+# The age, in seconds, at which a log segment that holds a commit is sealed
+# so that the WAL archive takes it (docs/spec/backup.md B11a); without it a
+# segment is archived only once its 64 MiB are full. 0, the default, seals
+# none for its age. Refused at startup unless archive_dir or archive_command
+# is set. Each seal archives a whole 64 MiB file.
+# wal_seal_interval_s = 60
 
 # How long a `relaxed` commit may sit unsynced - D3's loss window
 # (docs/spec/wal.md). It is also a **latency** dial, which is less obvious: the
@@ -753,6 +760,20 @@ reclaim_skip_ids = 64
 # runs in one poll but for its statements' own waits.
 call_yields_to_durable_commit = on
 
+# varheap_reuse: whether the space of a superseded long value is used again
+# (docs/spec/heap-and-tuple.md sections 3.4a to 3.4d). A varchar or bytea value
+# longer than its column's inline cell is stored outside its row, and an UPDATE
+# that assigns the column stores a new one. on: once no reader can reach the
+# old value the relation's next values take its bytes; core 0 does the work in
+# steps of 0.2 ms, one every 1 ms while there is much and every 10 ms otherwise.
+# off: the old values, and the bytes of every other released one, stay until
+# DROP TABLE, so a relation whose long values are assigned again and again
+# grows by every one of them. No answer changes, and the setting may differ
+# from one start to the next: what a run under off left behind is not found
+# later. sys.meta's owed_values and varheap_reuse sections count the work. On
+# by default.
+varheap_reuse = on
+
 # ---- The join order (instructions/v3.3.0/workorder-cb-join-planner.md) -------
 #
 # Who may change the order a SELECT's inner joins run in
@@ -788,6 +809,14 @@ join_order = fixed
 # STATISTICS_UPDATE <value>` (admin) changes it for the run; a restart reads
 # this key again.
 statistics_update = auto
+
+# `WARM <table> WHERE <keys>`: a client's ask for the pages of rows it will
+# use soon, answered at once and read behind (manual/sql/sql.md, WARM). This
+# is how many keys all such asks together may have read in a second, 0 to
+# 1000, up to 128 of them at once after a quiet time; keys past it are let go.
+# 0 is off: a WARM is answered and does nothing. It lowers a statement's p50
+# where its pages are on the device; other sessions' point reads may slow.
+warm_keys_per_second = 0
 
 # How much one Cabin may hold: distinct observed values, and entries per
 # value. `[PROPOSED]` - docs/spec/cabin.md section 8 leaves the budget open,
@@ -893,6 +922,14 @@ join_build_max_rows = 65536
 # can be measured against each other.
 lock_wait_fault_net_ms = 1000
 
+# How long a `LOCK ADVISORY` that names no `WAIT` waits for its key
+# (`advisory_lock_wait_ms`). An advisory lock is held for as long as the
+# application's work takes, so reaching this bound is an ordinary outcome - the
+# statement is refused, retryably, and its transaction failed - and not the
+# fault above, which does not bound this wait. From 1 to
+# `txn_lifetime_ceiling_ms`; anything else is refused at startup.
+advisory_lock_wait_ms = 1000
+
 # The **transaction lifetime ceiling** (`txn_lifetime_ceiling_ms`): an
 # explicit transaction older than this, counted from its `BEGIN`, is rolled
 # back by the server - busy or idle, poisoned or not, DDL inside it
@@ -960,3 +997,13 @@ log_level = info
 # The key is still *recognized* by the loader so a file that kept the line
 # is refused at startup naming the removal, rather than falling to the
 # generic unknown-key error. Delete the line.
+
+# What an instance started as a standby may do (`kds_server --standby-from
+# <backup_dir> --standby-archive <dir>`: it lays the backup out, follows the
+# primary's WAL archive, and answers SHOW STANDBY, PROMOTE, STOP and PING
+# alone on its port). Neither does anything on a server that is no standby.
+# standby_promotable is an eligibility, never an act: PROMOTE is refused
+# where it is off. standby_reads = on is refused at startup, no standby
+# answering a read yet.
+# standby_promotable = on
+# standby_reads = off

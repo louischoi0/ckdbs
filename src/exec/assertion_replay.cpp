@@ -7,6 +7,7 @@
 
 #include "kds/storage/cabin_bound_page.hpp"
 #include "kds/wal/payload.hpp"
+#include "kds/wal/redo.hpp"
 
 namespace kds::exec {
 
@@ -25,6 +26,15 @@ Status MarkEntryOrphaned(storage::PageStore& store, PageId page_id, std::uint16_
     if (!opened.ok()) return opened.status().WithContext("assert replay: opening the entry page");
     return opened.value().MarkOrphaned(index).WithContext(
         "assert replay: marking the entry orphaned");
+}
+
+// The record's page half, by the body a standby's redo runs too
+// (`wal/redo.hpp`).
+Status ReplayPageHalf(const wal::DecodedRecord& record, storage::PageStore& store) {
+    auto page = store.Get(record.header.page_id);
+    if (!page.ok()) return page.status().WithContext("assert replay: fetching the entry page");
+    return wal::ApplyAssertionPage(
+        std::span<std::byte, kPageSize>(page.value().bytes().data(), kPageSize), record);
 }
 
 // The shared half of RESERVE and BUILD: the entry onto the page, the delta
@@ -62,32 +72,7 @@ Status ReplayEntry(const wal::DecodedRecord& record, storage::PageStore& store,
     BoundCabin* cabin = context.CabinOf(d.fields.assertion_id);
     if (cabin == nullptr) return Status::OK();  // the skip rule, header comment
 
-    auto page = store.Get(record.header.page_id);
-    if (!page.ok()) return page.status().WithContext("assert replay: fetching the entry page");
-    auto opened = BoundCabinPage::Open(page.value().bytes());
-    if (!opened.ok()) return opened.status().WithContext("assert replay: opening the entry page");
-    BoundCabinPage& view = opened.value();
-
-    if (d.fields.index == view.entry_count()) {
-        auto at = view.Append(entry);
-        if (!at.ok()) return at.status().WithContext("assert replay: appending the entry");
-        if (at.value() != d.fields.index) {
-            return Status::Corruption("assert replay: append landed at " +
-                                      std::to_string(at.value()) + ", the record says " +
-                                      std::to_string(d.fields.index));
-        }
-    } else if (d.fields.index < view.entry_count()) {
-        // Already on the page - the page was flushed after the write and this
-        // fold is restoring the directory. The bytes are the same bytes, so
-        // rewriting them is the idempotent half the header documents.
-        if (Status s = view.Write(d.fields.index, entry); !s.ok()) {
-            return s.WithContext("assert replay: rewriting the entry");
-        }
-    } else {
-        return Status::Corruption("assert replay: entry index " +
-                                  std::to_string(d.fields.index) + " is past the append point " +
-                                  std::to_string(view.entry_count()));
-    }
+    if (Status s = ReplayPageHalf(record, store); !s.ok()) return s;
     if (halves == ReplayHalves::kPageOnly) return Status::OK();
 
     // The entry's inline value is the group delta (wal/payload.hpp: a COUNT
@@ -113,24 +98,10 @@ Status ReplayCommit(const wal::DecodedRecord& record, storage::PageStore& store,
                     AssertionReplayContext& context) {
     auto decoded = wal::DecodeAssertCommit(record.payload);
     if (!decoded.ok()) return decoded.status();
-    const wal::DecodedAssertCommit& d = decoded.value();
-
-    if (context.CabinOf(d.fields.assertion_id) == nullptr) return Status::OK();
-
-    auto page = store.Get(record.header.page_id);
-    if (!page.ok()) return page.status().WithContext("assert replay: fetching the entry page");
-    auto opened = BoundCabinPage::Open(page.value().bytes());
-    if (!opened.ok()) return opened.status().WithContext("assert replay: opening the entry page");
-    BoundCabinPage& view = opened.value();
-
-    for (std::uint16_t i = 0; i < d.fields.count; ++i) {
-        if (Status s = view.ClearReserved(d.index_at(i)); !s.ok()) {
-            return s.WithContext("assert replay: clearing the reserved flag");
-        }
-    }
+    if (context.CabinOf(decoded.value().fields.assertion_id) == nullptr) return Status::OK();
     // The directory is untouched on purpose: a reservation counted in the
     // aggregate from admission (§6.2), so commit moves flags and never sums.
-    return Status::OK();
+    return ReplayPageHalf(record, store);
 }
 
 Status ReplayRollback(const wal::DecodedRecord& record, storage::PageStore& store,
@@ -156,7 +127,7 @@ Status ReplayRollback(const wal::DecodedRecord& record, storage::PageStore& stor
     const bool departure =
         (record.header.flags & wal::kAssertRollbackFlagDeparture) != 0;
     if (halves == ReplayHalves::kPageOnly) {
-        return MarkEntryOrphaned(store, record.header.page_id, d.fields.index);
+        return ReplayPageHalf(record, store);
     }
     return GiveBackReservation(store, *cabin, AssertionKeyOf(d.key), d.fields.delta, departure,
                                record.header.page_id, d.fields.index);
@@ -205,20 +176,6 @@ Status GiveBackReservation(storage::PageStore& store, BoundCabin& cabin, const s
                            std::uint16_t index) {
     if (Status s = MarkEntryOrphaned(store, page_id, index); !s.ok()) return s;
     return CompensateReservation(cabin, key, delta, departure, page_id, index);
-}
-
-bool IsAssertionRecord(wal::RecordType type) noexcept {
-    switch (type) {
-        case wal::RecordType::kAssertReserve:
-        case wal::RecordType::kAssertCommit:
-        case wal::RecordType::kAssertRollback:
-        case wal::RecordType::kAssertBuild:
-        case wal::RecordType::kAssertDrop:
-        case wal::RecordType::kAssertPending:
-            return true;
-        default:
-            return false;
-    }
 }
 
 Status ReplayAssertionRecord(const wal::DecodedRecord& record, storage::PageStore& store,

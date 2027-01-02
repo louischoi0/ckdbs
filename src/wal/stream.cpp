@@ -538,31 +538,7 @@ StatusOr<Lsn> WalStream::AppendLocked(const RecordSpec& spec, std::span<const st
     if (stopped()) return StoppedStatus();
 
     if (sealed() || SegmentRemaining() < total) {
-        // **The roll's hold, timed** (BQ-S1): only here, so an append that
-        // does not roll reads no clock.
-        RollRecord roll;
-        roll.core = CurrentCore();
-        roll.start_ns = SteadyNowNs();
-        // The roll flag (stream.hpp), cleared on every exit below, the
-        // encodes' refusals among them.
-        struct RollingFlag {
-            std::atomic<bool>& flag;
-            explicit RollingFlag(std::atomic<bool>& f) noexcept : flag(f) {
-                flag.store(true, std::memory_order_release);
-            }
-            ~RollingFlag() { flag.store(false, std::memory_order_release); }
-        } const rolling_flag(rolling_);
-        if (Status s = SealLocked(); !s.ok()) {
-            return s;
-        }
-        roll.seal_ns = SteadyNowNs() - roll.start_ns;
-        if (Status s = Roll(&roll); !s.ok()) {
-            return s;
-        }
-        roll.end_ns = SteadyNowNs();
-        roll.segment_no = SegmentOf(append_lsn());
-        RecordRoll(roll);
-        if (rolled != nullptr) *rolled = roll;
+        if (Status s = SealAndRollLocked(rolled); !s.ok()) return s;
     }
 
     const std::size_t used = ring_used();
@@ -586,12 +562,55 @@ StatusOr<Lsn> WalStream::AppendLocked(const RecordSpec& spec, std::span<const st
     // only a header and a name. Half way rather than at the roll, so it is
     // ready before it is needed, and rather than at once, so a log that
     // never fills a segment never builds a second one.
-    const std::uint64_t next = SegmentOf(lsn) + 1;
-    if (prepare_asked_ != next && OffsetOf(lsn) > segment_size_ / 2) {
-        device_->PrepareSegment(next);
-        prepare_asked_ = next;
-    }
+    if (OffsetOf(lsn) > segment_size_ / 2) PrepareNextLocked(SegmentOf(lsn));
     return lsn;
+}
+
+void WalStream::PrepareNextLocked(std::uint64_t segment_no) {
+    const std::uint64_t next = segment_no + 1;
+    if (prepare_asked_ == next) return;
+    device_->PrepareSegment(next);
+    prepare_asked_ = next;
+}
+
+Status WalStream::SealAndRollLocked(RollRecord* rolled) {
+    // **The roll's hold, timed** (BQ-S1): only here, so an append that does
+    // not roll reads no clock.
+    RollRecord roll;
+    roll.core = CurrentCore();
+    roll.start_ns = SteadyNowNs();
+    // The roll flag (stream.hpp), cleared on every exit below.
+    struct RollingFlag {
+        std::atomic<bool>& flag;
+        explicit RollingFlag(std::atomic<bool>& f) noexcept : flag(f) {
+            flag.store(true, std::memory_order_release);
+        }
+        ~RollingFlag() { flag.store(false, std::memory_order_release); }
+    } const rolling_flag(rolling_);
+    if (Status s = SealLocked(); !s.ok()) {
+        return s;
+    }
+    roll.seal_ns = SteadyNowNs() - roll.start_ns;
+    if (Status s = Roll(&roll); !s.ok()) {
+        return s;
+    }
+    roll.end_ns = SteadyNowNs();
+    roll.segment_no = SegmentOf(append_lsn());
+    RecordRoll(roll);
+    if (rolled != nullptr) *rolled = roll;
+    return Status::OK();
+}
+
+Status WalStream::SealAndRoll(std::uint64_t segment_no, RollRecord* rolled) {
+    const StreamLatchHold hold(*this);
+    if (stopped()) return StoppedStatus();
+    if (!AppendingTo(segment_no)) return Status::OK();
+    return SealAndRollLocked(rolled);
+}
+
+void WalStream::PrepareNext(std::uint64_t segment_no) {
+    const StreamLatchHold hold(*this);
+    if (!stopped() && AppendingTo(segment_no)) PrepareNextLocked(segment_no);
 }
 
 Status WalStream::Flush() {

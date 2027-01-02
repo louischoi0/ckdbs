@@ -7,9 +7,9 @@
 // DE-Q10; `docs/spec/page.md` §12).
 //
 // A pool miss is a blocking read on the reactor's thread, and every other
-// session of the core waits it out. Two callers may be refused instead: a
-// top-level `SELECT`'s head run inline, by the arm below, and the yielding
-// walk's own leaf fetch, by `PageAccess::kScanNoWait`. Either way the store
+// session of the core waits it out. The callers that may be refused instead
+// are `page.md` §12's: by the arm below, or, for the yielding walk's own leaf
+// fetch, by `PageAccess::kScanNoWait`. Either way the store
 // first asks the device for the page without waiting
 // (`PageDevice::ReadPageNoWait`) and refuses only where it would wait, with
 // `StatusCode::kNotResident`.
@@ -32,7 +32,7 @@
 // own is read off the status by the walk, which may yield and so may not
 // leave a thread's word behind.
 //
-// Lock protocol: none. Three thread-local words, read and written only by
+// Lock protocol: none. Five thread-local words, read and written only by
 // the thread they belong to; the arm is read on a fetch's miss branch and
 // nowhere on a hit.
 
@@ -43,6 +43,8 @@ inline thread_local bool g_miss_refusal_armed = false;
 // The first page an armed fetch was refused; `kInvalidPageId` is "no note".
 inline thread_local PageId g_miss_refusal_page = kInvalidPageId;
 inline thread_local PageId g_parked_read_page = kInvalidPageId;
+inline thread_local bool g_reads_watched = false;
+inline thread_local std::uint64_t g_waited_reads = 0;
 }  // namespace detail
 
 inline void ArmMissRefusal() noexcept { detail::g_miss_refusal_armed = true; }
@@ -78,6 +80,33 @@ private:
 };
 inline PageId ParkedReadPage() noexcept { return detail::g_parked_read_page; }
 
+// **Whether a read made inside it waited for the device** (IO-AF-001, `page.md`
+// §12.1): what a loop under a window holds around one row's fetch to learn that its
+// pages are cold. Inside it alone the store asks a blocking miss first without
+// waiting, so a statement with no row to ask ahead for reads as it always did. A
+// page the operating system's cache answered did not wait. One made off changes
+// nothing, so a read under it still tells a watch outside it. Never held across a
+// suspension: the words are the thread's.
+class ReadWatch {
+public:
+    explicit ReadWatch(bool on) noexcept
+        : previous_(detail::g_reads_watched), before_(detail::g_waited_reads) {
+        detail::g_reads_watched = previous_ || on;
+    }
+    ~ReadWatch() { detail::g_reads_watched = previous_; }
+    ReadWatch(const ReadWatch&) = delete;
+    ReadWatch& operator=(const ReadWatch&) = delete;
+
+    bool waited() const noexcept { return detail::g_waited_reads != before_; }
+
+private:
+    bool previous_;
+    std::uint64_t before_;
+};
+// The store's two.
+inline bool ReadsWatched() noexcept { return detail::g_reads_watched; }
+inline void NoteWaitedRead() noexcept { ++detail::g_waited_reads; }
+
 // Once a statement's note has been read: the note, and the arm with it. The
 // dispatcher also drops the arm alone at every statement's head
 // (`StageStatement`), so a statement that left it set cannot refuse the
@@ -87,7 +116,8 @@ inline void ClearMissRefusal() noexcept {
     detail::g_miss_refusal_page = kInvalidPageId;
 }
 
-// **The arm for one step that is no statement** (PLAN-AE-002-S1), dropped
+// **The arm for one call and not a statement's body** (PLAN-AE-002-S1, a gather's
+// step; PLAN-AF-001-S4, the decode of a search's row), dropped
 // with its note on every way out `[quiet-wrong]`: a note left on the thread is
 // obeyed by the next statement's end, which discards that statement's outcome
 // and runs it again - an `INSERT` twice. `refused()` is read inside the scope.

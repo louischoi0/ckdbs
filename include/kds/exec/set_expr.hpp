@@ -53,7 +53,7 @@ struct SetType {
         // `decimal(10, 2)` whatever precision the quotient had (BJ-Q3 (a)).
         // `type_val` and `len` carry the natural type a context-free use takes.
         kScaled,
-        kConcrete,  // a column's type: `type_val`, and `len` for char and decimal
+        kConcrete,  // a column's type: `type_val`, and `len` for char, decimal and vector
     };
     Kind kind = Kind::kNull;
     std::uint32_t type_val = 0;

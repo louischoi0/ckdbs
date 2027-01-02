@@ -47,12 +47,13 @@ StatusOr<SysObjectRow> SysObjectRow::Decode(std::span<const std::byte> bytes) {
 Status SysTableRow::CheckKeyForm() const {
     const bool has_cols = embedded_key_cols[0] != 0;
     // Positions are written first to last with 0 past the last: a position
-    // after a 0 is no key this build wrote.
-    bool gap = false;
+    // after a 0 is no key this build wrote, nor is a bound on no position.
+    bool gap = embedded_key_cols[0] == 0 && embedded_key_bits[0] != 0;
     for (std::size_t i = 1; i < embedded_key_cols.size(); ++i) {
-        gap = gap || (embedded_key_cols[i] != 0 && embedded_key_cols[i - 1] == 0);
+        gap = gap || (embedded_key_cols[i] != 0 && embedded_key_cols[i - 1] == 0) ||
+              (embedded_key_cols[i] == 0 && embedded_key_bits[i] != 0);
     }
-    if (key_form <= kKeyFormHashed && has_cols == (key_form == kKeyFormEmbedded) && !gap) {
+    if (key_form <= kKeyFormEmbedded && has_cols == (key_form == kKeyFormEmbedded) && !gap) {
         return Status::OK();
     }
     return Status::Corruption("sys.tables row for oid " + std::to_string(oid) +
@@ -73,6 +74,8 @@ std::array<std::byte, SysTableRow::kOnDiskSize> SysTableRow::Encode() const {
     std::memcpy(base + kVarHeapPageIdOffset, &varheap_page_id, sizeof(varheap_page_id));
     std::memcpy(base + kEmbeddedKeyColsOffset, embedded_key_cols.data(),
                 embedded_key_cols.size());
+    std::memcpy(base + kEmbeddedKeyBitsOffset, embedded_key_bits.data(),
+                embedded_key_bits.size());
     std::memcpy(base + kKeyFormOffset, &key_form, sizeof(key_form));
     std::memcpy(base + kAnchorPageIdOffset, &anchor_page_id, sizeof(anchor_page_id));
     std::memcpy(base + kSpareSlotsOffset, &spare_slots, sizeof(spare_slots));
@@ -94,6 +97,8 @@ StatusOr<SysTableRow> SysTableRow::Decode(std::span<const std::byte> bytes) {
     std::memcpy(&row.varheap_page_id, base + kVarHeapPageIdOffset, sizeof(row.varheap_page_id));
     std::memcpy(row.embedded_key_cols.data(), base + kEmbeddedKeyColsOffset,
                 row.embedded_key_cols.size());
+    std::memcpy(row.embedded_key_bits.data(), base + kEmbeddedKeyBitsOffset,
+                row.embedded_key_bits.size());
     std::memcpy(&row.key_form, base + kKeyFormOffset, sizeof(row.key_form));
     // **Not checked here** (`CheckKeyForm`): the form is checked where a
     // relation is loaded for use, and this function is a copy.
@@ -410,6 +415,12 @@ std::string ColumnTypeText(const SysColumnRow& col, std::string_view base_name) 
     if (col.type_val == kTypeValDecimal || col.type_val == kTypeValDecimalWide) {
         return std::string(base_name) + "(" + std::to_string(DecimalPrecisionOf(col.len)) + "," +
                std::to_string(DecimalScaleOf(col.len)) + ")";
+    }
+    // The place is always written: which one a bare `vector(N)` takes may move
+    // between builds, and the column's does not.
+    if (col.type_val == kTypeValVector) {
+        return std::string(base_name) + "(" + std::to_string(VectorDimensionsOf(col.len)) + ")" +
+               (VectorIsOutOfRow(col.len) ? " OUT OF ROW" : " IN ROW");
     }
     // `char`, and a varchar or a bytea that declared a width, are the other
     // types whose width is part of the name. Their `len` of 0 renders bare:

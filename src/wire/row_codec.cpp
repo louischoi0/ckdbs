@@ -109,7 +109,7 @@ std::int16_t WireTypeLen(std::uint32_t type_val) noexcept {
         case catalog::kTypeValDecimalWide:
         case catalog::kTypeValUuid:
         case catalog::kTypeValInterval: return 16;
-        // char, varchar and bytea are variable **on the wire**, whatever they
+        // char, varchar, bytea and vector are variable **on the wire**, whatever they
         // occupy in a tuple: a char column's stored width is a schema fact
         // and its value's length is not.
         default: return -1;
@@ -171,8 +171,8 @@ Status EncodeValue(std::uint32_t type_val, std::uint32_t type_mod,
                    const parser::AstValue& value, std::vector<std::byte>& out) {
     // The column row's `len` and a description's `type_mod` are the same
     // word for the decimal types (`catalog::PackDecimalLen`), which is the
-    // whole reason one function can serve both callers; for every other
-    // type neither arm reads it.
+    // whole reason one function can serve both callers; a vector's arm reads
+    // its N out of either, and no other arm reads it.
     //
     // The scale is read from `type_mod` directly rather than through a
     // `SysColumnRow` built for the purpose: this runs **per value, per
@@ -324,6 +324,20 @@ Status EncodeValue(std::uint32_t type_val, std::uint32_t type_mod,
             if (value.type != parser::ValueType::kBytes) {
                 return Status::InvalidArgument(
                     "wire row codec: bytea column did not receive a bytea value");
+            }
+            PutField(out, value.str_val);
+            return Status::OK();
+        }
+        case catalog::kTypeValVector: {
+            // `[quiet-wrong]` Its 4N bytes and no others. `type_mod` is a
+            // description's N from one caller and a column's raw `len`, its
+            // place in it, from the other: the N is read out of either.
+            if (value.type != parser::ValueType::kVector ||
+                value.str_val.size() != catalog::VectorBytesOf(type_mod)) {
+                return Status::InvalidArgument(
+                    "wire row codec: vector(" +
+                    std::to_string(catalog::VectorDimensionsOf(type_mod)) +
+                    ") column did not receive a value of its dimensions");
             }
             PutField(out, value.str_val);
             return Status::OK();

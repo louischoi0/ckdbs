@@ -16,6 +16,8 @@
 // one shape or another:
 //
 //   G1a      a read holds an element an aborted transaction appended
+//            (but not a commit in flight that a crash lost, read by a
+//            transaction whose own `COMMIT` was never answered)
 //   G1b      a read ends in an element its writer appended again after
 //   order    a read is not a prefix of its key's final list, or a committed
 //            append is missing from it (a lost write)
@@ -190,16 +192,33 @@ inline Result Check(const std::vector<Txn>& txns,
                 continue;
             }
             // An aborted transaction's element in what a committed one read.
+            // One read is exempt: a `group` commit is published at its
+            // append, before its sync, and a reader is owed what it read only
+            // once its own `COMMIT` answers (`txn.md` §1, EQ-R2). So a
+            // writer whose `COMMIT` was in flight and that the cut lost is
+            // not G1a for a reader that was never answered and of which the
+            // mount kept nothing; the read is of a history that did not
+            // happen, and nothing more is checked of it.
+            // **Two limits**: a history has no clock, so a read taken before
+            // that writer sent its `COMMIT` is exempt with it (the same read
+            // of a writer that then aborts is G1a); and an autocommit read,
+            // answered with no `COMMIT` (KG-063), is `kCommitted` here and
+            // stays flagged.
             bool dirty = false;
+            bool unanswered = false;
             for (const std::uint64_t element : op.read) {
                 const auto w = writer.find({op.key, element});
-                if (w != writer.end() && w->second != &t && aborted(w->second)) {
-                    add("G1a", name(&t) + " read " + std::to_string(element) + " of aborted " +
-                                   name(w->second) + " on key " + std::to_string(op.key));
-                    dirty = true;
+                if (w == writer.end() || w->second == &t || !aborted(w->second)) continue;
+                if (w->second->outcome == Outcome::kIndeterminate &&
+                    outcome.at(&t) == Outcome::kIndeterminate) {
+                    unanswered = true;
+                    continue;
                 }
+                add("G1a", name(&t) + " read " + std::to_string(element) + " of aborted " +
+                               name(w->second) + " on key " + std::to_string(op.key));
+                dirty = true;
             }
-            if (dirty) continue;
+            if (dirty || unanswered) continue;
             const auto fin = final_lists.find(op.key);
             const std::vector<std::uint64_t> empty;
             const std::vector<std::uint64_t>& order = fin == final_lists.end() ? empty : fin->second;

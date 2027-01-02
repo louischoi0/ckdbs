@@ -13,7 +13,7 @@ unique-constraint semantics (fail-fast, same family).
 Decisions:
 
 - **F1 — FKs reference the parent's Keystone id.** The child fk column
-  holds the parent's engine tuple key (48-bit id in a u64/int cell), never a
+  holds the parent's engine tuple key (52-bit id in a u64/int cell), never a
   business key. Consequences bought outright by K1/K2: *ON UPDATE
   CASCADE does not exist* (a referenced row's key `UPDATE` is refused, §3),
   and a
@@ -25,9 +25,8 @@ Decisions:
   through the new row's chain, and on a heap because the key is not free
   until no such reader is left.
   A reference outside a declared foreign key points at the new row.
-  A heap is a parent only where its Keystone is a declared single `int64`
-  primary key; a heap with another key, or none, is refused as a parent by
-  name (DN-Q5). A heap parent's row is found through its Keystone index
+  Every relation is a parent, a hidden Keystone's named as `keyidentity`
+  (DR-S3c, §1). A heap parent's row is found through its Keystone index
   (`exec::LocateRow`), and every check above holds over it unchanged.
 - **F2 — Actions: RESTRICT / NO ACTION only.** The grammar is
   `REFERENCES <parent>` with no action clause; CASCADE and SET NULL are
@@ -97,7 +96,7 @@ that silently does not run is not a degraded mode.
 CREATE-time validation, in `catalog::CheckForeignKeyDeclaration`
 (`include/kds/catalog/foreign_key.hpp`):
 both relations exist; the child column is not column 0 and its type can
-carry a Keystone id; **the parent is a btree relation** (below); a
+carry a Keystone id; **the parent is a btree or a heap relation**, no catalog one; a
 duplicate FK on the same (child, column) is rejected; any pair of
 two relations is admitted (F5). They are free functions rather than `Catalog` methods
 because **two doors ask the same questions**: `CREATE TABLE` checks before
@@ -179,7 +178,7 @@ probe parent_rel  key = <fk value being written>
   On the reverse side a NULL child cell matches no parent tuple key, so a NULL
   child never blocks its parent's delete.
 - An integer fk value that is no Keystone id - below 1 (negative or 0),
-  above `2^48 - 1`, or a literal past int64 (a `uint64` above `INT64_MAX`)
+  above `2^52 - 1`, or a literal past int64 (a `uint64` above `INT64_MAX`)
   - names no parent that can exist: `kFkViolation`, with no `S` taken and
   no probe. A non-integer value stays the codec's refusal. The test is
   `KeystoneIdOf`, the one a named tuple key is refused `OutOfRange` by (BD-R5).

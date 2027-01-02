@@ -52,7 +52,7 @@ struct ReleaseHeldPage {
 }  // namespace
 
 bool HasHistogram(std::uint32_t type_val) noexcept {
-    return !catalog::IsPrefixKeyedType(type_val) && type_val != catalog::kTypeValInterval;
+    return !catalog::IsPrefixKeyedType(type_val) && !catalog::IsUnorderedType(type_val);
 }
 
 ColumnGather::ColumnGather(catalog::Oid relation, std::vector<stats::ColumnKey> columns)

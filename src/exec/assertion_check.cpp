@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <string_view>
 #include <tuple>
 #include <unordered_set>
@@ -421,6 +422,21 @@ StatusOr<std::uint64_t> AssertionEnforcer::AdmitLocked(
                                           "int64");
             }
         }
+        // **An undecided lowering is not room** (`assertion.md` §4.3): what
+        // every other undecided transaction nets below zero on the group is
+        // added back, since its rollback returns it with no bound asked.
+        // One `empty()` while no transaction in flight nets below zero on
+        // any group.
+        const std::int64_t before_lowered = asked;
+        if (!lowered_.empty()) {
+            const Int128 with_lowered = Int128{asked} + LoweredByOthersLocked(a, key, txn_id);
+            if (with_lowered > Int128{std::numeric_limits<std::int64_t>::max()}) {
+                return Status::OutOfRange("assertion \"" + a.name +
+                                          "\": the undecided departures and this row's overflow "
+                                          "int64");
+            }
+            asked = static_cast<std::int64_t>(with_lowered);
+        }
         ++a.counters.checks;
         auto admitted = a.cabin.Admit(key, asked);
         if (!admitted.ok()) return admitted.status();
@@ -428,6 +444,16 @@ StatusOr<std::uint64_t> AssertionEnforcer::AdmitLocked(
             ++a.counters.violations;
             if (reserver != nullptr) {
                 *reserver = ReserverOnLocked(a.assertion_id, key, txn_id);
+                if (*reserver == 0 && asked != before_lowered) {
+                    // Refused by the add-back alone: the lowering
+                    // transaction's commit admits the re-run.
+                    auto without = a.cabin.Admit(key, before_lowered);
+                    const GroupHeader* header = a.cabin.Find(key);
+                    if (without.ok() && without.value().admitted && header != nullptr) {
+                        *reserver =
+                            LowererOnLocked(GroupRef{a.assertion_id, header->group_id}, txn_id);
+                    }
+                }
                 if (*reserver != 0) {
                     sched::RecordCounterEvent(stats::WaitEvent::kAppAssertionReservation);
                 }
@@ -562,6 +588,86 @@ std::uint64_t AssertionEnforcer::ReserverOnLocked(std::uint64_t assertion_id,
     return 0;
 }
 
+// ---- Undecided lowerings (`assertion.md` §4.3) ----------------------------
+
+void AssertionEnforcer::MoveUndecidedNetLocked(std::uint64_t txn_id, GroupRef group,
+                                               Int128 delta) {
+    if (delta == 0) return;
+    const TxnGroupRef ref{txn_id, group};
+    auto net = nets_.find(ref);
+    const Int128 before = net != nets_.end() ? net->second : Int128{0};
+    const Int128 after = before + delta;
+    if (after == 0) {
+        nets_.erase(net);  // `before` was not zero, so it is there
+    } else if (net != nets_.end()) {
+        net->second = after;
+    } else {
+        nets_.emplace(ref, after);
+    }
+    // What the transaction nets below zero, before and after.
+    const Int128 moved = (after < 0 ? -after : Int128{0}) - (before < 0 ? -before : Int128{0});
+    if (moved == 0) return;
+    auto lowered = lowered_.find(group);
+    if (lowered == lowered_.end()) {
+        lowered_.emplace(group, moved);  // from zero, so `moved` is positive
+    } else if ((lowered->second += moved) == 0) {
+        lowered_.erase(lowered);
+    }
+}
+
+void AssertionEnforcer::NoteReservedLocked(std::uint64_t txn_id, const Reservation& r) {
+    const Int128 delta = r.signed_value();
+    if (lowering_txns_.empty() || lowering_txns_.count(txn_id) == 0) {
+        if (delta >= 0) return;  // a transaction that has lowered nothing
+        // Its first lowering: every reservation it holds is folded in, `r`
+        // among them, so a raise it made earlier on a group nets against a
+        // lowering it makes later.
+        lowering_txns_.insert(txn_id);
+        for (const Reservation& held : pending_[txn_id]) {
+            MoveUndecidedNetLocked(txn_id, GroupRef{held.assertion_id, held.group_id},
+                                   held.signed_value());
+        }
+        return;
+    }
+    MoveUndecidedNetLocked(txn_id, GroupRef{r.assertion_id, r.group_id}, delta);
+}
+
+void AssertionEnforcer::ForgetUndecidedLocked(std::uint64_t txn_id,
+                                              std::span<const Reservation> reservations) {
+    if (lowering_txns_.empty() || lowering_txns_.erase(txn_id) == 0) return;
+    for (const Reservation& r : reservations) {
+        const GroupRef group{r.assertion_id, r.group_id};
+        // The first reservation naming a group takes its whole net out; the
+        // rest find nothing.
+        if (auto net = nets_.find(TxnGroupRef{txn_id, group}); net != nets_.end()) {
+            MoveUndecidedNetLocked(txn_id, group, -net->second);
+        }
+    }
+}
+
+Int128 AssertionEnforcer::LoweredByOthersLocked(const LiveAssertion& a, const std::string& key,
+                                                std::uint64_t txn_id) const {
+    const GroupHeader* header = a.cabin.Find(key);
+    if (header == nullptr) return 0;  // no group, so no reservation lowered it
+    const GroupRef group{a.assertion_id, header->group_id};
+    auto lowered = lowered_.find(group);
+    if (lowered == lowered_.end()) return 0;
+    Int128 others = lowered->second;
+    if (auto own = nets_.find(TxnGroupRef{txn_id, group}); own != nets_.end() && own->second < 0) {
+        others += own->second;  // its own lowering is its own room
+    }
+    return others;
+}
+
+std::uint64_t AssertionEnforcer::LowererOnLocked(GroupRef group,
+                                                 std::uint64_t exclude_txn) const {
+    // A scan of every kept net, on the refusal path only.
+    for (const auto& [ref, net] : nets_) {
+        if (ref.group == group && ref.txn_id != exclude_txn && net < 0) return ref.txn_id;
+    }
+    return 0;
+}
+
 // ---- The write path -------------------------------------------------------
 
 Status AssertionEnforcer::AdmitInsert(catalog::Oid oid,
@@ -684,11 +790,14 @@ Status AssertionEnforcer::ReserveOne(storage::PageStore& store, wal::WalManager*
         Reservation r;
         r.assertion_id = a.assertion_id;
         r.key = key;
+        r.group_id = entry.group_id;
         r.departure = departure;
         r.value = value;
         r.page = page_id;
         r.index = index;
-        pending_[txn_id].push_back(std::move(r));
+        auto& list = pending_[txn_id];
+        list.push_back(std::move(r));
+        NoteReservedLocked(txn_id, list.back());
         ++a.counters.reserved;
     }
     if (stamp != wal::kNoLsn) return store.StampPageLsn(page_id, stamp);
@@ -955,6 +1064,12 @@ void AssertionEnforcer::CommitTxn(std::uint64_t txn_id) {
     // under (`EndWrite` reuses `catalog::kBootstrapXid` per statement when
     // there is no transaction manager).
     const LatchGuard guard(latch_.get());
+    if (!lowering_txns_.empty()) {
+        // Decided: what it lowered is room from here.
+        if (auto pending = pending_.find(txn_id); pending != pending_.end()) {
+            ForgetUndecidedLocked(txn_id, pending->second);
+        }
+    }
     pending_.erase(txn_id);
 }
 
@@ -987,11 +1102,16 @@ Status AssertionEnforcer::AbortTxn(storage::PageStore& store, wal::WalManager* w
     struct DoneAborting {
         AssertionEnforcer& self;
         std::uint64_t txn_id;
+        const std::vector<Reservation>& reservations;
         ~DoneAborting() {
             const LatchGuard guard(self.latch_.get());
             self.aborting_.erase(txn_id);
+            // Each give-back below took its reservation out of the
+            // transaction's net; what an unwind refused part-way or a
+            // dropped assertion left is no undecided reservation any more.
+            self.ForgetUndecidedLocked(txn_id, reservations);
         }
-    } done_aborting{*this, txn_id};
+    } done_aborting{*this, txn_id, reservations};
 
     // **An unwind refused part-way stops the log** (CL-Q7 (b)): the
     // reservations not yet given back stay counted in their headers while the
@@ -1050,6 +1170,11 @@ Status AssertionEnforcer::AbortTxn(storage::PageStore& store, wal::WalManager* w
                                     ? a.cabin.UnapplyDeparture(it->key, it->value, it->page, it->index)
                                     : a.cabin.Unapply(it->key, it->value, it->page, it->index);
                 if (!undone.ok()) return undone;
+                // Given back: no longer added back to another's admission.
+                if (!lowering_txns_.empty() && lowering_txns_.count(txn_id) != 0) {
+                    MoveUndecidedNetLocked(txn_id, GroupRef{it->assertion_id, it->group_id},
+                                           -it->signed_value());
+                }
                 ++a.counters.aborted;
 
                 if (wal != nullptr) {

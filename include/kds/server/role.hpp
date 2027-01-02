@@ -12,7 +12,8 @@
 //
 //   readonly   SELECT/SHOW/DESCRIBE/ANALYZE, PING, transaction control,
 //              and the session's own SET ISOLATION
-//   readwrite  everything readonly may, plus INSERT/UPDATE/DELETE
+//   readwrite  everything readonly may, plus INSERT/UPDATE/DELETE and
+//              LOCK ADVISORY
 //   admin      everything, including DDL, STOP, SYNC and server-wide SET
 //
 // Ranks, not grant sets, on purpose: v1's question is "how much may this

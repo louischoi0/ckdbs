@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "kds/catalog/schema.hpp"
@@ -78,6 +79,9 @@ struct StagedRow {
     bool head_in_flight = false;
     std::vector<std::byte> payload;
 };
+
+// `SetOlderVersionSeamForTest`'s.
+std::function<void()> older_version_seam_for_test;
 
 // What one build's backfill appends with, the same for every leaf.
 struct Backfill {
@@ -395,6 +399,9 @@ Status IndexStagedRow(const Backfill& cx, catalog::TableAccess::IndexRef& ix,
                     // is the one already appended, so there is nothing
                     // new here.
                     if (!version.image.empty()) {
+                        if (cx.owed != nullptr && older_version_seam_for_test) [[unlikely]] {
+                            older_version_seam_for_test();
+                        }
                         auto older = DecodeVersion(cx, version.image);
                         if (!older.ok() && released_under_copy(older.status())) {
                             // An older version's value released under the
@@ -608,6 +615,15 @@ StatusOr<catalog::Catalog::IndexDef> PrepareIndexDef(catalog::Catalog& catalog,
     def.table_oid = oid.value();
     def.name = stmt.index_name;
 
+    // A vector is no index's column, key or covered: here for its byte,
+    // `Catalog::CheckIndexDef` for every caller.
+    const auto no_vector = [&](std::uint16_t pos, const parser::IndexColumnRef& col) -> Status {
+        if (access.value()->schema.columns[pos].type_val != catalog::kTypeValVector) {
+            return Status::OK();
+        }
+        return VectorIsNoKey("an index", " (byte " + std::to_string(col.byte_offset) + ")");
+    };
+
     // The key's width, from the encoder that will produce it. Asking
     // `exec::IndexKeyWidth` rather than re-deriving here is what keeps the
     // stored constant and the bytes from ever disagreeing.
@@ -615,6 +631,7 @@ StatusOr<catalog::Catalog::IndexDef> PrepareIndexDef(catalog::Catalog& catalog,
     for (const parser::IndexColumnRef& col : stmt.key_columns) {
         auto pos = ResolveColumn(*access.value(), col, stmt.table_name);
         if (!pos.ok()) return pos.status();
+        if (Status s = no_vector(pos.value(), col); !s.ok()) return s;
         def.key_cols.push_back(pos.value());
         key_cols.push_back(access.value()->schema.columns[pos.value()]);
     }
@@ -631,6 +648,7 @@ StatusOr<catalog::Catalog::IndexDef> PrepareIndexDef(catalog::Catalog& catalog,
     for (const parser::IndexColumnRef& col : stmt.covered_columns) {
         auto pos = ResolveColumn(*access.value(), col, stmt.table_name);
         if (!pos.ok()) return pos.status();
+        if (Status s = no_vector(pos.value(), col); !s.ok()) return s;
         def.covered_cols.push_back(pos.value());
         auto width = catalog::RowLayout::ColumnWidth(access.value()->schema.columns[pos.value()],
                                                       access.value()->layout.inline_cell_width);
@@ -1141,6 +1159,10 @@ StatusOr<std::vector<std::vector<std::byte>>> OwedIndexEntries(
     std::sort(owed.begin(), owed.end());
     owed.erase(std::unique(owed.begin(), owed.end()), owed.end());
     return owed;
+}
+
+void SetOlderVersionSeamForTest(std::function<void()> hook) {
+    older_version_seam_for_test = std::move(hook);
 }
 
 }  // namespace kds::exec

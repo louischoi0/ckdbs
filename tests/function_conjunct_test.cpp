@@ -453,6 +453,9 @@ TEST(FunctionCatalogTest, EveryBuiltinEntryIsPinned) {
         {"lpad", Purity::kImmutable, SetFunction::kLpad, 2, 3, false},
         {"rpad", Purity::kImmutable, SetFunction::kRpad, 2, 3, false},
         {"concat", Purity::kImmutable, SetFunction::kConcat, 1, 128, false},
+        {"l2_distance", Purity::kImmutable, SetFunction::kL2Distance, 2, 2, true},
+        {"cosine_distance", Purity::kImmutable, SetFunction::kCosineDistance, 2, 2, true},
+        {"inner_product", Purity::kImmutable, SetFunction::kInnerProduct, 2, 2, true},
     };
     for (const Pin& p : pins) {
         const exec::FunctionEntry* fn = exec::FindFunction(p.name);
@@ -461,7 +464,10 @@ TEST(FunctionCatalogTest, EveryBuiltinEntryIsPinned) {
         EXPECT_EQ(fn->value_form, p.form) << p.name;
         EXPECT_EQ(fn->arity, p.fewest) << p.name;
         EXPECT_EQ(fn->most_args(), p.most) << p.name;
-        EXPECT_EQ(fn->evaluate != nullptr, p.row_form) << p.name;
+        EXPECT_EQ(fn->has_row_form(), p.row_form) << p.name;
+        // The parser's own list of the distances (`IsDistanceName`).
+        EXPECT_EQ(parser::IsDistanceName(p.name), fn->arg_type_val == catalog::kTypeValVector)
+            << p.name;
     }
     // Looked up in any case; `CURRENT_DATE` and `MOD` are no entries (FP-M2).
     EXPECT_EQ(exec::FindFunction("UpPeR"), exec::FindFunction("upper"));

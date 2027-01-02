@@ -188,6 +188,9 @@ struct SimConfig {
     // TYPE-AB-001), so a crash and a fault meet a conversion. Off, a
     // committed seed's plan is unmoved.
     bool conversions = false;
+
+    // `name` a vector, in both places (`Workload::set_vectors`, TYPE-AC-001-S2).
+    bool vectors = false;
     // **Every relation a heap** (`Workload::set_heap`). A run-level switch,
     // never drawn from the seed; a case file carries it.
     bool heap = false;
@@ -214,6 +217,14 @@ struct SimConfig {
     // over the ones it retired. A run-level switch, never drawn from the
     // seed, so a committed seed's plan stays the plan it was.
     bool pool_bodies = false;
+
+    // **`WARM`s between the ops** (`SimInstanceOptions::warm`; IO-AE-001 H5):
+    // drawn from a fork of their own, over the relations and keys the stream
+    // has named, dropped ones among them, with the reactor turned and the
+    // reads completed a drawn number of times. In a pairing the second
+    // instance alone has them. A run-level switch, so a committed seed's
+    // plan is unmoved.
+    bool warm = false;
 };
 
 struct SimVerdict {
@@ -293,6 +304,10 @@ struct SimVerdict {
     std::map<std::string, std::size_t> volume_unreached_by_class;
     // BR-S8: backups taken and restored and reconciled.
     std::size_t backups_restored = 0;
+    // HA-AA-001-S1: standbys followed from such a backup and held to a crash
+    // mount, and the segments they applied past it.
+    std::size_t standbys_checked = 0;
+    std::uint64_t standby_segments = 0;
     // Bodies the log's pool handed out (`SimConfig::pool_bodies`), the
     // restored instances' included: a pooled run in which it is 0 laid no
     // segment over another.
@@ -325,6 +340,10 @@ struct SimVerdict {
     // unlinked and the grace or a mount freed.
     std::size_t leaves_unlinked = 0;
     std::size_t leaves_freed = 0;
+    std::size_t owed_released = 0;  // superseded values (VHEAP-AA-001)
+    std::size_t varheap_set_back = 0;  // emptied var-heap pages
+    std::size_t varheap_filled = 0;    // var-heap slots filled again
+    std::size_t varheap_handed = 0;    // of them, handed over unreleased
     std::size_t segments_recycled = 0;
     std::size_t crashes_reviving_segments = 0;
     // Iterations the log fail-stopped in (`wal/stream.hpp`): each ended its
@@ -360,6 +379,15 @@ struct SimVerdict {
     // Tears of a logged class (DB-R1) whose restart mounted and reconciled
     // against the oracle - healed, or never read before being rewritten.
     std::size_t tears_healed = 0;
+
+    // `SimConfig::warm`: warms accepted, keys whose pages a warm brought in,
+    // the pages it put in the pool and those some statement then used, and
+    // keys let go because the relation was held or no longer cached.
+    std::size_t warms = 0;
+    std::size_t warm_keys_read = 0;
+    std::size_t warm_pages = 0;
+    std::size_t warm_pages_used = 0;
+    std::size_t warm_relation_drops = 0;
 
     std::string Summary(const SimConfig& config) const;
 

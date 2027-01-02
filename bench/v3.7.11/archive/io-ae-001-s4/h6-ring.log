@@ -1,0 +1,7 @@
+ckdbs on /home/ukjin/bench-runs/io-ae-001/s1/ae.db: 128915 pages, superblock version 45
+logging to /home/ukjin/bench-runs/io-ae-001/s1/h6-ring.log at level WARN
+listening on 127.0.0.1:25872
+ring alone: on reactors pread64=0 preadv2=767 refused=385; off them pread64=0; {'warm_statements': 30.0, 'warm_keys': 240.0, 'warm_keys_no_read': 2.0, 'warm_keys_read': 238.0, 'warm_parks': 60.0, 'warm_pages_read': 382.0, 'warm_reads_asked': 382.0}
+ring flood: on reactors pread64=0 preadv2=74304 refused=974; off them pread64=0; {'warm_statements': 320.0, 'warm_keys': 40960.0, 'warm_keys_no_read': 29963.0, 'warm_keys_read': 10997.0, 'warm_parks': 326.0, 'warm_pages_read': 37235.0, 'warm_pages_untouched': 23300.0, 'warm_reads_asked': 10974.0, 'warm_reads_refused': 703.0}
+ring control: on reactors pread64=37 preadv2=0 refused=0; off them pread64=0; {'warm_pages_used': 41.0}
+stopped; 128917 pages persisted

@@ -360,7 +360,7 @@ TEST_F(ExpeditorTest, TwoCoresComeUpOnOneLogAndEachHoldsTheVolumesOwnImage) {
     EXPECT_EQ(peer.recovery().redo_applied, 0u);
 
     // **Core 0's own `SHOW META` carries the scheduler block**, which is
-    // the borrow this file nearly lost. `set_scheduler_view` installs it
+    // the borrow this file nearly lost. `set_scheduler` installs it
     // and the reactor-borrow guard withdraws it; a guard built as a
     // temporary - the shape `optional::emplace(T{...})` produces for an
     // aggregate with a destructor - copies in and then destroys the
@@ -556,6 +556,80 @@ TEST_F(ExpeditorTest, TheTickRetiresADropsMarksWithNoFurtherDdl) {
     }
     EXPECT_GE(purged, 1u) << "no tick retired the drop's marks within 5 s";
     EXPECT_TRUE(running.Stop().ok());
+}
+
+// VHEAP-AA-001: core 0's tick releases the value an `UPDATE` replaced, both
+// reactors publishing their own words, one of them idle.
+TEST_F(ExpeditorTest, TheTickReleasesASupersededValueWithAnIdlePeer) {
+    Expeditor::Config config = ConfigAt(2);
+    auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    Expeditor& db = *opened.value();
+    ASSERT_TRUE(db.Start().ok());
+    RunningInstance running(db, config.debug_text_port);
+    ASSERT_TRUE(running.Run()) << "the debug text port never accepted";
+    const int c = running.client();
+    const std::string text(100, 'x');
+    ASSERT_NE(SendLine(c, "CREATE TABLE t (id int64, s varchar(16)) BTREE").rfind("ERR", 0), 0u);
+    ASSERT_NE(SendLine(c, "INSERT INTO t VALUES (1, '" + text + "')").rfind("ERR", 0), 0u);
+    ASSERT_NE(SendLine(c, "UPDATE t SET s = 'in' WHERE id = 1").rfind("ERR", 0), 0u);
+
+    std::uint64_t released = 0;
+    const auto began = std::chrono::steady_clock::now();
+    while (released == 0 && std::chrono::steady_clock::now() < began + std::chrono::seconds(5)) {
+        const auto field = testing_view::MetaField(SendLine(c, "SHOW META"), "owed_values_released");
+        if (field.has_value()) released = std::stoull(*field);
+        if (released == 0) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    EXPECT_EQ(released, 1u) << "no tick released the value within 5 s";
+    ::testing::Test::RecordProperty(
+        "release_ms", static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                           std::chrono::steady_clock::now() - began)
+                                           .count()));
+    EXPECT_TRUE(running.Stop().ok());
+}
+
+// VHEAP-AA-001, Q7: under `varheap_reuse = off` nothing is owed, released or
+// offered again, a rolled-back append's slot included, and no answer changes.
+TEST_F(ExpeditorTest, VarHeapReuseOffKeepsEverySupersededValue) {
+    for (const bool on : {true, false}) {
+        Expeditor::Config config = ConfigAt(1);
+        config.data_file = (dir_ / (on ? "on.db" : "off.db")).string();
+        config.wal_dir = (dir_ / (on ? "on.wal" : "off.wal")).string();
+        config.varheap_reuse = on;
+        auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        ASSERT_TRUE(db.Start().ok());
+        RunningInstance running(db, config.debug_text_port);
+        ASSERT_TRUE(running.Run()) << "the debug text port never accepted";
+        const int c = running.client();
+        const auto value = [](char x) { return "'" + std::string(100, x) + "'"; };
+        const auto count = [&](const char* field) {
+            return std::stoull(testing_view::MetaField(SendLine(c, "SHOW META"), field).value());
+        };
+        for (const std::string& sql :
+             {std::string("CREATE TABLE t (id int64, s varchar(16)) BTREE"),
+              "INSERT INTO t VALUES (1, " + value('a') + "), (2, " + value('b') + ")",
+              std::string("BEGIN"), "INSERT INTO t VALUES (3, " + value('c') + ")",
+              std::string("ROLLBACK"), "UPDATE t SET s = " + value('d') + " WHERE id = 1"}) {
+            ASSERT_NE(SendLine(c, sql).rfind("ERR", 0), 0u) << sql;
+        }
+        // On, until the rolled-back slot and the superseded one are offered or
+        // filled; off, for as long as thirty ticks.
+        const auto done = [&] { return count("varheap_slots_noted") == 2; };
+        const auto until = std::chrono::steady_clock::now() +
+                           (on ? std::chrono::milliseconds(5000) : std::chrono::milliseconds(300));
+        while (!done() && std::chrono::steady_clock::now() < until) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        EXPECT_EQ(count("varheap_slots_noted"), on ? 2u : 0u);
+        EXPECT_EQ(count("owed_values_noted"), on ? 1u : 0u);
+        EXPECT_EQ(count("owed_values_released"), on ? 1u : 0u);
+        const std::string rows = SendLine(c, "SELECT s FROM t WHERE id = 1");
+        EXPECT_NE(rows.find(std::string(100, 'd')), std::string::npos) << rows;
+        EXPECT_TRUE(running.Stop().ok());
+    }
 }
 
 // DW-S1, DW-R3: with `index_purge_driver` on, core 0's ticks offer and step
@@ -855,6 +929,41 @@ TEST_F(ExpeditorTest, TheDiskQueueInForceIsChosenAtStartAndNamedInSysMeta) {
     }
 }
 
+// IO-AE-001-S6: a `WARM` runs on either backend at the rate the key names, and
+// at 0, the default, is accepted and let go.
+TEST_F(ExpeditorTest, AWarmsRateIsTheKeysOnEitherBackendAndOffByDefault) {
+    for (const bool ring : {false, true}) {
+        for (const std::uint32_t rate : {0U, 500U}) {
+            Expeditor::Config config = ConfigAt(/*cores=*/1);
+            ASSERT_EQ(config.warm_keys_per_second, 0U);
+            const std::string tag =
+                std::string(ring ? "ring" : "thread") + "-" + std::to_string(rate);
+            config.data_file = (dir_ / (tag + ".db")).string();
+            config.wal_dir = (dir_ / (tag + ".wal")).string();
+            config.disk_queue_ring = ring;
+            config.warm_keys_per_second = rate;
+            auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+            ASSERT_TRUE(opened.ok()) << opened.status().message();
+            Expeditor& db = *opened.value();
+            ASSERT_TRUE(Started(db.Start()));
+            RunningInstance running(db, config.debug_text_port);
+            ASSERT_TRUE(running.Run()) << "the debug text port never accepted";
+            const int c = running.client();
+            ASSERT_NE(SendLine(c, "CREATE TABLE t (id int64 PRIMARY KEY, k int64)").rfind("ERR", 0),
+                      0u);
+            EXPECT_EQ(SendLine(c, "WARM t WHERE id IN (1, 3)").rfind("WARM", 0), 0u) << tag;
+            const std::string meta = SendLine(c, "SHOW META");
+            EXPECT_EQ(testing_view::MetaField(meta, "warm_keys_per_second"),
+                      std::optional<std::string>(std::to_string(rate)))
+                << tag;
+            EXPECT_EQ(testing_view::MetaField(meta, "warm_dropped_off"),
+                      std::optional<std::string>(rate == 0 ? "2" : "0"))
+                << tag;
+            EXPECT_TRUE(running.Stop().ok()) << tag;
+        }
+    }
+}
+
 // **A switched-off consumer collects nothing** (`docs/rules/rules.md` §3a;
 // DL-S1): the Cabin controller's collector is folded by the controller's
 // tick and by nothing else, so where no tick can run - no Cabin store, or no
@@ -894,6 +1003,8 @@ TEST_F(ExpeditorTest, EveryPeerListensAndCarriesCoreZerosStatementLimits) {
     config.aggregate_max_distinct = 13;
     config.sort_max_rows = 7;
     config.join_build_max_rows = 17;
+    config.advisory_lock_wait_ns = 19'000'000;
+    config.txn_lifetime_ceiling_ns = 23'000'000'000;
     auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
     ASSERT_TRUE(opened.ok()) << opened.status().message();
     Expeditor& db = *opened.value();
@@ -910,6 +1021,8 @@ TEST_F(ExpeditorTest, EveryPeerListensAndCarriesCoreZerosStatementLimits) {
     EXPECT_EQ(handed.aggregate.max_distinct, 13u);
     EXPECT_EQ(handed.sort_max_rows, 7u);
     EXPECT_EQ(handed.join_build_max_rows, 17u);
+    EXPECT_EQ(handed.advisory_lock_wait_ns, 19'000'000u);
+    EXPECT_EQ(handed.txn_lifetime_ceiling_ns, 23'000'000'000u);
 
     // And the optimizer's switch is one flag (AT-S8, `OptimizerSurface`): a
     // flip on core 0 reads on the peer, and the peer holds the instance's
@@ -1997,6 +2110,46 @@ TEST_F(ExpeditorTest, ADdlInsideAnExplicitTransactionIsRolledBackWithIt) {
     EXPECT_TRUE(running.Stop().ok());
 }
 
+TEST_F(ExpeditorTest, AClosedConnectionGivesUpItsAdvisoryLockAndItsWaitForOne) {
+    // TXN-AC-001 H3: closed while it holds the key, and closed while it waits
+    // for it, whose statement must end for its teardown to run at all. The
+    // sweep's end is `ALockingReadsClaimEndsAtTheLifetimeCeiling`'s: the same rollback.
+    Expeditor::Config config = ConfigAt(/*cores=*/1);
+    auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    ASSERT_TRUE(Started(opened.value()->Start()));
+    RunningInstance running(*opened.value(), config.debug_text_port);
+    ASSERT_TRUE(running.Run());
+    const int reader = running.client();
+    const int holder = ConnectToLoopback(config.debug_text_port);
+    const int waiter = ConnectToLoopback(config.debug_text_port);
+    ASSERT_GE(holder, 0);
+    ASSERT_GE(waiter, 0);
+    const auto shows = [&](const std::string& want) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        std::string seen;
+        do {
+            seen = SendLine(reader, "SELECT class, id, waiters FROM sys.advisory_locks");
+            if (seen == want) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        } while (std::chrono::steady_clock::now() < deadline);
+        ADD_FAILURE() << "never " << want << "; last " << seen;
+        return false;
+    };
+    ASSERT_EQ(SendLine(holder, "BEGIN").rfind("BEGIN", 0), 0u);
+    ASSERT_EQ(SendLine(holder, "LOCK ADVISORY 7, 42"), "LOCK ADVISORY");
+    ASSERT_EQ(SendLine(waiter, "BEGIN").rfind("BEGIN", 0), 0u);
+    const std::string ask = "LOCK ADVISORY 7, 42 WAIT 60000 MS\n";
+    ASSERT_EQ(::send(waiter, ask.data(), ask.size(), 0), static_cast<ssize_t>(ask.size()));
+    ASSERT_TRUE(shows("class,id,waiters\\n7,42,1"));
+
+    ::close(waiter);
+    EXPECT_TRUE(shows("class,id,waiters\\n7,42,0")) << "a closed connection still waits";
+    ::close(holder);
+    EXPECT_TRUE(shows("class,id,waiters")) << "a closed connection still holds";
+    EXPECT_TRUE(running.Stop().ok());
+}
+
 TEST_F(ExpeditorTest, AStatementInFlightPastTheCeilingRunsToItsEnd) {
     // The sweep defers a connection with a statement in flight; it does
     // not interrupt it. B begins first and parks on a row A holds, so B is
@@ -2594,6 +2747,109 @@ TEST_F(ExpeditorTest, AColumnGatherRunsOnTheCoresTicksAndAStopWaitsForNone) {
             << "nothing waited, so the stop left nothing";
         EXPECT_TRUE(running.Stop().ok());
     }
+}
+
+// HA-AA-001-S2. `SHOW META`'s field as a number.
+std::uint64_t MetaCount(int client, const std::string& field) {
+    const auto text = testing_view::MetaField(SendLine(client, "SHOW META"), field);
+    return text ? std::strtoull(text->c_str(), nullptr, 10) : ~std::uint64_t{0};
+}
+
+template <typename F>
+bool WithinSeconds(int seconds, F done) {
+    for (int i = 0; i < seconds * 50; ++i) {
+        if (done()) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    return done();
+}
+
+TEST_F(ExpeditorTest, ACommitReachesTheArchiveAtTheSealIntervalWithNoWriteAfterIt) {
+    for (const std::uint32_t cores : {1u, 2u}) {
+        SCOPED_TRACE(cores);
+        const std::filesystem::path run = dir_ / std::to_string(cores);
+        const std::filesystem::path archive = run / "archive";
+        std::filesystem::create_directories(archive);
+        Expeditor::Config config = ConfigAt(cores);
+        config.data_file = (run / "kds.db").string();
+        config.wal_dir = (run / "wal").string();
+        config.archive.archive_dir = archive.string();
+        config.wal_seal_interval_ns = 1'000'000'000;
+        // Every period taken, so a checkpoint's records follow each seal.
+        config.checkpoint_interval_ns = 200'000'000;
+        auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        ASSERT_TRUE(Started(db.Start()));
+        RunningInstance running(db, config.debug_text_port);
+        ASSERT_TRUE(running.Run());
+        const int c = running.client();
+
+        ASSERT_NE(SendLine(c, "CREATE TABLE t (id int64, v int64)").rfind("ERR", 0), 0u);
+        ASSERT_NE(SendLine(c, "INSERT INTO t VALUES (1, 10)").rfind("ERR", 0), 0u);
+        const std::uint64_t held = db.visibility().CommitCeiling() / wal::kDefaultSegmentSize;
+        ASSERT_TRUE(WithinSeconds(20, [&] { return db.archiver()->next_segment() > held; }))
+            << SendLine(c, "SHOW META");
+
+        // **And then nothing**: a checkpoint's own records are not sealed for,
+        // so an instance nobody writes to stops archiving.
+        const std::uint64_t seals = MetaCount(c, "wal_archive_age_seals");
+        EXPECT_GE(seals, 1u);
+        ASSERT_TRUE(WithinSeconds(20, [&] {
+            return db.wal().appended_lsn() % wal::kDefaultSegmentSize > wal::kSegmentHeaderSize;
+        })) << "no checkpoint followed the seal, so the cell tests nothing";
+        std::this_thread::sleep_for(std::chrono::seconds(3));
+        EXPECT_EQ(MetaCount(c, "wal_archive_age_seals"), seals);
+        EXPECT_TRUE(running.Stop().ok());
+    }
+}
+
+TEST_F(ExpeditorTest, TheSealIntervalIsCountedFromTheCommitAndNotFromTheStart) {
+    const std::filesystem::path archive = dir_ / "archive";
+    std::filesystem::create_directories(archive);
+    Expeditor::Config config = ConfigAt(/*cores=*/1);
+    config.archive.archive_dir = archive.string();
+    config.wal_seal_interval_ns = 2'000'000'000;
+    auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    Expeditor& db = *opened.value();
+    ASSERT_TRUE(Started(db.Start()));
+    RunningInstance running(db, config.debug_text_port);
+    ASSERT_TRUE(running.Run());
+    const int c = running.client();
+    ASSERT_TRUE(WithinSeconds(20, [&] { return db.archiver()->next_segment() == 1; }));
+    // Longer than the interval with no commit in the segment.
+    std::this_thread::sleep_for(std::chrono::milliseconds(2'500));
+    const std::uint64_t seals = MetaCount(c, "wal_archive_age_seals");
+    const auto committed = std::chrono::steady_clock::now();
+    ASSERT_NE(SendLine(c, "CREATE TABLE t (id int64, v int64)").rfind("ERR", 0), 0u);
+    ASSERT_TRUE(WithinSeconds(
+        20, [&] { return MetaCount(c, "wal_archive_age_seals") == seals + 1; }));
+    EXPECT_GE(std::chrono::steady_clock::now() - committed, std::chrono::milliseconds(1'500));
+    EXPECT_TRUE(running.Stop().ok());
+}
+
+TEST_F(ExpeditorTest, AnArchiveThatIsDownIsOwedOneSegmentAndNotOneAnInterval) {
+    Expeditor::Config config = ConfigAt(/*cores=*/1);
+    config.archive.archive_command = "false";
+    config.wal_seal_interval_ns = 1'000'000'000;
+    auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    Expeditor& db = *opened.value();
+    ASSERT_TRUE(Started(db.Start()));
+    RunningInstance running(db, config.debug_text_port);
+    ASSERT_TRUE(running.Run());
+    const int c = running.client();
+    ASSERT_NE(SendLine(c, "CREATE TABLE t (id int64, v int64)").rfind("ERR", 0), 0u);
+    ASSERT_TRUE(WithinSeconds(20, [&] { return MetaCount(c, "wal_archive_age_seals") == 1; }));
+    for (int id = 1; id <= 30; ++id) {
+        ASSERT_NE(SendLine(c, "INSERT INTO t VALUES (" + std::to_string(id) + ", 1)")
+                      .rfind("ERR", 0),
+                  0u);
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    EXPECT_EQ(MetaCount(c, "wal_archive_age_seals"), 1u);
+    EXPECT_TRUE(running.Stop().ok());
 }
 
 }  // namespace

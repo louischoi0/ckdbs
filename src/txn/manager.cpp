@@ -8,6 +8,7 @@
 #include <limits>
 #include <cctype>
 #include <string>
+#include <utility>
 
 #include "kds/base/contention.hpp"
 #include "kds/stats/txn_stats.hpp"
@@ -122,7 +123,10 @@ ReadView TransactionManager::MintReadView(std::uint64_t own_trx_id) noexcept {
     // ordered before it, and the ceiling read below is ordered after, so
     // whatever that pass dropped the ceiling already covers. The next
     // `PublishCoreBounds` recomputes the slot exactly.
-    visibility_->LowerSnapshotBound(core_, visibility_->SnapshotCeiling());
+    const std::uint64_t ceiling = visibility_->SnapshotCeiling();
+    if (mint_seam_for_test_) [[unlikely]] mint_seam_for_test_(false);
+    visibility_->LowerSnapshotBound(core_, ceiling);
+    if (mint_seam_for_test_) [[unlikely]] mint_seam_for_test_(true);
     return MintCheckView(own_trx_id);
 }
 
@@ -192,8 +196,24 @@ Status TransactionManager::StartStatement(Transaction& txn, std::uint64_t now_ns
     // REPEATABLE READ holds the view it took at BEGIN, READ COMMITTED takes
     // a fresh one so the statement sees everything committed before it
     // began.
-    if (txn.isolation_ == IsolationLevel::kRepeatableRead) return Status::OK();
+    if (txn.isolation_ == IsolationLevel::kRepeatableRead) {
+        txn.view_used_ = true;
+        return Status::OK();
+    }
+    Remint(txn, now_ns);
+    return Status::OK();
+}
 
+Status TransactionManager::RetakeView(Transaction& txn, std::uint64_t now_ns) {
+    if (!txn.active_ || txn.isolation_ != IsolationLevel::kRepeatableRead || txn.view_used_) {
+        return Status::InvalidArgument("the view of transaction " + std::to_string(txn.id_) +
+                                       " cannot be taken again");
+    }
+    Remint(txn, now_ns);
+    return Status::OK();
+}
+
+void TransactionManager::Remint(Transaction& txn, std::uint64_t now_ns) {
     txn.view_ = MintReadView(txn.id_);
     txn.view_minted_ns_ = now_ns;
     // The view this transaction held is gone, and it may have been the one
@@ -201,11 +221,11 @@ Status TransactionManager::StartStatement(Transaction& txn, std::uint64_t now_ns
     // retention, never correctness, but an RC session that never ends would
     // then pin the instance at its first statement's snapshot for its life.
     PublishCoreBounds();
-    return Status::OK();
 }
 
 Status TransactionManager::CheckWriteConflict(const Transaction& txn, std::uint64_t cur,
                                               std::uint64_t tuple_key) const {
+    assert(txn.ViewHandedOut());
     if (cur == kAlwaysVisibleTrxId) return Status::OK();
     if (cur == txn.id_) {
         // My own earlier write. The new undo record links to the old one,
@@ -250,6 +270,11 @@ void TransactionManager::NoteOverwrite(Transaction& txn, std::uint32_t rel_oid, 
     entry.prior_undo_ptr = prior_undo_ptr;
     entry.image.assign(image.begin(), image.end());
     txn.trail_.push_back(std::move(entry));
+}
+
+void TransactionManager::NoteOwed(Transaction& txn, std::uint32_t rel_oid,
+                                  varheap::VarHeapPtr first, std::uint32_t len) {
+    if (owed_values_ != nullptr) txn.owed_.push_back(OwedValue{rel_oid, len, first});
 }
 
 Status TransactionManager::NoteVarHeapAppend(Transaction& txn, std::uint32_t rel_oid,
@@ -341,6 +366,9 @@ void TransactionManager::FinishCommitBody(Transaction& txn, wal::Lsn lsn,
     // home. The marker lifts with `pending` at the end of this function,
     // after the entry and the ceiling are both in.
     visibility_->PublishCommit(txn.id_, lsn);
+    // After the entry, so the driver that asks about this id finds it
+    // committed: absent, a decided id reads as resolved (OW4).
+    if (!txn.owed_.empty()) owed_values_->Add(txn.id_, std::exchange(txn.owed_, {}));
     txn.active_ = false;
     PublishLogFloor(lsn);
     EndStamp(txn);  // the trail is cleared above
@@ -406,7 +434,9 @@ void TransactionManager::FinishDeferredCommit(Transaction& txn) {
 StatusOr<wal::Lsn> TransactionManager::Commit(Transaction& txn,
                                               wal::DurabilityClass durability,
                                               const AfterLogged& after_logged) {
-    if (!txn.active_) {
+    if (!txn.active_ || txn.uncompensated_) {
+        // Ended, or left undecided by a rollback that could not finish
+        // (`Abort`): neither commits.
         return Status::InvalidArgument("transaction " + std::to_string(txn.id_) +
                                        " is no longer active");
     }
@@ -567,8 +597,23 @@ Status TransactionManager::Compensate(const TrailEntry& entry, std::uint64_t trx
     return Status::Corruption("trail entry with an unknown action");
 }
 
+namespace {
+
+// The answer of a rollback one of whose compensations failed: the cause, under
+// what it leaves standing.
+Status Uncompensated(std::uint64_t trx_id, const Status& cause) {
+    return cause.WithContext("rollback of transaction " + std::to_string(trx_id) +
+                             " did not complete: its rows stay undecided and invisible to "
+                             "every reader, the log is stopped, and the next mount settles them");
+}
+
+}  // namespace
+
 Status TransactionManager::Abort(Transaction& txn, const RowLocator& locate_row) {
     if (!txn.active_) return Status::OK();  // aborting twice is not an error
+    // Already unwound short (below): nothing is left to run, and it is never
+    // answered as an abort that finished.
+    if (txn.uncompensated_) return Uncompensated(txn.id_, Status::IoError("an earlier unwind was refused"));
     // **Entered holding no pin, in every build** (DX-R2): every caller is at
     // a statement's or a transaction's boundary (DX-S0).
     storage::RequireNoPinsHeld("TransactionManager::Abort");
@@ -585,6 +630,9 @@ Status TransactionManager::Abort(Transaction& txn, const RowLocator& locate_row)
     // absent - invisible either way - and the borrows below go after it, as
     // at commit.
     txn.deferred_marker_.reset();
+    // Memory given back: only a commit hands its notes over (OW4), for here
+    // every version replaced is live again, or a mount's undo makes it so.
+    txn.owed_.clear();
 
     // **In reverse**, and as ordinary logged page mutations - the shape
     // wal.md section 12-3 asks for, so recovery-driven rollback later
@@ -594,12 +642,44 @@ Status TransactionManager::Abort(Transaction& txn, const RowLocator& locate_row)
         if (Status s = Compensate(txn.trail_[i - 1], txn.id_, locate_row); !s.ok()) {
             // Keep unwinding. A compensation that fails leaves one row
             // wrong; stopping here would leave every earlier row wrong too,
-            // and there is nothing to retry into.
+            // and there is nothing to retry into. What it leaves is handled
+            // below the loop.
             if (first_failure.ok()) first_failure = s;
         }
     }
 
+    // **A compensation that failed leaves the transaction undecided, and
+    // stops the log** (`txn.md` §6). A row still carries this id, so:
+    //
+    //  - no `TXN_ABORT` is appended: the next mount's analysis finds the id
+    //    with no end record (unless this unwinds a failed commit whose record
+    //    reached the device, which that mount keeps: `UNKNOWN_OUTCOME`),
+    //    takes it for a loser and walks its undo chain
+    //    whole (`recovery_undo.hpp`), each compensation a no-op where this
+    //    walk already applied it;
+    //  - the log is stopped first, as a failed log write stops it: a later
+    //    writer could otherwise commit over a slot or a key this walk gave
+    //    back, and the mount's undo would then meet another transaction's
+    //    row at a loser's address. Stopped, nothing after this point is
+    //    durable - no end record and no anchor;
+    //  - the transaction stays active and its id in flight for the life of
+    //    the process: every view keeps reading its rows as an undecided
+    //    writer's, the floor stays below it (`PublishCoreBounds` reads the
+    //    oldest active id), and `Release` leaves the object standing.
+    //
+    // The schema word and the borrows go as at any end, so nothing parks
+    // behind a transaction that will never be decided here.
+    if (!first_failure.ok()) [[unlikely]] {
+        if (wal_ != nullptr) (void)wal_->stream()->FailStop(first_failure);
+        txn.trail_.clear();
+        txn.uncompensated_ = true;
+        MoveSchemaWordIfCatalogWriter(txn);
+        if (locks_ != nullptr) locks_->Release(txn.id_, txn.borrows_);
+        return Uncompensated(txn.id_, first_failure);
+    }
+
     wal::Lsn abort_lsn = wal::kNoLsn;
+    if (before_abort_seam_for_test_) [[unlikely]] before_abort_seam_for_test_();
     if (wal_ != nullptr) {
         // No durability wait: a transaction whose abort record did not
         // survive is a transaction with no commit record, which recovery

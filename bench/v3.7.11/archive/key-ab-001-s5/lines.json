@@ -1,0 +1,153 @@
+[
+ {
+  "part": "lines",
+  "arm": "A",
+  "config": "packed, key only",
+  "orders": 6000,
+  "rows": 60106,
+  "leaves": "733",
+  "mean": 2.120833333333333,
+  "min": 1,
+  "max": 4,
+  "pages": {
+   "2": 5266,
+   "3": 725,
+   "4": 3,
+   "1": 6
+  },
+  "sample": "analyze rows=5 class=RangeSelect steps=1 examined=58 pages=1 opens=1 pattern_id=0x12c6c9fa869a8e75 fetch_id=0xf339ede89c3c6244 class=RangeSelect steps=1 hoisted=0 step 0 Range l0 range=[20000060000, 20000060099]   filter 0:0.0 >= 20000060000   filter 0:0.0 <= 20000060099 project i_id=0:0.1, quantity=0:0.3, amount=0:0.4 plan_clause=PLAN (ACCESS l0 TUPLE_KEY (RANGE)) step 0 Range l0 opens=1 examined=58 matched=5 sel=8% pages=1 DB time 0.01 ms = CPU 0.01"
+ },
+ {
+  "part": "lines",
+  "arm": "A",
+  "config": "packed, as the archive",
+  "orders": 6000,
+  "rows": 60106,
+  "leaves": "844",
+  "mean": 2.14,
+  "min": 1,
+  "max": 4,
+  "pages": {
+   "2": 5159,
+   "3": 836,
+   "4": 3,
+   "1": 2
+  },
+  "sample": "analyze rows=5 class=RangeSelect steps=1 examined=22 pages=1 opens=1 pattern_id=0x9cecff3e3aeba89e fetch_id=0xd563d6e791115493 class=RangeSelect steps=1 hoisted=0 step 0 Range l1 range=[20000060000, 20000060099]   filter 0:0.0 >= 20000060000   filter 0:0.0 <= 20000060099 project i_id=0:0.3, quantity=0:0.5, amount=0:0.6 plan_clause=PLAN (ACCESS l1 TUPLE_KEY (RANGE)) step 0 Range l1 opens=1 examined=22 matched=5 sel=22% pages=1 DB time 0.01 ms = CPU 0.01"
+ },
+ {
+  "part": "lines",
+  "arm": "A",
+  "config": "packed, as wide as by columns",
+  "orders": 6000,
+  "rows": 60106,
+  "leaves": "882",
+  "mean": 2.1465,
+  "min": 1,
+  "max": 4,
+  "pages": {
+   "2": 5123,
+   "3": 872,
+   "4": 4,
+   "1": 1
+  },
+  "sample": "analyze rows=5 class=RangeSelect steps=1 examined=17 pages=1 opens=1 pattern_id=0x4ef6a128295cb26f fetch_id=0xe2f2a871b7ece22 class=RangeSelect steps=1 hoisted=0 step 0 Range l2 range=[20000060000, 20000060099]   filter 0:0.0 >= 20000060000   filter 0:0.0 <= 20000060099 project i_id=0:0.5, quantity=0:0.7, amount=0:0.8 plan_clause=PLAN (ACCESS l2 TUPLE_KEY (RANGE)) step 0 Range l2 opens=1 examined=17 matched=5 sel=29% pages=1 DB time 0.01 ms = CPU 0.01"
+ },
+ {
+  "part": "lines",
+  "arm": "A",
+  "config": "by columns",
+  "orders": 6000,
+  "rows": 60106,
+  "leaves": "1284",
+  "mean": 11.017666666666667,
+  "min": 6,
+  "max": 16,
+  "pages": {
+   "8": 550,
+   "15": 545,
+   "7": 524,
+   "10": 576,
+   "13": 525,
+   "16": 532,
+   "12": 579,
+   "9": 534,
+   "6": 536,
+   "11": 530,
+   "14": 569
+  },
+  "sample": "analyze rows=5 class=JoinSelect steps=1 examined=5 pages=6 opens=1 pattern_id=0xc4da120a23abc17f fetch_id=0xb81a28b31902844a class=JoinSelect steps=1 hoisted=0 step 0 IndexProbe l3   filter 0:0.1 = 1   filter 0:0.2 = 10   filter 0:0.3 = 600 project i_id=0:0.5, quantity=0:0.7, amount=0:0.8 plan_clause=PLAN (ACCESS l3 INDEX $pkey_4030 (PROBE)) step 0 IndexProbe l3 opens=1 examined=5 matched=5 sel=100% pages=6 index_scanned=5 index_resolved=5 DB time 0.01 ms = CPU 0.01"
+ },
+ {
+  "part": "lines",
+  "arm": "B",
+  "config": "packed, key only",
+  "orders": 6000,
+  "rows": 60106,
+  "leaves": "733",
+  "mean": 2.120833333333333,
+  "min": 1,
+  "max": 4,
+  "pages": {
+   "2": 5266,
+   "3": 725,
+   "4": 3,
+   "1": 6
+  },
+  "sample": "analyze rows=5 class=RangeSelect steps=1 examined=58 pages=1 opens=1 pattern_id=0x12c6c9fa869a8e75 fetch_id=0xf339ede89c3c6244 class=RangeSelect steps=1 hoisted=0 step 0 Range l0 range=[20000060000, 20000060099]   filter 0:0.0 >= 20000060000   filter 0:0.0 <= 20000060099 project i_id=0:0.1, quantity=0:0.3, amount=0:0.4 plan_clause=PLAN (ACCESS l0 TUPLE_KEY (RANGE)) step 0 Range l0 opens=1 examined=58 matched=5 sel=8% pages=1 DB time 0.01 ms = CPU 0.01"
+ },
+ {
+  "part": "lines",
+  "arm": "B",
+  "config": "packed, as the archive",
+  "orders": 6000,
+  "rows": 60106,
+  "leaves": "844",
+  "mean": 2.14,
+  "min": 1,
+  "max": 4,
+  "pages": {
+   "2": 5159,
+   "3": 836,
+   "4": 3,
+   "1": 2
+  },
+  "sample": "analyze rows=5 class=RangeSelect steps=1 examined=22 pages=1 opens=1 pattern_id=0x9cecff3e3aeba89e fetch_id=0xd563d6e791115493 class=RangeSelect steps=1 hoisted=0 step 0 Range l1 range=[20000060000, 20000060099]   filter 0:0.0 >= 20000060000   filter 0:0.0 <= 20000060099 project i_id=0:0.3, quantity=0:0.5, amount=0:0.6 plan_clause=PLAN (ACCESS l1 TUPLE_KEY (RANGE)) step 0 Range l1 opens=1 examined=22 matched=5 sel=22% pages=1 DB time 0.01 ms = CPU 0.01"
+ },
+ {
+  "part": "lines",
+  "arm": "B",
+  "config": "packed, as wide as by columns",
+  "orders": 6000,
+  "rows": 60106,
+  "leaves": "882",
+  "mean": 2.1465,
+  "min": 1,
+  "max": 4,
+  "pages": {
+   "2": 5123,
+   "3": 872,
+   "4": 4,
+   "1": 1
+  },
+  "sample": "analyze rows=5 class=RangeSelect steps=1 examined=17 pages=1 opens=1 pattern_id=0x4ef6a128295cb26f fetch_id=0xe2f2a871b7ece22 class=RangeSelect steps=1 hoisted=0 step 0 Range l2 range=[20000060000, 20000060099]   filter 0:0.0 >= 20000060000   filter 0:0.0 <= 20000060099 project i_id=0:0.5, quantity=0:0.7, amount=0:0.8 plan_clause=PLAN (ACCESS l2 TUPLE_KEY (RANGE)) step 0 Range l2 opens=1 examined=17 matched=5 sel=29% pages=1 DB time 0.01 ms = CPU 0.01"
+ },
+ {
+  "part": "lines",
+  "arm": "B",
+  "config": "by columns",
+  "orders": 6000,
+  "rows": 60106,
+  "leaves": "882",
+  "mean": 2.1465,
+  "min": 1,
+  "max": 4,
+  "pages": {
+   "2": 5123,
+   "3": 872,
+   "4": 4,
+   "1": 1
+  },
+  "sample": "analyze rows=5 class=RangeSelect steps=1 examined=17 pages=1 opens=1 pattern_id=0xc4da120a23abc17f fetch_id=0xb81a28b31902844a class=RangeSelect steps=1 hoisted=0 step 0 Range l3 range=[111669188097, 111669188160]   filter 0:0.1 = 1   filter 0:0.2 = 10   filter 0:0.3 = 600 project i_id=0:0.5, quantity=0:0.7, amount=0:0.8 plan_clause=PLAN (ACCESS l3 TUPLE_KEY (RANGE)) step 0 Range l3 opens=1 examined=17 matched=5 sel=29% pages=1 DB time 0.01 ms = CPU 0.01"
+ }
+]

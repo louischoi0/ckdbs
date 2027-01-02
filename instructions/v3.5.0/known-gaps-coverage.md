@@ -608,16 +608,16 @@ order, whose own text says what it does with it.
 | KG-440 | A primary key over the Keystone (DR) | A point read costs about 1 % more server CPU since EB | FM | FM-S2 | measure | *`docs/spec/heap-and-tuple.md`* | `4ab5d55d5` | no code cited |
 | KG-441 | A primary key over the Keystone (DR) | A string key's cost grows with the keys sharing its first 32 bytes | FM | FM-S4 | measure | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
 | KG-442 | A primary key over the Keystone (DR) | A write by a unique key is not measured above one core | FM | FM-S3 | measure | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
-| KG-443 | A primary key over the Keystone (DR) | A hashed key's home serves one shape | FH | FH-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
-| KG-444 | A primary key over the Keystone (DR) | Not tested on the hashed form | FL | FL-S1 | cell | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
-| KG-445 | A primary key over the Keystone (DR) | A row off its home stays off it | FH | FH-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
-| KG-446 | A primary key over the Keystone (DR) | A hashed relation's `SHOW BUDGET` reads half its ids as issued | FE | FE-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
-| KG-447 | A primary key over the Keystone (DR) | A hashed relation's walk is in hash order | FH | FH-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
-| KG-448 | A primary key over the Keystone (DR) | A row may name another key's home | FH | FH-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
+| KG-443 | A primary key over the Keystone (DR) | A hashed key's home serves one shape | FH | FH-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited; **retired** by KEY-AB-001-S3: a btree has no indexed key |
+| KG-444 | A primary key over the Keystone (DR) | Not tested on the hashed form | FL | FL-S1 | cell | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited; **retired** by KEY-AB-001-S3: a btree has no indexed key |
+| KG-445 | A primary key over the Keystone (DR) | A row off its home stays off it | FH | FH-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited; **retired** by KEY-AB-001-S3: a btree has no indexed key |
+| KG-446 | A primary key over the Keystone (DR) | A hashed relation's `SHOW BUDGET` reads half its ids as issued | FE | FE-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited; **retired** by KEY-AB-001-S3: a btree has no indexed key |
+| KG-447 | A primary key over the Keystone (DR) | A hashed relation's walk is in hash order | FH | FH-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited; **retired** by KEY-AB-001-S3: a btree has no indexed key |
+| KG-448 | A primary key over the Keystone (DR) | A row may name another key's home | FH | FH-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited; **retired** by KEY-AB-001-S3: a btree has no indexed key |
 | KG-449 | A primary key over the Keystone (DR) | A descending prefix of an embedded key is sorted | FH | FH-S2 | fix | *`docs/spec/heap-and-tuple.md`* | `78f98354b` (n) | no code cited |
 | KG-450 | A primary key over the Keystone (DR) | An embedded key's literal prefix with a join on a column past the key is a range per outer row | FH | FH-S1 | measure | *`docs/spec/heap-and-tuple.md`* | `cf3f5bb87` (n) | no code cited |
 | KG-451 | A primary key over the Keystone (DR) | `PURGE` on an embedded key names a live key by its id | FI | FI-S1 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited; **retired** by KEY-AA-001-S4: `PURGE FROM` is no statement |
-| KG-452 | A primary key over the Keystone (DR) | A btree's indexed key keeps its dead entries until a purge, and its delete-marked rows until a statement | FC | FC-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
+| KG-452 | A primary key over the Keystone (DR) | A btree's indexed key keeps its dead entries until a purge, and its delete-marked rows until a statement | FC | FC-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited; **retired** by KEY-AB-001-S3: a btree has no indexed key |
 | KG-453 | A primary key over the Keystone (DR) | An embedded relation's `next_id` is its highest key's id plus one | FE | FE-S4 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
 | KG-454 | A primary key over the Keystone (DR) | `WAYSTONE ON` over a read by an embedded key is refused `Unsupported` | FJ | FJ-S1 | fix | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
 | KG-455 | A primary key over the Keystone (DR) | Not tested | FL | FL-S1 | cell | *`docs/spec/heap-and-tuple.md`* | `e9df68d02` (s) | no code cited |
@@ -686,6 +686,13 @@ order, whose own text says what it does with it.
 | KG-544 | Assertion reservations (CK, CL) | An `UPDATE` whose `GROUP BY` value only the encode refuses leaves an empty group | - | - | fix | `docs/spec/assertion.md` | `7807d9c15` (one of its two values) | added at TYPE-AB-001's close |
 | KG-545 | Column slots and `ADD`/`DROP COLUMN` (BW) | Beside a type conversion on a slow drive, a reader on the same core can stall for seconds | - | - | fix | `docs/spec/wal.md` | TYPE-AB-001-S4's build | added at TYPE-AB-001's close |
 | KG-550 | Key sets (CU) | An index union on pages in no cache costs up to twice its walk and holds its core | - | - | fix | `docs/spec/index.md` | `8535cc11f` | added at PLAN-AD-001's close |
+| KG-551 | Statement scheduling | A `SELECT` pinned to `SCAN` ran 120.6 s beside three writers; the cause is unverified | - | - | fix | `docs/spec/sched.md` | `794d4fe1d` | added at PLAN-AG-001's close, on the operator's word |
+| KG-552 | Key sets (CU) | An `EXISTS` that no row passes is 1.19 times slower by a step that stops, its pages in no cache | - | - | fix | `docs/spec/index.md` | `524facce4` | added at PLAN-AG-001's close |
+| KG-553 | Backup and restore (BR) | What HA-AA-001 built and left unproven, and what limits a promotion | - | - | - | *`docs/spec/standby.md`* | `4b2862cb0` | added at HA-AA-001's close |
+| KG-556 | Carve and checkpoint stalls | One `UPDATE` of resident rows can hold its core for up to 1.8 s; the cause is unverified | - | - | fix | `docs/spec/wal.md` | `fd67a25dc` | added at IO-AF-001's close |
+| KG-557 | Statement scheduling | A heap's key set and a heap's write ask a cold page twice under the read-ahead window | - | - | fix | `docs/spec/page.md` | `fd67a25dc` | added at IO-AF-001's close |
+| KG-558 | The read and update paths (BN) | What a vector costs and nothing bounds, and what its milestones left unproven | - | none | fix | `docs/spec/types.md` | PLAN-AF-001's close | added at TYPE-AC-001's close; PLAN-AF-001 took the search by distance out of the query layer and batched its cold vectors |
+| KG-559 | The read and update paths (BN) | What a long read still costs the session beside it: the turn a yielded walk takes, a cold index range | - | none | fix | `docs/spec/sched.md` | PLAN-AF-001's close | added at that close |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 

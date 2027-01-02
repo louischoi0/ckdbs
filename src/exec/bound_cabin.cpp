@@ -65,6 +65,10 @@ std::string EncodeGroupKey(const std::vector<parser::AstValue>& values) {
                 AppendByte(out, kTagFloat);
                 AppendU64(out, static_cast<std::uint64_t>(v.int_val));
                 break;
+            case parser::ValueType::kVector:
+                // Unreachable: an assertion's GROUP BY refuses the column at
+                // its CREATE (`ResolveAssertionColumns`), which is the fix.
+                break;
             case parser::ValueType::kStr:
             case parser::ValueType::kBytes:
             // kParam borrows `str_val` and is encoded through the same arm.

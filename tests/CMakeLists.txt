@@ -39,6 +39,7 @@ add_executable(kds_tests
     memory_page_device_test.cpp
     keystone_test.cpp
     keystone_width_test.cpp
+    keystone_wide_id_test.cpp
     keystone_id_test.cpp
     keystone_budget_test.cpp
     heap_page_test.cpp
@@ -58,6 +59,7 @@ add_executable(kds_tests
     heap_chain_test.cpp
     heap_hidden_key_test.cpp
     primary_key_test.cpp
+    bounded_key_test.cpp
     btree_primary_key_test.cpp
     heap_rowid_test.cpp
     heap_rowid_consumers_test.cpp
@@ -69,7 +71,6 @@ add_executable(kds_tests
     btree_race_test.cpp
     index_key_test.cpp
     embedded_key_test.cpp
-    hashed_key_test.cpp
     index_tree_test.cpp
     index_race_test.cpp
     index_ddl_test.cpp
@@ -110,6 +111,8 @@ add_executable(kds_tests
     locking_read_rig_test.cpp
     write_skew_census_test.cpp
     locking_read_test.cpp
+    advisory_lock_test.cpp
+    advisory_lock_rig_test.cpp
     insert_log_crash_rig_test.cpp
     ddl_fence_rig_test.cpp
     assertion_publish_rig_test.cpp
@@ -141,6 +144,7 @@ add_executable(kds_tests
     coro_test.cpp
     row_codec_test.cpp
     added_types_test.cpp
+    vector_distance_test.cpp
     types_predicate_test.cpp
     types_e2e_test.cpp
     types_contract_test.cpp
@@ -229,6 +233,8 @@ add_executable(kds_tests
     sorted_leaf_named_keys_test.cpp
     key_rebind_test.cpp
     tombstone_retire_test.cpp
+    owed_values_test.cpp
+    varheap_reuse_test.cpp
     key_rebind_consumers_test.cpp
     key_update_test.cpp
     fu_premise_cells_test.cpp
@@ -307,6 +313,7 @@ add_executable(kds_tests
     wal_update_row_test.cpp
     wal_payload_test.cpp
     wal_stream_test.cpp
+    wal_seal_age_test.cpp
     wal_record_tag_test.cpp
     wal_log_scanner_test.cpp
     wal_analysis_test.cpp
@@ -350,11 +357,17 @@ add_executable(kds_tests
     commit_wait_spans_test.cpp
     sim_rng_test.cpp
     sim_loop_test.cpp
+    standby_replay_test.cpp
+    standby_follow_test.cpp
     sim_mc_test.cpp
     bounded_pool_test.cpp
     de_page_read_test.cpp
+    read_ahead_test.cpp
     de_page_read_rig_test.cpp
+    search_set_aside_rig_test.cpp
     io_ring_disk_queue_test.cpp
+    warm_test.cpp
+    warm_rig_test.cpp
     dx_pool_rerun_rig_test.cpp
     dt_write_yield_test.cpp
     half_done_mutation_test.cpp

@@ -1,13 +1,18 @@
 #include "kds/exec/type_literals.hpp"
 
 #include <array>
+#include <bit>
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <iterator>
+#include <limits>
+#include <optional>
+#include <utility>
 
 #include "kds/base/float64.hpp"
 #include "kds/base/uuid.hpp"
+#include "kds/catalog/rows.hpp"
 
 // See type_literals.hpp for why these are free functions and why they are
 // the only gate.
@@ -640,35 +645,52 @@ StatusOr<std::int64_t> AdmitFloat64(double v) {
     return Float64Bits(v == 0 ? 0.0 : v);  // -0 is 0
 }
 
-StatusOr<std::int64_t> ParseFloat64Literal(std::string_view text) {
-    // The shape is judged here and the value by `from_chars`, which rounds
-    // once and reads no locale, but also takes `inf` and `nan`.
-    std::string_view rest = text;
-    if (!rest.empty() && rest.front() == '+') rest.remove_prefix(1);  // `from_chars` takes no '+'
-    std::size_t at = !rest.empty() && rest.front() == '-' && rest.size() == text.size() ? 1 : 0;
+namespace {
+
+// The decimal number that starts at `at`, which moves past it: digits with an
+// optional sign, point and exponent - the shape alone, whose value is
+// `from_chars`'s, which rounds once and reads no locale but also takes `inf`
+// and `nan`, and no '+', which is left out of what is answered. `nonzero` is
+// whether its digits name a number that is not zero.
+std::optional<std::string_view> TakeNumber(std::string_view text, std::size_t& at,
+                                           bool& nonzero) {
+    nonzero = false;
+    std::size_t begin = at;
+    if (at < text.size() && (text[at] == '+' || text[at] == '-')) {
+        begin += text[at] == '+' ? 1 : 0;
+        ++at;
+    }
     std::size_t digits = 0;
-    bool nonzero = false;
     const auto run = [&] {
-        for (; at < rest.size() && IsDigit(rest[at]); ++at, ++digits) nonzero |= rest[at] != '0';
+        for (; at < text.size() && IsDigit(text[at]); ++at, ++digits) nonzero |= text[at] != '0';
     };
     run();
-    if (at < rest.size() && rest[at] == '.') {
+    if (at < text.size() && text[at] == '.') {
         ++at;
         run();
     }
-    bool valid = digits > 0;
-    if (valid && at < rest.size() && (rest[at] == 'e' || rest[at] == 'E')) {
+    if (digits == 0) return std::nullopt;
+    if (at < text.size() && (text[at] == 'e' || text[at] == 'E')) {
         ++at;
-        if (at < rest.size() && (rest[at] == '+' || rest[at] == '-')) ++at;
+        if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
         const std::size_t first = at;
-        while (at < rest.size() && IsDigit(rest[at])) ++at;
-        valid = at > first;
+        while (at < text.size() && IsDigit(text[at])) ++at;
+        if (at == first) return std::nullopt;
     }
-    if (!valid || at != rest.size()) {
+    return text.substr(begin, at - begin);
+}
+
+}  // namespace
+
+StatusOr<std::int64_t> ParseFloat64Literal(std::string_view text) {
+    std::size_t at = 0;
+    bool nonzero = false;
+    const std::optional<std::string_view> number = TakeNumber(text, at, nonzero);
+    if (!number.has_value() || at != text.size()) {
         return BadLiteral(text, "float64 (expected a finite decimal number, e.g. '-12.5' or '1e-3')");
     }
     double v = 0;
-    const auto read = std::from_chars(rest.data(), rest.data() + rest.size(), v);
+    const auto read = std::from_chars(number->data(), number->data() + number->size(), v);
     if (read.ec != std::errc() || (v == 0 && nonzero)) {
         return Status::OutOfRange("'" + std::string(text) +
                                   "' is outside the range of a float64 (magnitudes from 5e-324 to "
@@ -699,6 +721,110 @@ std::string FormatFloat64Bare(std::int64_t bits) {
     std::string text = Float64Text(Float64Of(bits), std::chars_format::fixed);
     if (text.find('.') == std::string::npos) text += ".0";
     return text;
+}
+
+namespace {
+
+// One element of a vector, little-endian whatever the host is.
+std::uint32_t LoadLe32(const std::byte* at) {
+    std::uint32_t v = 0;
+    for (int i = 3; i >= 0; --i) v = (v << 8) | std::to_integer<std::uint32_t>(at[i]);
+    return v;
+}
+void StoreLe32(std::byte* at, std::uint32_t v) {
+    for (int i = 0; i < 4; ++i) at[i] = static_cast<std::byte>((v >> (8 * i)) & 0xFF);
+}
+
+Status NoFiniteElement(std::size_t element) {
+    return Status::OutOfRange("element " + std::to_string(element) +
+                              " of the vector is outside the range of a float32 (magnitudes from "
+                              "1e-45 to 3.4028235e+38, and zero)");
+}
+
+}  // namespace
+
+StatusOr<std::string> AdmitVector(std::string bytes, std::uint32_t dimensions) {
+    if (bytes.size() != std::size_t{dimensions} * catalog::kVectorElementBytes) {
+        return Status::InvalidArgument(
+            "a vector(" + std::to_string(dimensions) + ") is " +
+            std::to_string(std::size_t{dimensions} * catalog::kVectorElementBytes) +
+            " bytes, not " + std::to_string(bytes.size()));
+    }
+    for (std::size_t i = 0; i < dimensions; ++i) {
+        std::byte* at = reinterpret_cast<std::byte*>(bytes.data()) + i * catalog::kVectorElementBytes;
+        const std::uint32_t bits = LoadLe32(at);
+        // An exponent of all ones is an infinity or a NaN; a sign alone is -0.
+        if ((bits & 0x7F800000u) == 0x7F800000u) return NoFiniteElement(i + 1);
+        if (bits == 0x80000000u) StoreLe32(at, 0);
+    }
+    return bytes;
+}
+
+StatusOr<std::string> ParseVectorLiteral(std::string_view text, std::uint32_t dimensions) {
+    static_assert(std::numeric_limits<float>::is_iec559 && sizeof(float) == 4);
+    std::size_t at = 0;
+    const auto blanks = [&] {
+        while (at < text.size() && text[at] == ' ') ++at;
+    };
+    const auto expected = [&](const char* what) {
+        return Status::InvalidArgument(
+            "a vector is written '[0.1, -2, 3e-4]': expected " + std::string(what) +
+            " at character " + std::to_string(at + 1) + " of " + std::to_string(text.size()));
+    };
+    if (text.empty() || text[at] != '[') return expected("'['");
+    ++at;
+    std::string bytes;
+    bytes.reserve(std::size_t{dimensions} * catalog::kVectorElementBytes);
+    std::size_t count = 0;
+    for (;;) {
+        blanks();
+        const std::size_t first = at;
+        bool nonzero = false;
+        const std::optional<std::string_view> number = TakeNumber(text, at, nonzero);
+        if (!number.has_value()) {
+            at = first;
+            return expected("a number");
+        }
+        // Past the last dimension the numbers are counted and not kept.
+        if (++count <= dimensions) {
+            float v = 0;
+            const auto read = std::from_chars(number->data(), number->data() + number->size(), v);
+            if (read.ec != std::errc() || (v == 0 && nonzero)) return NoFiniteElement(count);
+            std::byte element[catalog::kVectorElementBytes];
+            StoreLe32(element, std::bit_cast<std::uint32_t>(v));
+            bytes.append(reinterpret_cast<const char*>(element), sizeof element);
+        }
+        blanks();
+        if (at < text.size() && text[at] == ',') {
+            ++at;
+            continue;
+        }
+        if (at >= text.size() || text[at] != ']') return expected("',' or ']'");
+        ++at;
+        break;
+    }
+    if (at != text.size()) return expected("nothing after ']'");
+    if (count != dimensions) {
+        return Status::InvalidArgument("a vector(" + std::to_string(dimensions) + ") takes " +
+                                       std::to_string(dimensions) + " number(s), not " +
+                                       std::to_string(count));
+    }
+    return AdmitVector(std::move(bytes), dimensions);
+}
+
+std::string FormatVector(std::string_view bytes) {
+    std::string out = "[";
+    out.reserve(bytes.size() * 3);
+    for (std::size_t at = 0; at + catalog::kVectorElementBytes <= bytes.size();
+         at += catalog::kVectorElementBytes) {
+        if (at > 0) out += ',';
+        const float v = std::bit_cast<float>(
+            LoadLe32(reinterpret_cast<const std::byte*>(bytes.data()) + at));
+        std::array<char, 32> buffer;  // the longest is 15: `-1.17549435e-38`
+        const auto end = std::to_chars(buffer.data(), buffer.data() + buffer.size(), v).ptr;
+        out.append(buffer.data(), end);
+    }
+    return out += ']';
 }
 
 }  // namespace kds::exec

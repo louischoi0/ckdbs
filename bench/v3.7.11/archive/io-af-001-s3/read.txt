@@ -1,0 +1,147 @@
+
+==== sweep: slices 75 errors 0 wrong 0 unsent 0
+device p50 [90.9, 92.1, 90.8, 90.5] wall_s 82.8 load 0.68 0.92 2.38 2/1288 3368368 | 0.85 0.90 2.25 3/1298 3369634
+cold: us, and off / arm, lowest-highest of the rounds
+b:in8  closed p50            off=828.0 w8=196.9(3.43-4.58) w32=198.1(3.63-4.71) w8g=195.0(3.47-4.56) w32g=197.4(3.52-4.19)
+b:in8  closed p99            off=1904.7 w8=897.9(0.28-29.67) w32=448.9(3.00-24.30) w8g=699.3(2.72-22.13) w32g=1498.2(0.16-17.78)
+b:in8  closed a statement: off asked 0.0 parks 7.0  w8 asked 12.6 parks 1.7  w32 asked 12.8 parks 1.9  w8g asked 12.4 parks 1.8  w32g asked 12.6 parks 1.8  n [584, 844, 485]
+b:in64 closed p50            off=4400.3 w8=1109.8(3.75-4.39) w32=625.8(6.99-7.18) w8g=1130.3(3.82-4.54) w32g=654.0(6.62-7.46)
+b:in64 closed p99            off=6767.7 w8=1975.1(2.92-4.19) w32=1375.4(4.25-6.01) w8g=1866.6(3.00-4.47) w32g=1406.0(4.20-6.49)
+b:in64 closed a statement: off asked 0.0 parks 8.0  w8 asked 102.7 parks 7.7  w32 asked 114.1 parks 3.2  w8g asked 102.0 parks 7.7  w32g asked 116.7 parks 3.3  n [119, 133, 133]
+b:in8  hot    p50            off=1195.9 w8=484.9(2.34-2.69) w32=477.1(2.43-3.74) w8g=476.1(2.51-2.68) w32g=506.9(2.29-2.63)
+b:in8  hot    p99            off=2016.1 w8=1040.2(1.94-12.30) w32=1183.0(1.70-13.06) w8g=1091.2(1.85-12.30) w32g=1413.3(1.38-9.55)
+b:in8  hot    beside p50     off=71.3 w8=212.9(0.33-0.96) w32=199.8(0.36-1.09) w8g=206.2(0.32-1.00) w32g=206.0(0.29-1.03)
+b:in8  hot    beside p99     off=672.8 w8=626.6(0.90-10.39) w32=699.5(0.94-9.41) w8g=672.8(0.81-9.78) w32g=626.3(0.83-10.52)
+b:in8  hot    beside own p99 off=672.8 w8=624.9(0.90-5.35) w32=699.3(0.94-4.85) w8g=659.0(0.81-5.14) w32g=620.6(0.83-5.48)
+b:in8  hot    a statement: off asked 0.0 parks 6.4  w8 asked 10.8 parks 1.1  w32 asked 11.1 parks 1.2  w8g asked 10.8 parks 1.1  w32g asked 10.8 parks 1.1  n [300, 300, 300]
+b:in64 hot    p50            off=5718.0 w8=2031.8(2.77-2.84) w32=1072.4(4.92-5.47) w8g=2070.2(2.68-2.79) w32g=1063.3(4.73-5.54)
+b:in64 hot    p99            off=7919.3 w8=2976.7(2.13-14.95) w32=3338.8(1.26-13.33) w8g=2987.1(2.15-14.90) w32g=2409.2(3.22-14.04)
+b:in64 hot    beside p50     off=259.9 w8=211.7(1.03-3.39) w32=237.7(0.93-1.22) w8g=222.4(0.85-1.48) w32g=197.4(1.09-1.94)
+b:in64 hot    beside p99     off=3541.2 w8=602.2(4.83-22.06) w32=821.6(4.09-16.40) w8g=707.4(3.83-18.78) w32g=812.3(4.11-16.36)
+b:in64 hot    beside own p99 off=3541.0 w8=602.0(5.18-6.30) w32=821.6(4.09-4.68) w8g=705.7(3.83-5.50) w32g=798.5(4.11-4.99)
+b:in64 hot    a statement: off asked 0.0 parks 8.0  w8 asked 95.7 parks 6.8  w32 asked 96.5 parks 2.3  w8g asked 96.7 parks 6.8  w32g asked 96.5 parks 2.1  n [52, 52, 52]
+b:up64 hot    p50            off=4286.3 w8=1624.1(2.52-2.66) w32=1374.2(2.98-3.25) w8g=1524.9(2.62-2.86) w32g=1466.5(2.85-2.92)
+b:up64 hot    p99            off=15162.9 w8=7454.2(1.24-2.63) w32=5182.7(2.71-5.19) w8g=13855.5(0.68-1.19) w32g=5832.7(0.67-2.60)
+b:up64 hot    beside p50     off=224.4 w8=242.7(0.90-1.20) w32=206.2(0.77-1.23) w8g=234.1(0.93-1.12) w32g=255.6(0.83-1.22)
+b:up64 hot    beside p99     off=10456.6 w8=2147.9(2.56-5.29) w32=1403.3(3.60-8.02) w8g=8096.5(0.58-1.75) w32g=3896.2(0.53-6.59)
+b:up64 hot    beside own p99 off=4275.1 w8=1739.5(2.41-2.76) w32=1322.0(3.23-3.37) w8g=1787.4(1.87-3.05) w32g=2415.4(0.34-3.80)
+b:up64 hot    a statement: off asked 0.0 parks 0.0  w8 asked 49.1 parks 0.0  w32 asked 49.5 parks 0.0  w8g asked 54.8 parks 0.0  w32g asked 75.9 parks 0.0  n [52, 52, 52]
+
+waits of the last round, us
+b:in8  closed off n=485   cpu.on_cpu=69393 io.page_read=493969 sched.run_queue=81  ash {'io.page_read': 4, 'cpu.on_cpu': 1}
+b:in8  closed w8  n=1908  cpu.on_cpu=104825 io.page_read=447298 sched.run_queue=670  ash {'io.page_read': 5}
+b:in8  closed w32 n=1847  cpu.on_cpu=109956 io.page_read=434573 sched.run_queue=5256  ash {'io.page_read': 3}
+b:in64 closed off n=133   cpu.on_cpu=47180 io.page_read=529078 sched.run_queue=45  ash {}
+b:in64 closed w8  n=533   cpu.on_cpu=253643 io.page_read=275159 sched.run_queue=1155  ash {'io.page_read': 5}
+b:in64 closed w32 n=854   cpu.on_cpu=257149 io.page_read=260736 sched.run_queue=151  ash {'io.page_read': 4}
+b:in8  hot    off n=300   cpu.on_cpu=46877 io.page_read=291873 sched.run_queue=11980  ash {'cpu.on_cpu': 18}
+b:in8  hot    w8  n=300   cpu.on_cpu=44609 io.page_read=82388 sched.run_queue=35720  ash {'cpu.on_cpu': 24}
+b:in8  hot    w32 n=300   cpu.on_cpu=41805 io.page_read=91275 sched.run_queue=30067  ash {'cpu.on_cpu': 12}
+b:in64 hot    off n=52    cpu.on_cpu=46009 io.page_read=249219 sched.run_queue=19917  ash {'cpu.on_cpu': 12, 'io.page_read': 1}
+b:in64 hot    w8  n=52    cpu.on_cpu=50808 io.page_read=68861 sched.run_queue=14183  ash {'cpu.on_cpu': 11, 'io.page_read': 1}
+b:in64 hot    w32 n=52    cpu.on_cpu=45182 io.page_read=36007 sched.run_queue=16474  ash {'cpu.on_cpu': 11, 'io.page_read': 1}
+b:up64 hot    off n=52    cpu.on_cpu=56324 io.page_read=224176 sched.run_queue=198076  ash {'cpu.on_cpu': 15}
+b:up64 hot    w8  n=52    cpu.on_cpu=72625 io.page_read=55340 sched.run_queue=30857  ash {'cpu.on_cpu': 12}
+b:up64 hot    w32 n=52    cpu.on_cpu=67812 io.page_read=33237 sched.run_queue=15394  ash {'cpu.on_cpu': 5}
+
+==== landed: slices 117 errors 0 wrong 0 unsent 0
+device p50 [98.7, 90.9, 92.4, 92.6] wall_s 119.1 load 2.61 3.09 3.00 1/1306 4114791 | 1.31 2.41 2.76 1/1302 4116639
+cold: us, and off / arm, lowest-highest of the rounds
+b:in8  closed p50            off=838.8 w8=204.1(3.59-5.04) w32=206.9(4.05-4.44)
+b:in8  closed p99            off=1833.0 w8=533.8(3.03-20.82) w32=457.8(3.53-6.41)
+b:in8  closed a statement: off asked 0.0 parks 6.9  w8 asked 12.2 parks 1.7  w32 asked 12.0 parks 1.6  n [679, 677, 411]
+b:in64 closed p50            off=4647.3 w8=1175.9(3.70-5.04) w32=636.6(7.21-7.93)
+b:in64 closed p99            off=7302.0 w8=2264.7(3.20-3.78) w32=1277.4(3.34-6.34)
+b:in64 closed a statement: off asked 0.0 parks 8.0  w8 asked 101.1 parks 7.6  w32 asked 120.8 parks 3.5  n [122, 123, 121]
+b:in8  hot    p50            off=1235.2 w8=486.4(2.39-3.41) w32=473.7(2.45-3.89)
+b:in8  hot    p99            off=2064.2 w8=1326.3(1.56-2.19) w32=1698.7(0.29-16.76)
+b:in8  hot    beside p50     off=52.5 w8=198.6(0.24-1.35) w32=106.8(0.49-1.05)
+b:in8  hot    beside p99     off=573.6 w8=724.1(0.61-6.44) w32=662.8(0.66-15.91)
+b:in8  hot    beside own p99 off=573.4 w8=724.1(0.61-1.94) w32=662.6(0.66-3.90)
+b:in8  hot    a statement: off asked 0.0 parks 6.4  w8 asked 11.4 parks 1.3  w32 asked 11.3 parks 1.1  n [300, 300, 300]
+b:in64 hot    p50            off=5484.8 w8=1915.2(2.76-2.86) w32=1106.0(4.96-5.19)
+b:in64 hot    p99            off=7436.0 w8=3237.0(2.25-3.08) w32=2504.8(2.68-3.76)
+b:in64 hot    beside p50     off=253.4 w8=211.7(1.09-2.72) w32=292.3(0.87-1.02)
+b:in64 hot    beside p99     off=3590.1 w8=650.4(5.00-6.21) w32=936.7(3.58-5.06)
+b:in64 hot    beside own p99 off=3590.1 w8=628.7(5.18-6.21) w32=936.7(3.58-5.09)
+b:in64 hot    a statement: off asked 0.0 parks 8.0  w8 asked 96.2 parks 6.6  w32 asked 95.9 parks 2.1  n [48, 48, 48]
+b:up64 hot    p50            off=4369.5 w8=1520.4(2.48-3.14) w32=1456.5(2.82-3.07)
+b:up64 hot    p99            off=14935.7 w8=13081.8(0.66-2.78) w32=4849.7(1.14-7.50)
+b:up64 hot    beside p50     off=241.5 w8=258.4(0.79-1.50) w32=249.4(0.82-1.20)
+b:up64 hot    beside p99     off=8608.1 w8=4297.7(0.77-6.30) w32=1383.3(2.91-19.58)
+b:up64 hot    beside own p99 off=4345.2 w8=1627.2(2.49-3.12) w32=1288.2(3.08-3.50)
+b:up64 hot    a statement: off asked 0.0 parks 0.0  w8 asked 49.9 parks 0.0  w32 asked 50.0 parks 0.0  n [48, 48, 48]
+
+held: o / off / w32; per_s as arm / o
+pool b:s64  per_s          o=14898.5 [14177.5-15444.1]  off=15332.2 [15330.5-15456.4]  w32=15356.3 [15308.1-15393.7]
+pool b:s64  p50            o=65.8 [64.4-66.8]  off=64.4 [64.1-64.8]  w32=64.6 [64.6-64.8]
+pool b:s64  p99            o=77.2 [74.6-80.1]  off=79.2 [74.1-88.5]  w32=74.4 [73.9-75.6]
+pool b:s64  asked {'off': 0, 'w32': 0}
+pool b:in8  per_s          o=40766.2 [40358.8-40784.5]  off=41435.9 [41128.4-41810.3]  w32=41552.5 [40837.8-41751.0]
+pool b:in8  p50            o=23.8 [23.6-23.8]  off=23.6 [23.4-23.6]  w32=23.6 [23.4-23.8]
+pool b:in8  p99            o=26.7 [25.7-27.2]  off=25.5 [25.3-25.7]  w32=25.7 [25.3-26.0]
+pool b:in8  asked {'off': 0, 'w32': 0}
+pool b:in64 per_s          o=12457.7 [12079.8-12470.5]  off=12336.4 [12298.6-12555.8]  w32=12383.4 [12205.0-12506.2]
+pool b:in64 p50            o=78.2 [78.2-80.6]  off=78.4 [78.0-78.9]  w32=78.4 [78.0-80.1]
+pool b:in64 p99            o=88.7 [85.8-89.9]  off=88.0 [84.6-90.1]  w32=86.8 [86.5-89.9]
+pool b:in64 asked {'off': 0, 'w32': 0}
+pool b:up64 p50            o=792.5 [792.0-798.2]  off*=822.8 [804.4-836.6]  w32*=828.0 [824.2-841.6]
+pool b:up64 p99            o=4234.8 [4058.1-31362.1]  off=4155.2 [3547.2-4994.6]  w32=4272.0 [4086.7-4419.3]
+pool b:up64 beside p50     o=263.0 [247.7-265.4]  off=176.9 [91.3-178.3]  w32=250.1 [174.0-336.9]
+pool b:up64 beside p99     o=725.5 [654.9-22382.0]  off=679.7 [542.9-685.0]  w32=723.4 [635.1-736.2]
+pool b:up64 beside own p99 o=643.5 [602.0-689.7]  off=578.4 [498.3-634.9]  w32=665.9 [626.6-709.5]
+pool b:up64 asked {'off': 0, 'w32': 0}
+pool worse in every round: {'off': 1, 'w32': 1}
+warm b:s64  per_s          o=5017.8 [5013.1-5394.8]  off=4981.0 [4836.0-5297.1]  w32=4885.0 [4855.6-5211.2]
+warm b:s64  p50            o=171.9 [161.6-172.4]  off=171.4 [163.6-176.0]  w32=174.8 [165.9-176.4]
+warm b:s64  p99            o=340.0 [335.9-380.0]  off=358.1 [355.0-408.4]  w32=345.7 [343.6-363.6]
+warm b:s64  asked {'off': 0, 'w32': 0}
+warm b:in8  per_s          o=27723.3 [26470.2-28225.9]  off=27630.7 [26753.0-28144.7]  w32=27662.2 [26836.4-28391.9]
+warm b:in8  p50            o=35.5 [34.6-36.0]  off=35.3 [34.3-35.8]  w32=35.5 [34.3-35.5]
+warm b:in8  p99            o=44.3 [43.6-59.8]  off=44.1 [42.9-59.8]  w32=44.6 [43.4-59.8]
+warm b:in8  asked {'off': 0, 'w32': 0}
+warm b:in64 per_s          o=4611.3 [4357.8-4704.2]  off=4545.9 [4495.1-4716.8]  w32=4605.0 [4592.6-4646.9]
+warm b:in64 p50            o=182.6 [178.6-191.0]  off=185.0 [175.2-185.3]  w32=183.6 [177.1-184.5]
+warm b:in64 p99            o=457.5 [378.6-482.1]  off=447.0 [366.4-453.0]  w32=464.0 [365.3-464.4]
+warm b:in64 asked {'off': 0, 'w32': 0}
+warm b:up64 p50            o=933.2 [897.4-961.5]  off=912.4 [911.5-929.6]  w32=941.8 [924.1-957.7]
+warm b:up64 p99            o=4493.7 [3566.5-4730.5]  off=3884.3 [3476.4-4584.8]  w32=3873.8 [3167.4-3902.0]
+warm b:up64 beside p50     o=252.0 [173.6-305.4]  off=182.6 [93.5-345.0]  w32=340.7 [305.2-345.2]
+warm b:up64 beside p99     o=840.7 [761.0-906.9]  off=938.4 [761.5-948.0]  w32=783.9 [770.1-810.4]
+warm b:up64 beside own p99 o=752.2 [738.1-863.3]  off=798.7 [723.6-873.8]  w32=716.4 [671.1-759.4]
+warm b:up64 asked {'off': 0, 'w32': 0}
+warm worse in every round: {}
+
+waits of the last round, us
+b:in8  closed off n=411   cpu.on_cpu=61729 io.page_read=508741 sched.run_queue=944  ash {'io.page_read': 5}
+b:in8  closed w8  n=1740  cpu.on_cpu=99896 io.page_read=452473 sched.run_queue=690  ash {'io.page_read': 3, 'cpu.on_cpu': 2}
+b:in8  closed w32 n=1752  cpu.on_cpu=90445 io.page_read=459282 sched.run_queue=689  ash {'io.page_read': 6}
+b:in64 closed off n=121   cpu.on_cpu=45375 io.page_read=531465 sched.run_queue=46  ash {'io.page_read': 4, 'cpu.on_cpu': 1}
+b:in64 closed w8  n=571   cpu.on_cpu=271631 io.page_read=280314 sched.run_queue=1101  ash {'io.page_read': 4}
+b:in64 closed w32 n=902   cpu.on_cpu=306845 io.page_read=213142 sched.run_queue=1353  ash {'cpu.on_cpu': 2, 'io.page_read': 4}
+b:in8  hot    off n=300   cpu.on_cpu=46195 io.page_read=305595 sched.run_queue=10539  ash {'cpu.on_cpu': 9, 'io.page_read': 5}
+b:in8  hot    w8  n=300   cpu.on_cpu=38662 io.page_read=75423 sched.run_queue=28801  ash {'cpu.on_cpu': 12}
+b:in8  hot    w32 n=300   cpu.on_cpu=38752 io.page_read=107266 sched.run_queue=24807  ash {'cpu.on_cpu': 6}
+b:in64 hot    off n=48    cpu.on_cpu=51353 io.page_read=234939 sched.run_queue=23792  ash {'cpu.on_cpu': 14}
+b:in64 hot    w8  n=48    cpu.on_cpu=50451 io.page_read=67038 sched.run_queue=14733  ash {'cpu.on_cpu': 9}
+b:in64 hot    w32 n=48    cpu.on_cpu=45627 io.page_read=34188 sched.run_queue=14314  ash {'cpu.on_cpu': 11}
+b:up64 hot    off n=48    cpu.on_cpu=55939 io.page_read=207299 sched.run_queue=174626  ash {'cpu.on_cpu': 16}
+b:up64 hot    w8  n=48    cpu.on_cpu=75746 io.page_read=73297 sched.run_queue=27268  ash {'cpu.on_cpu': 12}
+b:up64 hot    w32 n=48    cpu.on_cpu=63358 io.page_read=34785 sched.run_queue=18692  ash {'cpu.on_cpu': 13}
+
+==== the resident UPDATE alone: median [lowest-highest], and statements that held the core 50 ms or more
+
+==== write-held: slices 18 errors 0 wrong 0 unsent 0
+device p50 [90.7, 89.1, 87.9, 90.2, 89.9, 90.2, 85.2] wall_s 87.6 load 0.38 1.09 2.08 1/1301 4120807 | 0.55 0.96 1.94 1/1305 4122187
+write-held   o   p50 761 [744-786]  p99 1100 [1028-2083]
+write-held   off p50 752 [719-779]  p99 1168 [1021-2015]
+write-held   w32 p50 769 [745-785]  p99 1744 [1053-2128]
+
+==== write-held-2: slices 36 errors 0 wrong 0 unsent 0
+device p50 [89.7, 86.8, 88.1, 88.7, 89.6, 87.6, 85.6, 86.8, 87.2, 88.7, 84.9, 84.9, 84.7] wall_s 178.2 load 1.81 4.37 4.16 1/1299 4148490 | 0.66 2.68 3.54 1/1305 4151303
+write-held-2 o   p50 758 [727-783]  p99 1502 [1056-2836]
+write-held-2 off p50 743 [730-788]  p99 1147 [1016-2759]
+write-held-2 w32 p50 758 [725-795]  p99 1244 [990-2251]
+both, 18 rounds, o   p50 759  p99 1166  beside p99 626  stalls [74, 150] ms
+both, 18 rounds, off p50 748  p99 1147  beside p99 621  stalls [63, 731] ms
+both, 18 rounds, w32 p50 766  p99 1420  beside p99 648  stalls [96, 106, 117, 125, 334] ms

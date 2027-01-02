@@ -563,9 +563,10 @@ public:
     // holder has changed the page - with the fail-stop the append's own
     // refusal is (`wal/manager.cpp`).
     //
-    // **A page its holder is about to format whole logs its `PAGE_INIT` in
-    // the image's place** (`GetForReformat`, the undo recycle): redo heals a
-    // tear from either, and an image a `PAGE_INIT` directly follows is laid
+    // **A page its holder is about to format whole logs its own whole-page
+    // record in the image's place** (`GetForReformat`: the undo recycle's
+    // `PAGE_INIT`, a var-heap set-back's image of the empty page): redo heals a
+    // tear from either, and an image such a record directly follows is laid
     // and wiped. The debt is cleared by that record's stamp
     // (`StampReformat`), not by the fetch, so a fetch that logs none leaves
     // it owed.
@@ -1190,6 +1191,13 @@ private:
         // `writing`, under the structure latch like it.
         bool owes_image = false;
 
+        // **Faulted in by a `kHint` fetch and touched by nothing since**
+        // (IO-AE-001 R11): set at that insert, cleared by the first hit of
+        // any other heat (`hinted_used`), and counted `hinted_untouched`
+        // where the frame goes still marked. Under the structure latch like
+        // `usage`, in the last byte of the padding after `owes_image`.
+        bool hinted = false;
+
         // **Moved at every dirty mark** (AT-S8, step 1b), under the
         // structure latch like `dirty` itself, to the next value of the
         // store's `dirty_gens_` - store-wide, so a frame evicted and
@@ -1579,6 +1587,8 @@ private:
     // **outside** it - the order that keeps neither latch held across the
     // other (PinFrame's comment says why).
     void CountPin(Frame& frame) noexcept;
+    // A fetch that is no hint's found `frame`: its hint, if it is one, was used.
+    void ClaimHintLocked(Frame& frame) noexcept;
     // `Resolve`'s hit, on a frame the caller found under the structure
     // latch: the hit count, the dirty mark, the usage bump, the span. Shared with the
     // armed fetch's hit, which asks no `IsAllocated` (DO's E4b).
@@ -1640,7 +1650,7 @@ private:
     enum class Inserting : std::uint8_t { kFault, kCreate };
     StatusOr<std::span<std::byte, kPageSize>> InsertFrame(PageId page_id, ReservedFrame&& slot,
                                                           bool dirty, Inserting why,
-                                                          bool warm = true);
+                                                          bool warm = true, bool hinted = false);
     // The two creations' common tail: the slot they reserved before
     // claiming an id, zeroed and published dirty, since a brand-new page
     // exists only in its frame until it is written back.
@@ -1907,6 +1917,7 @@ private:
     //     moves, are read, and `window_promised_` is raised by
     //     compare-and-swap against other stripes' promises. Every fill takes
     //     the whole form, so it sees the promise or was counted by it.
+    // `IsResident` takes a stripe too: the two lookups, on no frame.
     // What makes that sound, and what a new stripe site must keep:
     //   1. **It reads `frames_` and `loading_` and never changes either.**
     //      Every insert, erase and rehash, and every change of `loading_`, is
@@ -2100,6 +2111,11 @@ public:
     }
 
     PoolCounters pool_counters() const override;
+    // Before any core runs a statement (`PageStore::read_ahead_pages`).
+    void SetReadAhead(std::uint32_t pages) noexcept { read_ahead_pages_ = pages; }
+    bool IsResident(PageId page_id) const noexcept override;
+    void AskAhead(PageId page_id) noexcept override;
+    bool AnswersWouldWait() const noexcept override { return device_.AnswersWouldWait(); }
     std::uint64_t pressure_events() const noexcept override {
         return batches_inline_.Load() + refused_.Load();
     }
@@ -2120,8 +2136,8 @@ private:
     };
     Counter hits_, misses_, reclaimed_inline_, reclaimed_background_, batches_inline_,
         batches_background_, batches_partial_, batch_steps_, batch_steps_background_,
-        dirty_queued_, dirty_drained_, refused_, would_wait_, fetch_images_logged_,
-        fetch_image_bytes_logged_;
+        dirty_queued_, dirty_drained_, refused_, would_wait_, ahead_asked_, fetch_images_logged_,
+        fetch_image_bytes_logged_, hinted_, hinted_used_, hinted_untouched_;
 
     // The write fetch's image (the public section). The registry: 0 an
     // empty slot, an owner oid as itself, a page id with `kUnloggedPageTag`.

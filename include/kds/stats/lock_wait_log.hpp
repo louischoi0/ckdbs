@@ -25,7 +25,7 @@
 // ---- What is a wait here ---------------------------------------------------
 //
 // A statement parked on a lock unit's wake slot (`AwaitWriteBlock`,
-// `AwaitRelationLock`), from the park to its end, and a waiter refused at the
+// `AwaitRelationLock`, `AwaitAdvisoryLock`), from the park to its end, and a waiter refused at the
 // edge it would have parked on because it closed a cycle (`deadlock`, waited
 // 0). Not a wait here: a path that polls a holder's decide with no slot
 // behind it (`known-gaps.md`, Locks), and a slot already flipped before the
@@ -33,7 +33,15 @@
 
 namespace kds::stats {
 
-enum class LockWaitOutcome : std::uint8_t { kGranted, kDeadlock, kFaultNet, kCancelled };
+// `kTimeout` is an advisory wait's own bound reached (`txn.md` §5a): an outcome,
+// where `kFaultNet` is a defect report.
+enum class LockWaitOutcome : std::uint8_t {
+    kGranted,
+    kDeadlock,
+    kFaultNet,
+    kCancelled,
+    kTimeout,
+};
 
 const char* LockWaitOutcomeName(LockWaitOutcome outcome) noexcept;
 
@@ -41,6 +49,8 @@ const char* LockWaitOutcomeName(LockWaitOutcome outcome) noexcept;
 // wait is registered on - and `mode` is what the waiter asked. Since AY-S2
 // the two can differ: a row's `X` refused by a range fence is a `range` row
 // whose `mode` is the row's `X` (`lock_table.hpp`, `AcquireResult::wake`).
+// **An advisory key's row carries its class in `rel_oid` and its id in `key`**
+// (`LockKey::Advisory`): a reader tests `unit` before it reads a relation.
 struct LockWaitRecord {
     std::uint64_t seq = 0;         // the core's own count of rows, from 1
     std::int64_t started_us = 0;   // UTC epoch microseconds (a TIMESTAMP)

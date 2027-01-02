@@ -477,10 +477,10 @@ def analyze_shapes(client, names, sizes, seed):
     """One `ANALYZE` per (shape, read relation), for the counters no latency
     can carry: examined, matched, and the index's three numbers.
 
-    `index_filtered` is the only honest price for a COVERING clause
-    (index.md §7): it counts base descents the covered columns avoided,
-    and nothing else. Zero means the clause bought exactly the write cost it
-    added."""
+    `index_filtered` counts the entries whose own key or covered bytes failed
+    a conjunct (index.md §7), at most a base descent each. These shapes put no
+    conjunct on a key column past the prefix, so here it prices the COVERING
+    clause: zero means the clause bought exactly the write cost it added."""
     rng = random.Random(seed)
     drawn = shape_args(sizes, rng)
     out = {}

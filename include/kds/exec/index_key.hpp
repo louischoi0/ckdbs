@@ -1,6 +1,9 @@
 #pragma once
 
+#include <array>
+#include <bit>
 #include <cstdint>
+#include <cstring>
 #include <span>
 
 #include "kds/base/status.hpp"
@@ -121,5 +124,64 @@ StatusOr<std::uint32_t> IndexKeyWidth(std::span<const catalog::SysColumnRow> key
 //   NotImplemented   a NULL (unreachable: see kIndexKeyNull)
 Status EncodeIndexKeyColumn(const catalog::SysColumnRow& col, const parser::AstValue& value,
                             std::span<std::byte> out);
+
+// The widest encoded key column: the discriminator and a string's prefix.
+inline constexpr std::size_t kMaxIndexKeyColumnBytes =
+    kIndexKeyDiscriminatorSize + kIndexStringKeyBytes;
+
+// **One conjunct an entry decides by its key** (docs/spec/index.md §7): a key
+// column against a literal, kept as the literal's encoding, where in the entry
+// the column's stands, and which orders of the two byte strings admit the
+// entry.
+struct EntryTest {
+    static constexpr std::uint8_t kBelow = 1;
+    static constexpr std::uint8_t kEqual = 2;
+    static constexpr std::uint8_t kAbove = 4;
+
+    std::uint16_t at = 0;
+    std::uint8_t width = 0;
+    // `kEqual` is always among a string or bytea column's `[quiet-wrong]`: it is
+    // cut and zero-padded, so equal bytes decide no comparison - the values may
+    // differ past the cut or in the padding - and unequal ones decide any.
+    std::uint8_t admits = kBelow | kEqual | kAbove;
+    std::array<std::byte, kMaxIndexKeyColumnBytes> bytes{};
+};
+
+// A column of eight value bytes: an `int64`, a timestamp, a decimal.
+inline constexpr std::size_t kWideKeyColumnBytes = kIndexKeyDiscriminatorSize + 8;
+
+// `memcmp` over `kWideKeyColumnBytes`, without a branch on the bytes: the first
+// eight decide, and where they are equal the last eight differ in the ninth
+// alone. `memcmp` itself branches on where the two first differ, which a run of
+// near keys makes a coin toss.
+inline int CompareWideKeyColumn(const std::byte* a, const std::byte* b) {
+    const auto load = [](const std::byte* at) {
+        std::uint64_t word = 0;
+        std::memcpy(&word, at, sizeof word);
+        return std::endian::native == std::endian::little ? __builtin_bswap64(word) : word;
+    };
+    const auto order = [&](std::size_t at) {
+        const std::uint64_t x = load(a + at);
+        const std::uint64_t y = load(b + at);
+        return static_cast<int>(x > y) - static_cast<int>(x < y);
+    };
+    return 2 * order(0) + order(1);
+}
+
+// Whether no test says that a row version with `entry`'s key fails. **It
+// judges the entry and never its row** `[quiet-wrong]` (AT-S22): another entry
+// of the same tuple key may pass.
+inline bool EntryPasses(std::span<const EntryTest> tests, std::span<const std::byte> entry) {
+    for (const EntryTest& test : tests) {
+        const std::byte* const key = entry.data() + test.at;
+        const int order = test.width == kWideKeyColumnBytes
+                              ? CompareWideKeyColumn(key, test.bytes.data())
+                              : std::memcmp(key, test.bytes.data(), test.width);
+        // `kBelow`, `kEqual` or `kAbove`, without a branch on the entry's bytes.
+        const unsigned found = 1u << (1 + (order > 0) - (order < 0));
+        if ((test.admits & found) == 0) return false;
+    }
+    return true;
+}
 
 }  // namespace kds::exec
