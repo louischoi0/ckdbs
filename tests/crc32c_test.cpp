@@ -1,5 +1,6 @@
 #include "kds/storage/crc32c.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -54,6 +55,30 @@ TEST(Crc32cTest, HardwareAndSoftwareAgree) {
         const std::span<const std::byte> view(data);
         EXPECT_EQ(Crc32cExtendHardware(kCrc32cInit, view), Crc32cExtendSoftware(kCrc32cInit, view))
             << "length " << data.size();
+    }
+}
+
+// The hardware path reads 768 bytes and more in three lanes joined by a
+// carry-less multiply; every length around a lane's edge, each from a state
+// that is not the initial one, against the table loop.
+TEST(Crc32cTest, LanesAgreeWithTheTableLoop) {
+    if (!Crc32cHardwareAvailable()) {
+        GTEST_SKIP() << "no SSE4.2 CRC32C on this build/CPU";
+    }
+
+    std::vector<std::byte> data(3 * 8192);
+    std::uint64_t x = 0x9E3779B97F4A7C15u;
+    for (std::byte& b : data) {
+        x = x * 6364136223846793005u + 1442695040888963407u;
+        b = static_cast<std::byte>(x >> 56);
+    }
+    for (std::size_t edge : {768u, 1536u, 8064u, 8192u, 8832u, 16128u, 24576u}) {
+        for (std::size_t size = edge - 9; size <= std::min(edge + 9, data.size()); ++size) {
+            const std::span<const std::byte> view(data.data(), size);
+            EXPECT_EQ(Crc32cExtendHardware(0xDEADBEEFu, view),
+                      Crc32cExtendSoftware(0xDEADBEEFu, view))
+                << "length " << size;
+        }
     }
 }
 
