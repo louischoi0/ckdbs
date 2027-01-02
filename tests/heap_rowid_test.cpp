@@ -296,6 +296,38 @@ TEST_F(HeapRowidTest, ADeletedRowsSlotIsFreedAndTakenAgain) {
               Sorted("SELECT a FROM h WHERE b + 0 = 7"));
 }
 
+// A job judges the entries of the slots it frees alone (AUDIT_001 13-3): an old
+// entry of a live row whose key moved waits for the one job in
+// `kWholePurgeEvery` that judges every entry.
+TEST_F(HeapRowidTest, AReleaseJudgesItsOwnSlotsEntriesAndEveryEntryOnceInSixteenJobs) {
+    Ok("CREATE TABLE h (a int64, b int64) HEAP", "CREATED");
+    Ok("CREATE INDEX hb ON h (b)", "CREATED");
+    for (int i = 0; i < 200; ++i) {
+        Ok("INSERT INTO h VALUES (" + std::to_string(i) + ", " + std::to_string(i) + ")",
+           "INSERTED");
+    }
+    const std::size_t pages = DataPages(*db_, "h");
+    int victim = 50;
+    const auto one_job = [&] {
+        Ok("DELETE FROM h WHERE a = " + std::to_string(victim++), "DELETED");
+        const exec::HeapReleaseCounts counts = ReleaseAll(*db_);
+        EXPECT_EQ(counts.freed, 1u);
+        return counts.removed;
+    };
+    EXPECT_EQ(one_job(), 2u) << "the row's entry in each of the two indexes";
+    Ok("UPDATE h SET b = b + 1000 WHERE a >= 100 AND a < 110", "UPDATED");
+    for (std::uint32_t job = 1; job < exec::HeapSpace::kWholePurgeEvery; ++job) {
+        EXPECT_EQ(one_job(), 2u) << "job " << job << " judged a live row's entry";
+    }
+    EXPECT_EQ(one_job(), 12u) << "the whole job takes the ten moved keys' old entries";
+    for (int i = 0; i < 17; ++i) {
+        Ok("INSERT INTO h VALUES (" + std::to_string(5000 + i) + ", 104)", "INSERTED");
+    }
+    EXPECT_EQ(Sorted("SELECT a FROM h WHERE b = 104"), Sorted("SELECT a FROM h WHERE b + 0 = 104"));
+    EXPECT_EQ(Sorted("SELECT a FROM h WHERE b = 1104"), (std::vector<std::string>{"104"}));
+    EXPECT_EQ(DataPages(*db_, "h"), pages) << "the inserts took the freed slots";
+}
+
 // A declared Keystone's tombstone is retired by the release as a hidden
 // one's is - a deleted key is free (KEY-AA-001-S3) - and a rolled-back
 // insert's slot is freed.

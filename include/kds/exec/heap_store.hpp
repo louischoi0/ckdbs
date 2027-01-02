@@ -76,6 +76,11 @@ public:
     // A `DELETE`'s: its relation queued as above, and its key noted below.
     void NoteDead(std::uint64_t oid, std::uint64_t key);
     std::optional<std::uint64_t> TakeDead();
+    // Whether the release's job now purging `oid` judges every index entry
+    // (`heap_release.hpp`): a relation's first and each `kWholePurgeEvery`-th
+    // after it.
+    bool PurgesWhole(std::uint64_t oid);
+    static constexpr std::uint32_t kWholePurgeEvery = 16;
 
     // **The deleted keys whose Keystone entries go ahead of that release**
     // (`PurgeKeystoneEntries`): a queue's consumers delete at the head of a
@@ -149,6 +154,7 @@ private:
         std::map<std::uint64_t, std::uint64_t> dead_heads;
         std::uint64_t inserts = 0;
         std::array<std::uint64_t, 128> recent{};
+        std::uint32_t purges = 0;  // `PurgesWhole` asked
     };
     mutable std::mutex mu_;
     std::unordered_map<std::uint64_t, Relation> relations_;

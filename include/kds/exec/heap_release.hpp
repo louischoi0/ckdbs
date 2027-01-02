@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <set>
 
 #include "kds/base/common.hpp"
@@ -36,7 +37,10 @@ class WalManager;
 //      A slot already free is handed to `HeapSpace` as a hint.
 //   2. **Purge** (every index, DD's `PurgeIndexLeaves`): the entries no
 //      version is owed are removed - a rolled-back or retired row is owed
-//      none. An online build's index is not purged (DD-R8).
+//      none. An online build's index is not purged (DD-R8). Only the entries
+//      naming a candidate are judged, but for one job in
+//      `HeapSpace::kWholePurgeEvery`, which judges every entry and so takes
+//      the dead ones of live rows too, a moved key's.
 //   3. **Verify** (every index, read only): each entry's rowid is struck
 //      from the candidates. An index's entries move only rightward, never
 //      leftward, so a left-to-right walk sees every entry that existed when
@@ -107,6 +111,7 @@ private:
     bool started_ = false;
     std::set<std::uint64_t> candidates_;  // rowids
     RelationIndexPurge purge_;  // phase 2's place
+    std::optional<bool> purge_whole_;  // whether it judges every entry, once it began
     // The index the verify is on, by oid - an index created or dropped
     // between steps moves no position - and its next leaf. 0: the next index
     // after `done_oid_`.

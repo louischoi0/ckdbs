@@ -62,6 +62,11 @@ std::optional<std::uint64_t> HeapSpace::TakeDead() {
     return oid;
 }
 
+bool HeapSpace::PurgesWhole(std::uint64_t oid) {
+    std::lock_guard<std::mutex> lock(mu_);
+    return relations_[oid].purges++ % kWholePurgeEvery == 0;
+}
+
 void HeapSpace::NoteDead(std::uint64_t oid, std::uint64_t key) {
     std::lock_guard<std::mutex> lock(mu_);
     if (dead_set_.insert(oid).second) dead_.push_back(oid);
