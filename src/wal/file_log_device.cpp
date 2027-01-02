@@ -460,7 +460,16 @@ void FileLogDevice::PrepareSegment(std::uint64_t segment_no, std::span<const std
     if (stopping_) return;
     requested_no_ = segment_no;
     requested_header_.assign(header.begin(), header.end());
-    if (!preparer_.joinable()) preparer_ = std::thread([this] { RunPreparer(); });
+    if (!preparer_.joinable()) {
+        try {
+            preparer_ = std::thread([this] { RunPreparer(); });
+        } catch (const std::system_error&) {
+            // No thread to be had: the caller is an append, and the roll
+            // builds the body itself. A later ask tries again.
+            requested_no_ = std::numeric_limits<std::uint64_t>::max();
+            return;
+        }
+    }
     request_cv_.notify_one();
 }
 
