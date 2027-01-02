@@ -1,7 +1,9 @@
 # Goal run G1798859459282: shared writes and the transaction-id ceiling, `v3.7.12` against `v3.7.12-5-gf68271e6b`
 
-**At 8 cores a point read over one relation is +20.6 %, an update +15.6 % and
-an insert +4.8 % in statements a second. No repetition of the new arms had a
+**At 8 cores a point read over one relation is +18.1 % with the layout and
++20.6 % without it, an update +15.6 % with every change, and an insert +4.8 %
+without the layout, in statements a second. Reads were not repeated with the
+ceiling change in. No repetition of the new arms had a
 ceiling stall; 6 of 16 update repetitions of the old ceiling did, 0.18 s to
 1.52 s each.** [measured]
 

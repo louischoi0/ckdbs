@@ -72,7 +72,8 @@ Figures: `bench/v3.7.12/results-goal-g1798859459282-shared-words-and-ceiling-v3.
   relation a session.
 - ArmA removes the words every read of every core wrote - the pin gauge, the
   hit counter, a second partition hold a release: 8 cores then read **+20.6 %** over one
-  relation and +8.3 % over separate ones; 4 cores +2.6 %.
+  relation and +8.3 % over separate ones; 4 cores +2.6 %. With the layout, which
+  the branch keeps, the three are +18.1 %, +8.8 % and +1.6 %.
 - Updates at 8 cores **+15.6 %**, 4 cores +5.9 %; inserts at 8 cores +4.8 %.
 - The cache-line layout adds +2.5 % to updates at 8 cores and nothing
   measurable elsewhere.
