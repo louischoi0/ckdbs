@@ -334,12 +334,12 @@ StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::OpenImpl(std::uint64_t v
         return Status::IoError("FileLogDevice: cannot scan directory " + dir + ": " + ec.message());
     }
     const std::filesystem::directory_iterator end;
+    // `ec` is tested after the loop: an `increment` that fails leaves the
+    // iterator equal to `end`, so the body never sees its error, and a
+    // directory read part-way would open as a shorter log.
     for (; it != end; it.increment(ec)) {
-        if (ec) {
-            return Status::IoError("FileLogDevice: cannot scan directory " + dir + ": " +
-                                   ec.message());
-        }
-        if (!it->is_regular_file(ec) || ec) {
+        if (!it->is_regular_file(ec)) {
+            if (ec && ec != std::errc::no_such_file_or_directory) break;
             // A non-file, or something that vanished mid-scan: either way it
             // is not a segment this device owns.
             ec.clear();
@@ -354,6 +354,9 @@ StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::OpenImpl(std::uint64_t v
             continue;
         }
         found.emplace(*segment_no, it->path().string());
+    }
+    if (ec) {
+        return Status::IoError("FileLogDevice: cannot scan directory " + dir + ": " + ec.message());
     }
 
     int raw_dir_fd = -1;
