@@ -6,6 +6,8 @@
 #include <sys/uio.h>
 #include <unistd.h>
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cerrno>
 #include <cstring>
@@ -70,7 +72,21 @@ StatusOr<std::unique_ptr<FilePageDevice>> FilePageDevice::Open(const std::string
     }
 
     const auto size = static_cast<std::uint64_t>(st.st_size);
-    if (size % kPageSize != 0) {
+    // A tail shorter than a page is an unfinished growth's where it reads
+    // zero, and is left out of the capacity: the next growth starts there.
+    bool torn = false;
+    if (const std::uint64_t tail = size % kPageSize; tail != 0) {
+        std::array<std::byte, kPageSize> bytes{};
+        for (std::uint64_t got = 0; got < tail;) {
+            const ::ssize_t n = ::pread(fd.get(), bytes.data() + got, tail - got,
+                                        static_cast<::off_t>(size - tail + got));
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) return ErrnoStatus("FilePageDevice: pread of the tail of " + path, errno);
+            got += static_cast<std::uint64_t>(n);
+        }
+        torn = std::any_of(bytes.begin(), bytes.end(), [](std::byte b) { return b != std::byte{0}; });
+    }
+    if (torn) {
         return Status::Corruption("FilePageDevice: " + path + " is " + std::to_string(size) +
                                   " bytes, not a whole number of " + std::to_string(kPageSize) +
                                   "-byte pages");

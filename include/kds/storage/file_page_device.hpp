@@ -70,9 +70,12 @@ class FilePageDevice final : public PageDevice {
 public:
     // Opens `path`, creating it if absent (mode 0600 - a data file is
     // never group- or world-readable). An existing file's size determines
-    // the initial page_capacity(); a size that is not a whole number of
-    // pages is reported as Corruption rather than silently rounded, since
-    // neither ftruncate nor fallocate can produce one.
+    // the initial page_capacity(). A tail shorter than a page is left out of
+    // it where every byte reads zero: a growth the file system did in steps
+    // and did not finish leaves one (ext4 allocates in 4 KiB blocks and moves
+    // the size as it goes), and no page was ever written past the old
+    // capacity. A tail holding a non-zero byte is a page cut short, and
+    // `Corruption`.
     //
     // `extent_pages` is the growth granularity and must be non-zero.
     static StatusOr<std::unique_ptr<FilePageDevice>> Open(

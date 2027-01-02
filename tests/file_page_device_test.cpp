@@ -316,6 +316,28 @@ TEST_F(FilePageDeviceTest, OpenRejectsPartialPageFile) {
     EXPECT_EQ(opened.status().code(), StatusCode::kCorruption);
 }
 
+// A growth that ended part-way (out of space, a power cut) leaves a zero tail
+// no page was written to: the file opens at its whole pages and grows on.
+TEST_F(FilePageDeviceTest, OpenTakesAnUnfinishedGrowthsTailAsNoPage) {
+    const Page written = PatternPage(3);
+    {
+        auto device = OpenDevice(/*extent_pages=*/2);
+        ASSERT_NE(device, nullptr);
+        ASSERT_TRUE(device->EnsureCapacity(2).ok());
+        ASSERT_TRUE(device->WritePage(1, Const(written)).ok());
+    }
+    std::filesystem::resize_file(path_, 2 * kPageSize + 4096);
+
+    auto device = OpenDevice(/*extent_pages=*/2);
+    ASSERT_NE(device, nullptr);
+    EXPECT_EQ(device->page_capacity(), 2u);
+    ASSERT_TRUE(device->EnsureCapacity(3).ok());
+    EXPECT_EQ(std::filesystem::file_size(path_), 4 * kPageSize);
+    Page read{};
+    ASSERT_TRUE(device->ReadPage(1, Mut(read)).ok());
+    EXPECT_EQ(std::memcmp(read.data(), written.data(), kPageSize), 0);
+}
+
 // End-to-end with the header codec: a page stamped before write verifies
 // after a round trip through the file, and a byte flipped on disk is
 // caught on load. This is the checksum contract of page.md section 10 as
