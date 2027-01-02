@@ -279,7 +279,7 @@ StatusOr<std::vector<std::uint64_t>> ArchivedSegments(const std::string& archive
         }
     }
     if (ec) {
-        return Status::IoError("standby: cannot list the WAL archive " + archive_dir + ": " +
+        return Status::IoError("cannot list the WAL archive " + archive_dir + ": " +
                                ec.message());
     }
     std::sort(out.begin(), out.end());

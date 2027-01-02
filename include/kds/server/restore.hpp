@@ -161,8 +161,9 @@ struct RestoreRequest {
     std::string data_file_from;
     // PITR (BR-S7, BR-Q5 (b)): replay past the stop through the WAL archive
     // to the first record at or past `target_lsn` (refused below the stop),
-    // or through every archived segment (`target_latest`). Neither: the
-    // backup's own stop.
+    // or through every archived segment (`target_latest`), refused where one
+    // is missing below another the archive holds. Neither: the backup's own
+    // stop.
     std::string archive_dir;
     std::uint64_t target_lsn = 0;
     bool target_latest = false;

@@ -312,7 +312,8 @@ A target is an **LSN**, `latest`, or a **time**. The restore reads the archived 
 stop under the backup's lineage, cuts the log at the first record at or past
 the target, and recovers: everything committed before that record is there,
 nothing after it is, and a transaction open at the cut is rolled back.
-`latest` replays every archived segment. A target below the stop is refused.
+`latest` replays every archived segment, and is refused where one is missing
+below another that is there. A target below the stop is refused.
 
 To find an LSN: `SHOW META` prints `wal_durable_lsn`, the log's durable end;
 note it before an operation you may want to undo, and restore to it.
@@ -348,6 +349,8 @@ in the archive written since.
 | `restore: ... already holds data` | the target is not empty | an empty target |
 | `restore: target lsn T is below ... stop lsn` | the target precedes the backup's stop | an older backup |
 | `restore: the archive's history ... ends at lsn E ... segment K is missing` | the archive does not reach the target | a lower target, or find segment K |
+| `restore: segment K is missing from <dir>, which holds segment(s) ... after it` | a hole in the archive: a segment was deleted, or the server ran for a time with the archive off | find segment K, or name a target LSN at or below the one the message gives |
+| `restore: ... does not decode past lsn ...; an archived segment is damaged` / `ScanLog: segment K is damaged` | an archived segment does not read to its seal | find a whole copy of that segment, or name a target below the LSN given |
 | `restore: the WAL archive <dir> does not exist` / `cannot be read` / `is not a directory` | the archive path is mistyped, not mounted, or not readable | fix or mount the archive path; the restore wrote nothing |
 | `archive_command: its exit could not be read (waitpid: ...)` in `wal_archive_last_error` | the server was started with SIGCHLD ignored and it was set so again after start | start the server with SIGCHLD at its default; the segment is retried |
 | `archive_command ran past archive_command_timeout_s = N and was ended` in `wal_archive_last_error` | the command hung, or the bound is shorter than one segment's upload | fix the destination, or raise the bound; the segment is retried |

@@ -17,6 +17,7 @@
 #include "kds/storage/device_page_store.hpp"
 #include "kds/server/backup_chain.hpp"
 #include "kds/server/backup_manifest.hpp"
+#include "kds/server/standby.hpp"
 #include "kds/server/wal_archive.hpp"
 #include "kds/storage/file_page_device.hpp"
 #include "kds/storage/free_map.hpp"
@@ -616,6 +617,37 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
             return Status::InvalidArgument(named + " is not a directory");
         }
     }
+    // **A segment missing below one the archive holds is a hole, not the
+    // archive's end** `[quiet-wrong]`: what follows it is history the copy
+    // below cannot reach. Listed before the copy: an archive grows in order,
+    // so a segment listed here had every earlier one beside it already.
+    std::uint64_t hole = 0;  // the first segment missing so, 0: none
+    std::string past_hole;
+    if (to_target) {
+        auto held =
+            ArchivedSegments(request.archive_dir, manifest.lineage_id, manifest.stop_segment + 1);
+        if (!held.ok()) return held.status().WithContext("restore");
+        std::uint64_t next = manifest.stop_segment + 1;
+        auto at = held.value().begin();
+        while (at != held.value().end() && *at == next) {
+            ++at;
+            ++next;
+        }
+        if (at != held.value().end()) {
+            hole = next;
+            past_hole = SegmentRanges({at, held.value().end()});
+        }
+    }
+    const auto refuse_hole = [&] {
+        const std::string missing = std::to_string(hole);
+        return Status::NotFound(
+            "restore: segment " + missing + " is missing from " + request.archive_dir +
+            ", which holds segment(s) " + past_hole + " after it, so the history that can be read "
+            "ends at a hole and not at the archive's end; find segment " + missing +
+            ", or restore to a target lsn at or below " +
+            std::to_string(hole * manifest.segment_size));
+    };
+    if (request.target_latest && hole != 0) return refuse_hole();
 
     // From here on the layout writes, and a failure takes back what it laid
     // out - the target held nothing - so a retry meets an empty target again.
@@ -774,6 +806,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
             // ED-S1 (B14a): the begin of the last run whose end time is at or
             // before the target, scanned in log order up to the first later
             // mark, so a clock stepped back cannot carry the cut past it.
+            if (!marks.later_found && hole != 0) return refuse_hole();
             if (marks.resolved == 0) {
                 return Status::NotFound(
                     "restore: no checkpoint mark at or before time " +

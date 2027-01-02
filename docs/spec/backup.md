@@ -302,8 +302,13 @@ there is refused, never read as an empty one**: a named archive that does
 not exist is `NotFound`, one that cannot be read `IoError`, one that is not
 a directory `InvalidArgument`, each before anything is laid out - under
 `latest` a mistyped or unmounted archive would otherwise restore to the
-backup's stop and answer OK. An existing archive holding no later segment
-restores to the stop. A target equal to the stop still names an archive,
+backup's stop and answer OK. **A segment of the lineage missing below
+one the archive holds is a hole and not the archive's end** `[quiet-wrong]`:
+`latest` is refused `NotFound`, naming the missing segment and the ones after
+it, before anything is laid out; so is a time that no mark below the hole
+settles, its layout taken back; an LSN at or below the missing segment's
+start restores. An existing archive holding no later segment restores to the
+stop. A target equal to the stop still names an archive,
 and it must exist.
 
 **B14a - A target may be a time, resolved to a checkpoint mark** (ED-S1,

@@ -1593,6 +1593,66 @@ void ExpectNothingLaidOut(const TempDir& target) {
     EXPECT_FALSE(fs::exists(target.path / "wal"));
 }
 
+// 08-1: a segment missing below ones the archive holds is a hole, not the
+// archive's end: `latest` and a time it may hide are refused naming it, and a
+// target the log below it reaches restores.
+TEST(PointInTimeTest, AHoleInTheArchiveIsRefusedByNameAndATargetBelowItRestores) {
+    ArchivedHistory h;
+    h.Build();
+    if (HasFatalFailure()) return;
+    ASSERT_TRUE(fs::remove(h.Archived(1)));
+    const std::string missing = "segment " + std::to_string(h.stop_segment + 2);
+
+    TempDir to_latest, past, lsn_past, reached, to_lsn;
+    RestoreRequest latest = h.To(to_latest);
+    latest.target_latest = true;
+    const Status refused = LayOutRestore(latest);
+    EXPECT_EQ(refused.code(), StatusCode::kNotFound) << refused.message();
+    EXPECT_NE(refused.message().find(missing), std::string::npos) << refused.message();
+    ExpectNothingLaidOut(to_latest);
+
+    RestoreRequest later = h.To(past);
+    later.target_time_us = h.after_mark[2];
+    const Status hidden = LayOutRestore(later);
+    EXPECT_EQ(hidden.code(), StatusCode::kNotFound) << hidden.message();
+    EXPECT_NE(hidden.message().find(missing), std::string::npos) << hidden.message();
+    ExpectNothingLaidOut(past);
+
+    RestoreRequest beyond = h.To(lsn_past);
+    beyond.target_lsn = h.rows_end[2];
+    EXPECT_EQ(LayOutRestore(beyond).code(), StatusCode::kNotFound);
+
+    RestoreRequest below = h.To(to_lsn);
+    below.target_lsn = h.rows_end[0];
+    const Status laid = LayOutRestore(below);
+    ASSERT_TRUE(laid.ok()) << laid.message();
+    auto restored = Mount(to_lsn.path);
+    ASSERT_TRUE(restored.ok()) << restored.status().message();
+    CurrentCoreGuard as(0);
+    EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t"), Range(1, 20));
+}
+
+// The same of a time: one a later mark below the hole settles is restored.
+TEST(PointInTimeTest, ATimeSettledBelowAHoleInTheArchiveRestores) {
+    ArchivedHistory h;
+    h.Build();
+    if (HasFatalFailure()) return;
+    ASSERT_TRUE(fs::remove(h.Archived(2)));
+    // A later segment past the hole, so that the third is one.
+    fs::copy_file(h.Archived(1), h.Archived(3));
+    TempDir target;
+    RestoreRequest request = h.To(target);
+    request.target_time_us = h.after_mark[0];
+    RestoreLayout layout;
+    const Status laid = LayOutRestore(request, &layout);
+    ASSERT_TRUE(laid.ok()) << laid.message();
+    EXPECT_TRUE(layout.time_notice.empty()) << layout.time_notice;
+    auto restored = Mount(target.path);
+    ASSERT_TRUE(restored.ok()) << restored.status().message();
+    CurrentCoreGuard as(0);
+    EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t"), Range(1, 20));
+}
+
 // 18-2 in an archive: a middle segment that reads as zeroes from a record on
 // ended the scan as a log's end does, with the segments after it unread.
 TEST(PointInTimeTest, AnArchivedSegmentZeroedInTheMiddleIsRefusedForLatest) {
