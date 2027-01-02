@@ -150,6 +150,7 @@ std::string_view Trim(std::string_view s) {
 // under an id from a space of their own (`txn::kReadHolderBit`) and are no
 // transaction.
 std::string HolderName(std::uint64_t holder) {
+    if (holder == 0) return "no transaction now";  // a woken waiter's turn (`LockWaitSlot`)
     return txn::IsReadHolder(holder) ? std::string("a positioned reader or a purge pass")
                                      : "transaction " + std::to_string(holder);
 }
@@ -740,7 +741,7 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
                                     : stats::LockWaitOutcome::kFaultNet);
             }
             // What the refusals below name: who holds the unit now.
-            out->write_block->trx_id = drawn;
+            if (drawn != 0) out->write_block->trx_id = drawn;
             // Dropped however the wait ended, as `AwaitRelationLock` drops
             // its own - and cleared on the outcome, so an exit below that
             // refuses the statement has nothing left to drop. **Under

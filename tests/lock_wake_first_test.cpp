@@ -119,6 +119,31 @@ TEST(LockWakeFirstTest, AWaiterLeftAsleepFollowsTheUnitToItsNewHolder) {
     EXPECT_EQ(row.table->WaitEdgeCount(), 0u);
 }
 
+TEST(LockWakeFirstTest, AWaiterNamesNobodyOnceAnUndecidedHolderGaveTheUnitBack) {
+    // AUDIT_001 19-1's review: 50 takes the unit past 10's claim and gives it
+    // back undecided, as a foreign key's probe does. 20, held off by that
+    // claim alone, must not keep an edge to 50, or 50's next wait behind 20 is
+    // refused as a deadlock that is none.
+    HotRow row;
+    std::uint64_t drawn = 1;
+    ASSERT_FALSE(row.table->NoteWaitFor(20, 1));
+    row.table->Release(1, row.holder);
+    LockHoldings probe;
+    ASSERT_TRUE(Ask(*row.table, 50, row.key, LockMode::kUpdate, probe).granted);
+    EXPECT_FALSE(row.table->FollowBlocker(20, *row.b.wake.slot, &drawn));
+    EXPECT_EQ(drawn, 50u) << "a cycle through the probe is real while it holds";
+    row.table->ReleaseOne(50, row.key, LockMode::kUpdate, probe);
+    ASSERT_FALSE(Woken(row.b)) << "10's claim stands";
+    EXPECT_FALSE(row.table->FollowBlocker(20, *row.b.wake.slot, &drawn));
+    EXPECT_FALSE(row.table->NoteWaitFor(50, 20)) << "20 does not wait behind 50";
+    row.table->ClearWaitFor(50);
+    // The claim's grant names its holder, as ever.
+    ASSERT_TRUE(Ask(*row.table, 10, row.key, LockMode::kUpdate, row.a_hold, &row.a.wake).granted);
+    EXPECT_FALSE(row.table->FollowBlocker(20, *row.b.wake.slot, &drawn));
+    EXPECT_EQ(drawn, 10u);
+    row.table->ClearWaitFor(20);
+}
+
 TEST(LockWakeFirstTest, AWaiterBehindSeveralSharedHoldersFollowsTheOneThatIsLeft) {
     auto table = MakeFirstTable();
     const LockKey key = LockKey::Tuple(kRel, 8);
