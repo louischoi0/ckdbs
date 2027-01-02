@@ -827,12 +827,6 @@ public:
     // and a second one would publish an anchor built from the first one's
     // half-flushed state.
     Status Start();
-    // **The cadence's tried form** (CZ-S3, C1b): both snapshots, then the
-    // begin record by the tried append, in one call. Busy, nothing was
-    // appended, no checkpoint is in progress and `*busy` is set; the task
-    // parks and calls it again, so the snapshot is retaken (CZ-R3). The
-    // assertion bases behind the record stay blocking (CZ-Q16 (a)).
-    Status Start(bool* busy);
 
     // Flushes up to `pages_per_step` of the snapshot, written and synced on
     // this thread (`FlushPages`). Returns true once every page in it has
@@ -922,7 +916,7 @@ private:
     // change the publish then writes and no begin record lists.
     Status BeginWith(std::span<const CheckpointDirtyPage> dirty, bool* busy);
 
-    // `busy` given: the tried append (`Start(bool*)`).
+    // `busy` given: the tried append (`BeginWith`).
     Status LogBegin(std::span<const CheckpointActiveTxn> active_txns,
                     std::span<const CheckpointDirtyPage> dirty_pages, bool* busy = nullptr,
                     std::span<const CheckpointPendingLeaf> pending_leaves = {});

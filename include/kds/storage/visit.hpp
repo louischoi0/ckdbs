@@ -52,7 +52,7 @@ inline StatusOr<VisitControl> ResolveVisit(StatusOr<VisitControl> outcome, const
 // (`catalog.md`, `heap-and-tuple.md` §3): 2^20 pages, 8 GiB at 8 KiB each,
 // a budget no system relation nears. What it bounds is a cyclic or corrupt
 // link, which without it is an infinite loop inside a statement.
-// heap::kMaxChainPages aliases this. **A user relation's or an index's leaf
+// **A user relation's or an index's leaf
 // chain is not bounded by it** - it grows with the data past any budget -
 // but by `PageChainGuard` below (the audit's G19), and neither is a Bound
 // Cabin chain, which grows with its relation's write history (G25).

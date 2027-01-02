@@ -8,9 +8,8 @@
 #include "kds/wal/checkpointer.hpp"
 
 // Adapter: a DevicePageStore seen as the thing a checkpoint flushes
-// (wal.md section 11-2). The sibling of BufferPoolCheckpointTarget, for
-// the store the server actually runs on today - the buffer pool is not on
-// the server's path yet, and the checkpointer must not care which it is.
+// (wal.md section 11-2). The server's target: the checkpointer knows the
+// interface alone.
 //
 // ---- What this target promises ------------------------------------------
 //

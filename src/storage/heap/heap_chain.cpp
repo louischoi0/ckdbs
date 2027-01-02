@@ -7,20 +7,6 @@
 
 namespace kds::heap {
 
-StatusOr<std::uint32_t> ChainLength(storage::PageStore& store, PageId head) {
-    PageId current = head;
-    for (std::uint32_t steps = 0;; ++steps) {
-        if (Status s = storage::CheckPageWalkBudget(steps, head, "heap chain"); !s.ok()) return s;
-
-        auto bytes = store.Get(current);
-        if (!bytes.ok()) return bytes.status();
-
-        const PageId next = PageView(bytes.value().bytes()).next_page_id();
-        if (next == kInvalidPageId) return steps + 1;
-        current = next;
-    }
-}
-
 namespace {
 
 // The chain's last page, held exclusive **as** the last page (BB-R7).
@@ -131,12 +117,6 @@ StatusOr<ChainInsertResult> PlaceOnTail(storage::PageStore& store, HeldTail tail
 }
 
 }  // namespace
-
-StatusOr<PageId> ChainTail(storage::PageStore& store, PageId head) {
-    auto tail = WalkToHeldTail(store, head);
-    if (!tail.ok()) return tail.status();
-    return tail.value().id;
-}
 
 StatusOr<ChainInsertResult> ChainInsert(storage::PageStore& store, PageId head, std::uint64_t id,
                                         std::span<const std::byte> payload,
