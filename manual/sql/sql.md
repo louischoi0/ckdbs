@@ -1935,7 +1935,11 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
   literals written `?`, its relations as written and in the order the plan
   runs them. `DROP PLAN <name>` (admin or the `plan` capability, outside a transaction) removes
   one; the shape's next run then chooses again and that choice is
-  captured. Dropping a table removes the plans that name it.
+  captured. Dropping a table removes the plans that name it. **A table that
+  is empty or nearly so has a published size too**: a join first run before
+  its tables are loaded - by a deployment's smoke test, say - is captured in
+  the order chosen for those sizes, and keeps it after the load. Drop such
+  plans once the data is in.
   `join_order = planned` chooses at every run instead: the statistics move
   in steps (each about +-30 %) published at most once a second, so a
   statement keeps its plan until its data has moved well past that.
