@@ -464,7 +464,11 @@ refuses to serve**, and merges its matches into that set at the end. The
 write hook appends into an announced set exactly as into an observed one,
 so every write on every core from the announce onward is in the set
 before the walk's own matches join it. A surplus entry is legal (§1); a
-missing one is the break. What an announce cannot cover — a write already
+missing one is the break. **A `DROP CABIN`, a discard or an un-observe
+during the walk takes the announced set with those appends in it, so the
+walk's commit then banks nothing**: the announce outlives the drop and ends
+with its walk, since a statement compiled before the drop may still probe
+the Cabin. What an announce cannot cover — a write already
 made when it ran — is the banking gate's, and §6a states the two halves
 as one rule.
 

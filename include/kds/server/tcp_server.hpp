@@ -9,6 +9,7 @@
 #include "kds/base/log.hpp"
 #include "kds/base/status.hpp"
 #include "kds/sched/scheduler.hpp"
+#include "kds/server/accept_backoff.hpp"
 #include "kds/server/auth.hpp"
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/connection_handoff.hpp"
@@ -572,6 +573,7 @@ private:
     std::uint64_t next_identity_ = 0;
     std::string server_info_ = "kds";
     std::function<void()> stop_handler_;
+    AcceptBackoff accept_backoff_;  // the listener's, cancelled by `Detach`
     // The portal-idle sweep's timer (§10, KW-D3), registered by `Attach` on
     // a KWP listener and cancelled by `Detach`.
     sched::TimerId idle_sweep_ = sched::kInvalidTimerId;

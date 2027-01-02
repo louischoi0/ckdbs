@@ -244,6 +244,7 @@ void KwpLoadServer::Detach() noexcept {
         ::close(fd);
     }
     clients_.clear();
+    accept_backoff_.Cancel(*scheduler_);
     if (listen_fd_ >= 0) (void)scheduler_->UnregisterIoHandler(listen_fd_);
     scheduler_ = nullptr;
 }
@@ -251,7 +252,17 @@ void KwpLoadServer::Detach() noexcept {
 void KwpLoadServer::OnListenerReadable() {
     for (;;) {
         int client_fd = ::accept(listen_fd_, nullptr, nullptr);
-        if (client_fd < 0) return;  // EAGAIN or a transient error: done for now
+        if (client_fd < 0) {
+            // Read before anything else can move it.
+            const int err = errno;
+            if (AcceptBackoff::Short(err)) {
+                accept_backoff_.Pause(*scheduler_, listen_fd_, err, log_, "kwp",
+                                      [this](const sched::IoEvent&) { OnListenerReadable(); });
+            } else if (err == EAGAIN || err == EWOULDBLOCK) {
+                accept_backoff_.CaughtUp();
+            }
+            return;  // drained, a transient error, or backed off
+        }
         if (!SetNonBlocking(client_fd).ok()) {
             ::close(client_fd);
             continue;

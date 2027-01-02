@@ -990,5 +990,87 @@ TEST(IndexTreeTest, ADeepDivideAtTheWidestEntryStaysWithinItsPinAllowance) {
     EXPECT_EQ(store.live_pins(), 0u);
 }
 
+// ---- The depth a tree may reach (AUDIT_001 22-1) ------------------------
+//
+// A descent and every page check refuse a node at level `kMaxBtreeDepth`, so
+// a growth onto that level would leave an index nothing can read. The right
+// spine is written by hand, two separators a node as the widest entry allows,
+// because filling one by inserts takes 65,537 rows of a page each. Only the
+// spine is real: every other child is one empty leaf no cell routes to.
+struct DeepSpine {
+    Fixture f{Layout(8, 4048)};
+    std::vector<PageId> pages;
+
+    std::vector<std::byte> Entry(std::uint32_t key) {
+        std::vector<std::byte> out(f.layout.sort_key_width());
+        EXPECT_TRUE(EncodeIndexSortKey(f.layout, Key(key, f.layout.key_width), key, out).ok());
+        return out;
+    }
+
+    explicit DeepSpine(std::uint16_t root_separators) {
+        EXPECT_EQ(MaxInternalEntries(f.layout), 2u);
+        const PageId elsewhere = f.root;
+        auto leaf = f.store.CreateNew();
+        EXPECT_TRUE(leaf.ok());
+        auto view = IndexLeafView::CreateEmpty(leaf.value().second.bytes(), f.layout, 0);
+        EXPECT_TRUE(view.ok());
+        EXPECT_TRUE(view.value().InsertEntry(Entry(1000)).ok());
+        EXPECT_TRUE(view.value().InsertEntry(Entry(1001)).ok());
+        pages.push_back(leaf.value().first);
+        constexpr std::uint16_t kTop = storage::kMaxBtreeDepth - 1;
+        for (std::uint16_t level = 1; level <= kTop; ++level) {
+            auto made = f.store.CreateNew();
+            EXPECT_TRUE(made.ok());
+            auto node = IndexInternalView::CreateEmpty(made.value().second.bytes(), f.layout,
+                                                       level, elsewhere, 0);
+            EXPECT_TRUE(node.ok());
+            const std::uint32_t low = 10u + 2u * (kTop - level);
+            if (level != kTop || root_separators == 2) {
+                EXPECT_TRUE(node.value().InsertEntry(f.layout, Entry(low), elsewhere).ok());
+            }
+            EXPECT_TRUE(node.value().InsertEntry(f.layout, Entry(low + 1), pages.back()).ok());
+            pages.push_back(made.value().first);
+        }
+        f.root = pages.back();
+    }
+
+    std::vector<std::byte> Bytes() {
+        std::vector<std::byte> out;
+        for (PageId id : pages) {
+            auto page = f.store.GetForRead(id);
+            EXPECT_TRUE(page.ok());
+            const auto bytes = page.value().bytes();
+            out.insert(out.end(), bytes.begin(), bytes.end());
+        }
+        return out;
+    }
+};
+
+TEST(IndexTreeTest, AGrowthPastTheDepthATreeIsReadAtIsRefusedWithNothingWritten) {
+    DeepSpine deep(/*root_separators=*/2);
+    const std::vector<std::byte> covered(deep.f.layout.covered_width, std::byte{0x78});
+    const std::vector<std::byte> before = deep.Bytes();
+
+    Status refused = deep.f.Insert(1002, 1002, covered);
+    ASSERT_FALSE(refused.ok()) << "the index grew a level no descent reads";
+    EXPECT_EQ(refused.code(), StatusCode::kOutOfSpace) << refused.message();
+    EXPECT_EQ(deep.Bytes(), before) << "the refusal came after a page was written";
+    EXPECT_EQ(deep.f.Probe(1000), (std::vector<std::uint64_t>{1000}));
+    EXPECT_EQ(deep.f.Probe(1001), (std::vector<std::uint64_t>{1001}));
+}
+
+// The bound is the growth's alone: a tree at its greatest height whose root
+// has room takes the same divide.
+TEST(IndexTreeTest, ADivideTheDeepestRootAbsorbsIsNotRefused) {
+    DeepSpine deep(/*root_separators=*/1);
+    const std::vector<std::byte> covered(deep.f.layout.covered_width, std::byte{0x78});
+    const PageId root = deep.f.root;
+    const Status placed = deep.f.Insert(1002, 1002, covered);
+    ASSERT_TRUE(placed.ok()) << placed.message();
+    EXPECT_EQ(deep.f.root, root);
+    EXPECT_EQ(deep.f.Probe(1002), (std::vector<std::uint64_t>{1002}));
+    EXPECT_EQ(deep.f.Probe(1000), (std::vector<std::uint64_t>{1000}));
+}
+
 }  // namespace
 }  // namespace kds::index

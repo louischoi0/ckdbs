@@ -277,6 +277,10 @@ StatusOr<std::string> BackupControl::Stop(const std::string& dir, wal::WalManage
                                        : "BACKUP STOP: backup " + std::to_string(backup_id_) +
                                              " is already stopping");
         }
+        if (aborting_) {
+            return Status::InvalidArgument("BACKUP STOP: backup " + std::to_string(backup_id_) +
+                                           " is being aborted");
+        }
         if (copier_running_) {
             return Status::InvalidArgument(
                 "BACKUP STOP: backup " + std::to_string(backup_id_) + "'s data copy has " +
@@ -537,24 +541,30 @@ void BackupControl::EndLocked(const char* outcome, const std::string& error) {
 }
 
 StatusOr<std::string> BackupControl::Abort() {
-    std::thread copier;
-    {
-        std::lock_guard<std::mutex> lock(mu_);
-        if (state_ == State::kIdle) {
-            return Status::InvalidArgument("BACKUP ABORT: no backup is open");
-        }
-        if (state_ != State::kOpen) {
-            return Status::InvalidArgument("BACKUP ABORT: backup " + std::to_string(backup_id_) +
-                                           " is past its stop and finishing; it ends by itself");
-        }
-        if (copier_running_) {
-            copy_cancel_.store(true, std::memory_order_relaxed);
-            copier = std::move(worker_);
-        }
+    std::unique_lock<std::mutex> lock(mu_);
+    if (state_ == State::kIdle) {
+        return Status::InvalidArgument("BACKUP ABORT: no backup is open");
     }
-    if (copier.joinable()) copier.join();
-    std::lock_guard<std::mutex> lock(mu_);
-    if (state_ != State::kOpen) return Status::InvalidArgument("BACKUP ABORT: no backup is open");
+    if (state_ != State::kOpen) {
+        return Status::InvalidArgument("BACKUP ABORT: backup " + std::to_string(backup_id_) +
+                                       " is past its stop and finishing; it ends by itself");
+    }
+    if (aborting_) {
+        return Status::InvalidArgument("BACKUP ABORT: backup " + std::to_string(backup_id_) +
+                                       " is already being aborted");
+    }
+    if (copier_running_) {
+        // `EndLocked` takes the copy's descriptor and tables, so the copier
+        // is joined first, without `mu_`: it takes `mu_` to finish.
+        // `aborting_` keeps the backup this call's until then.
+        aborting_ = true;
+        copy_cancel_.store(true, std::memory_order_relaxed);
+        std::thread copier = std::move(worker_);
+        lock.unlock();
+        copier.join();
+        lock.lock();
+        aborting_ = false;
+    }
     const std::uint64_t id = backup_id_;
     EndLocked("aborted", "BACKUP ABORT");
     return "OK backup_id=" + std::to_string(id) + " aborted";

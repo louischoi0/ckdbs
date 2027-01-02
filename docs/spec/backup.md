@@ -159,6 +159,8 @@ is still refused at its first read by its checksum, never served.
 **B10 - One backup at a time.** An open backup is ended by `BACKUP ABORT`,
 by an hour idle with nothing running (`[provisional]`), or by a restart;
 none writes BACKUP_END, so none is a backup.
+`BACKUP ABORT` waits for the copier to leave its chunk before it ends the
+backup; another `BACKUP ABORT` or a `BACKUP STOP` meanwhile is refused.
 
 **B15 - Every base backup carries its page table** (ED-S3,
 `server/backup_chain.hpp`): `kds.crc`, the CRC32C of every page of the data

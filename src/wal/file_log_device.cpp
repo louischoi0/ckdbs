@@ -229,8 +229,9 @@ Status Prewrite(int fd, std::uint64_t size) {
     return Status::OK();
 }
 
+// `*open_errno`, where given, is a failed open's errno.
 StatusOr<FileDescriptor> OpenSegmentFile(const std::string& path, bool create_exclusive,
-                                         bool read_only = false) {
+                                         bool read_only = false, int* open_errno = nullptr) {
     const int flags = (read_only ? O_RDONLY : O_RDWR) | O_CLOEXEC |
                       (create_exclusive ? (O_CREAT | O_EXCL) : 0);
     int raw_fd = -1;
@@ -238,6 +239,7 @@ StatusOr<FileDescriptor> OpenSegmentFile(const std::string& path, bool create_ex
         raw_fd = ::open(path.c_str(), flags, 0600);
     } while (raw_fd < 0 && errno == EINTR);
     if (raw_fd < 0) {
+        if (open_errno != nullptr) *open_errno = errno;
         if (create_exclusive && errno == EEXIST) {
             return Status::AlreadyExists("FileLogDevice: segment file " + path +
                                          " already exists but was not adopted at open");
@@ -445,6 +447,7 @@ StatusOr<std::unique_ptr<FileLogDevice>> FileLogDevice::OpenImpl(std::uint64_t v
         if (!device->segments_.empty() || !pool_files.empty()) {
             if (Status s = device->SyncDirectory(); !s.ok()) return s;
         }
+        device->RefillReserve();
     }
     return device;
 }
@@ -485,6 +488,33 @@ void FileLogDevice::RunPreparer() {
     }
 }
 
+StatusOr<FileDescriptor> FileLogDevice::OpenBody(const std::string& path, bool create_exclusive) {
+    int err = 0;
+    auto fd = OpenSegmentFile(path, create_exclusive, /*read_only=*/false, &err);
+    // Closed and opened are two calls, and another thread's socket can take
+    // the number between them: each further turn gives up one more.
+    while (!fd.ok() && (err == EMFILE || err == ENFILE)) {
+        {
+            std::lock_guard<std::mutex> guard(reserve_mutex_);
+            if (reserve_.empty()) break;
+            reserve_.pop_back();
+        }
+        fd = OpenSegmentFile(path, create_exclusive, /*read_only=*/false, &err);
+    }
+    return fd;
+}
+
+void FileLogDevice::RefillReserve() {
+    std::lock_guard<std::mutex> guard(reserve_mutex_);
+    while (reserve_.size() < kReservedDescriptors) {
+        // An open of its own, not a `dup`: a duplicate shares the file table
+        // entry an `ENFILE` is short of.
+        const int fd = ::openat(dir_fd_.get(), ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (fd < 0) return;
+        reserve_.emplace_back(fd);
+    }
+}
+
 FileDescriptor FileLogDevice::TakePooled(const std::string& temp) {
     std::string name;
     {
@@ -509,7 +539,7 @@ FileDescriptor FileLogDevice::TakePooled(const std::string& temp) {
         return FileDescriptor();
     }
     // By its temporary name (P7): the pool kept no descriptor to hand over.
-    auto fd = OpenSegmentFile(temp, /*create_exclusive=*/false);
+    auto fd = OpenBody(temp, /*create_exclusive=*/false);
     if (!fd.ok()) {
         (void)::unlinkat(dir_fd_.get(), temp_name.c_str(), 0);
         return FileDescriptor();
@@ -532,7 +562,7 @@ StatusOr<FileDescriptor> FileLogDevice::BuildBody(const std::string& temp, bool*
         if (taken != nullptr) *taken = true;
         return pooled;
     }
-    auto fd = OpenSegmentFile(temp, /*create_exclusive=*/true);
+    auto fd = OpenBody(temp, /*create_exclusive=*/true);
     if (!fd.ok()) return fd.status();
     const auto abandon = [&temp](Status s) {
         std::error_code remove_ec;
@@ -1069,6 +1099,9 @@ bool FileLogDevice::WholeAndUnshared(std::uint64_t segment_no, const std::string
 
 Status FileLogDevice::ReclaimDetached() {
     std::lock_guard<std::mutex> reclaiming(reclaim_mutex_);
+    // First: a detached segment's descriptor was closed a moment ago, and a
+    // socket waiting to be accepted would have it.
+    RefillReserve();
     std::vector<Detached> pending;
     std::vector<Detached> held;
     std::size_t room = 0;

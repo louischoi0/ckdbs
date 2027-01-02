@@ -2476,10 +2476,21 @@ pages and the cases it does not reach.
   verifier also checks every remembered location. Neither is the
   authority, which is the replay gate and the statement epoch.
 - **KG-082. An orphan Cabin set lives until a restart.** A probe compiled before a
-  drop may bank a set of the dropped relation's locations after it; only a
-  stale memo naming that `cabin_id` can reach it, and the statement epoch
-  covers that. A rolled-back `CREATE TABLE` whose `CABIN` column observed
-  values leaves its set the same way: the rollback retires the
+  drop may bank a set of the dropped relation's locations after it, where it
+  announces after the drop too (one that announced before it banks nothing,
+  `cabin.md` §6). No write compiled after the drop appends to that set, and
+  only a stale memo naming that `cabin_id` can reach it. **The statement
+  epoch does not cover that**: it gates page reclaim and is asked by no Cabin
+  probe (AUDIT_001 24-1). What does is narrower - a foreign key's reverse
+  check runs in a transaction whose open id declines every bank, and which
+  runs again where the schema word moved before its first intention; a
+  `SELECT` mints its snapshot just after it reads the schema word and before
+  it compiles, so the drop, the bank and a later write's commit would all
+  have to fall between those two, on other cores. Read, not reproduced. A
+  store that refused an announce for a dropped `cabin_id` would end both, and
+  would have to forget that refusal when a `DROP TABLE` rolls back. A
+  rolled-back `CREATE TABLE` whose `CABIN` column observed values leaves
+  its set the same way: the rollback retires the
   `sys.cabins` row and nothing forgets the set, but no row names the
   `cabin_id` afterwards and the id is never reissued. Read on
   `fix-rolled-back-cabin` off `f2ef45c1`.
@@ -5774,7 +5785,11 @@ Verified on `dj-connections-sessions-cursors` at `69d754ae` (DJ-S1). Owned by
   accept's state and at most the 4 KiB pre-auth inbox, and is ended only by
   keepalive once its peer is gone or by `idle_session_timeout_s` where that
   is set; with the key at `0` a live peer that never says hello stays. A
-  descriptor limit is the host's, not the engine's.
+  descriptor limit is the host's, not the engine's. Where such peers reach
+  it, listeners back off and the log rolls on descriptors it kept
+  (`protocol.md` §10, `wal.md` §5.2), but new clients wait and a log that
+  outlasts its sixteen without a reclaim still stops. A cap or a handshake
+  deadline for them is the operator's to choose (AUDIT_001 07-1).
 - **KG-371. A refused session has paid for its handshake**, TLS and SCRAM included:
   the refusal is a KWP frame, given where the handshake ends. DJ-S0 priced a
   plain connect, statement and close at about 68 us of its core.
