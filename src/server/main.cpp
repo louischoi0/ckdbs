@@ -1,3 +1,4 @@
+#include <charconv>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -5,6 +6,7 @@
 #include <iostream>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "kds/base/fail_stop.hpp"
 #include "kds/base/version.hpp"
@@ -162,9 +164,13 @@ int AddUser(const std::string& users_file, const std::string& username,
     // been read to its end.
     std::ifstream existing(users_file);
     const bool creating = !existing;
+    // An editor may leave the last line unended; the new user is never glued
+    // onto it.
+    bool ends_mid_line = false;
     if (existing) {
         std::ostringstream buf;
         buf << existing.rdbuf();
+        ends_mid_line = !buf.view().empty() && buf.view().back() != '\n';
         auto store = kds::server::FileCredentialStore::Parse(buf.str(), users_file);
         if (!store.ok()) {
             std::cerr << "users file: " << store.status().message() << "\n";
@@ -204,6 +210,7 @@ int AddUser(const std::string& users_file, const std::string& username,
     // but the server's. Only on creation: an operator who widened an
     // existing file's mode on purpose keeps their decision.
     if (creating) (void)::chmod(users_file.c_str(), 0600);
+    if (ends_mid_line) out << "\n";
     out << username << " " << kds::server::GrantName(grant) << " " << verifier.value().Serialize()
         << "\n";
     // Closed here rather than at destruction: a stream flushed by its
@@ -360,15 +367,37 @@ int RunStandby(const kds::server::Expeditor::Config& config, CliMode& mode) {
     return ReportStop(*expeditor.value(), expeditor.value()->RunUntilStopped());
 }
 
+// A flag's number, whole: no sign, no text behind it, as the config file reads
+// its own (`ConfigFile::GetUint`).
+std::optional<std::uint64_t> WholeNumber(std::string_view text) {
+    std::uint64_t n = 0;
+    const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), n);
+    if (ec != std::errc() || end != text.data() + text.size()) return std::nullopt;
+    return n;
+}
+
+bool ParsePort(const char* flag, const char* text, std::uint16_t& port) {
+    const std::optional<std::uint64_t> n = WholeNumber(text);
+    if (!n.has_value() || *n == 0 || *n > 65535) {
+        std::cerr << flag << " must be 1..65535, got '" << text << "'\n";
+        return false;
+    }
+    port = static_cast<std::uint16_t>(*n);
+    return true;
+}
+
 // Returns false and prints why on a bad argument list.
 bool ParseArgs(int argc, char** argv, kds::server::Expeditor::Config& config, CliMode& mode) {
     // The file is applied before the flags, so a flag always wins over it
     // regardless of where --config appears in argv.
     std::string config_path;
     for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--config") == 0 && i + 1 < argc) {
-            config_path = argv[++i];
+        if (std::strcmp(argv[i], "--config") != 0) continue;
+        if (i + 1 >= argc) {
+            std::cerr << "missing value for --config\n";
+            return false;
         }
+        config_path = argv[++i];
     }
     if (!config_path.empty()) {
         auto file = kds::server::ConfigFile::Load(config_path);
@@ -409,13 +438,7 @@ bool ParseArgs(int argc, char** argv, kds::server::Expeditor::Config& config, Cl
             std::exit(EXIT_SUCCESS);
         } else if (arg == "--port") {
             const char* v = next("--port");
-            if (v == nullptr) return false;
-            int port = std::atoi(v);
-            if (port <= 0 || port > 65535) {
-                std::cerr << "--port must be 1..65535, got '" << v << "'\n";
-                return false;
-            }
-            config.port = static_cast<std::uint16_t>(port);
+            if (v == nullptr || !ParsePort("--port", v, config.port)) return false;
         } else if (arg == "--debug-text-port") {
             // The newline protocol's loopback debug surface
             // (docs/spec/protocol.md §12, KW-D6's cut-over). Off unless
@@ -424,13 +447,7 @@ bool ParseArgs(int argc, char** argv, kds::server::Expeditor::Config& config, Cl
             // still a newline command - is wanted on a server somebody is
             // starting by hand.
             const char* v = next("--debug-text-port");
-            if (v == nullptr) return false;
-            int port = std::atoi(v);
-            if (port <= 0 || port > 65535) {
-                std::cerr << "--debug-text-port must be 1..65535, got '" << v << "'\n";
-                return false;
-            }
-            config.debug_text_port = static_cast<std::uint16_t>(port);
+            if (v == nullptr || !ParsePort("--debug-text-port", v, config.debug_text_port)) return false;
         } else if (arg == "--log-file") {
             const char* v = next("--log-file");
             if (v == nullptr) return false;
@@ -479,9 +496,8 @@ bool ParseArgs(int argc, char** argv, kds::server::Expeditor::Config& config, Cl
             if (std::string_view(v) == "latest") {
                 mode.restore.target_latest = true;
             } else {
-                char* end = nullptr;
-                mode.restore.target_lsn = std::strtoull(v, &end, 10);
-                if (end == v || *end != '\0' || mode.restore.target_lsn == 0) {
+                mode.restore.target_lsn = WholeNumber(v).value_or(0);
+                if (mode.restore.target_lsn == 0) {
                     std::cerr << "--restore-target is an lsn or 'latest', got '" << v << "'\n";
                     return false;
                 }
@@ -534,6 +550,17 @@ int main(int argc, char** argv) {
     // an operator who typed it meant something by it.
     if (mode.role.has_value() && mode.add_user.empty()) {
         std::cerr << "--role only applies to --add-user\n" << kUsage;
+        return EXIT_FAILURE;
+    }
+
+    // Provisioning ends the process, which would leave a restore laid out and
+    // never recovered.
+    if (!mode.add_user.empty() &&
+        (!mode.restore.backup_dir.empty() || !mode.verify_backup.empty() ||
+         !mode.standby_from.empty() || !mode.standby_archive.empty())) {
+        std::cerr << "--add-user runs alone: not beside --restore-from, --verify-backup or "
+                     "--standby-from/--standby-archive\n"
+                  << kUsage;
         return EXIT_FAILURE;
     }
 
