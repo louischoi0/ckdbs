@@ -323,6 +323,7 @@ std::shared_ptr<AssertionEnforcer::Live> AssertionEnforcer::MakeLive(
     LiveAssertion assertion) const {
     auto live = std::make_shared<Live>();
     live->a = std::move(assertion);
+    live->a.cabin.ReleaseEntryLinkage();
     if (latch_ != nullptr) live->chain_latch = std::make_unique<Latch>(LatchKind::kAssertionDirectory);
     return live;
 }
@@ -1133,7 +1134,7 @@ Status AssertionEnforcer::AbortTxn(storage::PageStore& store, wal::WalManager* w
     // finds the transaction a loser in its base's active list, with its
     // reservations in that base's `ASSERT_PENDING` or folded after it, and
     // gives them back (CL-R1). A refused `Append` has stopped the log already;
-    // this reaches the others - the page fetch, `Unapply`'s missing pair, the
+    // this reaches the others - the page fetch, the entry's check, the
     // mark and the stamp. With no log there is nothing durable to repair.
     const auto unwind = [&]() -> Status {
         // Reverse order, the undo trail's own convention - not load-bearing for
@@ -1149,11 +1150,15 @@ Status AssertionEnforcer::AbortTxn(storage::PageStore& store, wal::WalManager* w
             // entry the page says is orphaned - `VerifyAgainstEntries` reporting
             // Corruption for a directory that this time really is wrong.
             //
-            // `Unapply` stays ahead of both: its missing-pair refusal is the check
-            // that proves `(page, index)` names *this* group's entry, and it must
-            // run before a flag is OR'd into whatever lives at that slot. It and
-            // the record are one step under the directory latch, for the snapshot
-            // (the header's paragraph); the mark is page work and runs after.
+            // The entry's own check is ahead of all three: it proves `(page,
+            // index)` names *this* reservation's entry, not yet given back, and
+            // it must run before a flag is OR'd into whatever lives at that
+            // slot. The page names it - group, sign, value, mark - because an
+            // enforced cabin links no entries (`ReleaseEntryLinkage`), and it
+            // stays true to the mark: the page is held across both. `Unapply`
+            // and the record are one step under the directory latch, for the
+            // snapshot (the header's paragraph); the mark is page work and runs
+            // after.
             //
             // **The page is held from before the record to after its stamp**
             // (`wal.md` §8-1), the cabin page's latch ahead of the directory
@@ -1168,6 +1173,17 @@ Status AssertionEnforcer::AbortTxn(storage::PageStore& store, wal::WalManager* w
             // is sound.
             auto page = store.Get(it->page);
             if (!page.ok()) return page.status().WithContext("assert abort: fetching the entry page");
+            auto view = BoundCabinPage::Open(page.value().bytes());
+            if (!view.ok()) return view.status().WithContext("assert abort: opening the entry page");
+            const auto entry = view.value().Read(it->index);
+            if (!entry.ok()) return entry.status().WithContext("assert abort: reading the entry");
+            if (entry.value().group_id != it->group_id ||
+                entry.value().departure() != it->departure || entry.value().value != it->value ||
+                !entry.value().reserved() || entry.value().orphaned()) {
+                return Status::Corruption("assert abort: entry (" + std::to_string(it->page) +
+                                          ", " + std::to_string(it->index) +
+                                          ") is not the reservation's");
+            }
             wal::Lsn stamp = wal::kNoLsn;
             {
                 const LatchGuard guard(latch_.get());
@@ -1216,8 +1232,6 @@ Status AssertionEnforcer::AbortTxn(storage::PageStore& store, wal::WalManager* w
             // in `docs/spec/assertion.md` §7). Unconditional, not `wal != nullptr`:
             // the mark is a data change, and skipping it without a log would leave
             // a page the next scan misreads.
-            auto view = BoundCabinPage::Open(page.value().bytes());
-            if (!view.ok()) return view.status().WithContext("assert abort: opening the entry page");
             if (Status s = view.value().MarkOrphaned(it->index); !s.ok()) {
                 return s.WithContext("assert abort: marking the entry orphaned");
             }

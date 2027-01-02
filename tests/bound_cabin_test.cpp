@@ -306,6 +306,31 @@ TEST(BoundCabinTest, AnAbortUnappliesExactlyTheEntryItNamed) {
     EXPECT_EQ(cabin.Find(k)->sum, 100);
 }
 
+// AUDIT_001 14-3: an enforced cabin's memory is its groups', not its writes'.
+TEST(BoundCabinTest, AReleasedLinkageHoldsNothingWhateverIsWritten) {
+    BoundCabin cabin(BoundAggregate::kSum, 1'000'000);
+    const std::string k = Key({Int(1)});
+    ASSERT_TRUE(cabin.Apply(k, 5, 9, 0).ok());
+    cabin.ReleaseEntryLinkage();
+    for (std::uint16_t i = 1; i < 100; ++i) ASSERT_TRUE(cabin.Apply(k, 5, 9, i).ok());
+    ASSERT_TRUE(cabin.ApplyDeparture(k, 5, 9, 100).ok());
+    const GroupHeader* header = cabin.Find(k);
+    ASSERT_NE(header, nullptr);
+    EXPECT_EQ(header->entries.capacity(), 0u);
+    EXPECT_EQ(header->count, 99);
+    // Taken back with no pair to find, the sums as ever.
+    ASSERT_TRUE(cabin.UnapplyDeparture(k, 5, 9, 100).ok());
+    ASSERT_TRUE(cabin.Unapply(k, 5, 9, 99).ok());
+    EXPECT_EQ(header->count, 99);
+    EXPECT_EQ(header->sum, 495);
+    // And a re-summation over nothing is a refusal, never a pass.
+    EXPECT_EQ(cabin.VerifyAgainstEntries([](PageId, std::uint16_t) {
+                       return StatusOr<storage::cabin::BoundCabinEntry>(
+                           Status::NotFound("no reader"));
+                   }).code(),
+              StatusCode::kInvalidArgument);
+}
+
 // The acceptance criterion is "hash collisions produce correct per-group
 // isolation", and this is as close as a test can honestly get to it.
 //

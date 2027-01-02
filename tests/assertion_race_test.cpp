@@ -701,6 +701,31 @@ TEST(AssertionPendingListTest, ARefusalDuringAnAbortNamesTheAbortingTransaction)
     EXPECT_TRUE(enforcer.AdmitInsert(kOid, Row(1), /*writer=*/9, hold).ok());
 }
 
+// **An abort takes back only its own entry, named on the page** (AUDIT_001
+// 14-3): an enforced cabin links no entries, so a slot that is not the
+// reservation's - here one already marked - must be refused by what it holds,
+// with the header as it was.
+//
+// **Mutation**: the entry's check in `AbortTxn` removed - the abort is OK and
+// the group reads 0.
+TEST(AssertionPendingListTest, AnAbortRefusesAnEntryThatIsNotItsReservations) {
+    storage::InMemoryPageStore store;
+    AssertionEnforcer enforcer(/*shared=*/false);
+    enforcer.Adopt(CountCap(store, /*id=*/1, /*bound=*/10));
+    ReserveRow(enforcer, store, nullptr, /*txn=*/7, /*v=*/1, /*tuple_key=*/1);
+    const auto open = ListedFor(enforcer, 7);
+    ASSERT_EQ(open.size(), 1u);
+    {
+        auto page = store.Get(open.front().page_id);
+        ASSERT_TRUE(page.ok());
+        auto view = storage::cabin::BoundCabinPage::Open(page.value().bytes());
+        ASSERT_TRUE(view.ok());
+        ASSERT_TRUE(view.value().MarkOrphaned(open.front().index).ok());
+    }
+    EXPECT_EQ(enforcer.AbortTxn(store, nullptr, 7).code(), StatusCode::kCorruption);
+    EXPECT_EQ(SnapshotCount(enforcer, 1), 1) << "nothing was given back";
+}
+
 // **An unwind refused part-way stops the log** (CL-Q7 (b)). The reservation
 // not reached stays counted in its header while the caller's `Abort` takes the
 // row back, and nothing after the abort names it; stopped, no `TXN_ABORT` and

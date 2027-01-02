@@ -323,6 +323,15 @@ std::uint64_t BoundCabin::DedupeEntryLinkage() {
     return dropped;
 }
 
+void BoundCabin::ReleaseEntryLinkage() {
+    for (auto& [hash, bucket] : groups_by_hash_) {
+        for (GroupHeader& header : bucket) {
+            std::vector<std::pair<PageId, std::uint16_t>>().swap(header.entries);
+        }
+    }
+    linked_ = false;
+}
+
 std::vector<BoundCabin::GroupSnapshot> BoundCabin::SnapshotGroups() const {
     std::vector<GroupSnapshot> out;
     out.reserve(group_count());
@@ -434,7 +443,7 @@ Status BoundCabin::Apply(const std::string& key, std::int64_t delta, PageId page
     // structure answer either predicate and lets re-summation check both.
     header->count = next.value().first;
     header->sum = next.value().second;
-    header->entries.emplace_back(page_id, index);
+    if (linked_) header->entries.emplace_back(page_id, index);
     return Status::OK();
 }
 
@@ -445,9 +454,9 @@ Status BoundCabin::Unapply(const std::string& key, std::int64_t delta, PageId pa
         return Status::NotFound("bound cabin: no group to un-apply from");
     }
 
-    auto at = std::find(header->entries.begin(), header->entries.end(),
-                        std::pair<PageId, std::uint16_t>(page_id, index));
-    if (at == header->entries.end()) {
+    if (linked_ && std::find(header->entries.begin(), header->entries.end(),
+                             std::pair<PageId, std::uint16_t>(page_id, index)) ==
+                       header->entries.end()) {
         return Status::NotFound("bound cabin: entry (" + std::to_string(page_id) + ", " +
                                 std::to_string(index) + ") is not in this group");
     }
@@ -464,7 +473,7 @@ Status BoundCabin::Unapply(const std::string& key, std::int64_t delta, PageId pa
 
     header->count = next_count;
     header->sum = next_sum;
-    // Every link to the entry, not the one `at` names (the header says why).
+    // Every link to the entry, not the first (the header says why).
     std::erase(header->entries, std::pair<PageId, std::uint16_t>(page_id, index));
     return Status::OK();
 }
@@ -476,7 +485,7 @@ Status BoundCabin::ApplyDeparture(const std::string& key, std::int64_t delta, Pa
     if (!next.ok()) return next.status();
     header->count = next.value().first;
     header->sum = next.value().second;
-    header->entries.emplace_back(page_id, index);
+    if (linked_) header->entries.emplace_back(page_id, index);
     return Status::OK();
 }
 
@@ -486,9 +495,9 @@ Status BoundCabin::UnapplyDeparture(const std::string& key, std::int64_t delta, 
     if (header == nullptr) {
         return Status::NotFound("bound cabin: no group to restore a departure into");
     }
-    auto at = std::find(header->entries.begin(), header->entries.end(),
-                        std::pair<PageId, std::uint16_t>(page_id, index));
-    if (at == header->entries.end()) {
+    if (linked_ && std::find(header->entries.begin(), header->entries.end(),
+                             std::pair<PageId, std::uint16_t>(page_id, index)) ==
+                       header->entries.end()) {
         return Status::NotFound("bound cabin: departure entry (" + std::to_string(page_id) +
                                 ", " + std::to_string(index) + ") is not in this group");
     }
@@ -502,12 +511,17 @@ Status BoundCabin::UnapplyDeparture(const std::string& key, std::int64_t delta, 
     }
     header->count = next_count;
     header->sum = next_sum;
-    // Every link to the entry, not the one `at` names (the header says why).
+    // Every link to the entry, not the first (the header says why).
     std::erase(header->entries, std::pair<PageId, std::uint16_t>(page_id, index));
     return Status::OK();
 }
 
 Status BoundCabin::VerifyAgainstEntries(const EntryReader& read) const {
+    if (!linked_) {
+        return Status::InvalidArgument(
+            "bound cabin: an enforced cabin keeps no entry lists to re-sum; rebuild one from its "
+            "pages");
+    }
     for (const auto& [hash, headers] : groups_by_hash_) {
         for (const GroupHeader& header : headers) {
             std::int64_t count = 0;
