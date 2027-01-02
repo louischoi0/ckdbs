@@ -617,9 +617,7 @@ core nothing moved.
 **A failed log write stops the instance's writes** (`docs/spec/wal.md`
 §6-5). Once the log device refuses a write or a sync, every statement that writes is
 refused with the `IoError` category, naming the stop, and `SHOW META` prints `wal_stopped=1`.
-Autocommit reads go on; a `BEGIN` is refused once its core's carved block
-of transaction ids is spent, since carving the next one writes the
-superblock. Only a restart brings writes back; the mount recovers every
+Autocommit reads go on. Only a restart brings writes back; the mount recovers every
 `strict` and `group` commit acknowledged before the stop, while a `relaxed`
 commit whose bytes had not reached the device is lost, as in a crash. A
 `COMMIT` refused by the stop is not known to have failed: its record may

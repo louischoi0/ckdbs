@@ -382,8 +382,10 @@ TEST(SimLoop, TheDurabilityAssertionFiresOnARecoverylessBoot) {
     ASSERT_FALSE(fired.ok) << "the assertion cannot fail, so it proves nothing";
     // Skipping recovery leaves committed rows unredone (missing) or a
     // loser's rows un-undone (never accepted); which one the seed's stream
-    // reaches first moves with the workload - BD-S4's named keys moved it.
+    // reaches first moves with the workload - BD-S4's named keys moved it,
+    // and a row a SYNC covered is named as lost.
     EXPECT_TRUE(fired.detail.find("missing") != std::string::npos ||
+                fired.detail.find("lost a SYNCed row") != std::string::npos ||
                 fired.detail.find("never accepted") != std::string::npos)
         << fired.detail;
 }
@@ -432,7 +434,8 @@ protected:
     }
 
     IntegrityReport Check() {
-        return CheckInstance(instance_->store(), instance_->catalog());
+        return CheckInstance(instance_->store(), instance_->catalog(),
+                             instance_->superblock().next_trx_id());
     }
 
     // Exactly one category fires, and it is `kind`.
@@ -562,13 +565,20 @@ TEST_F(SimIntegrityCorruption, ATornPageWriteSurfacesAsAPageHeaderFinding) {
     // The next page write reaches the platter half-done, then power is
     // lost. On the rebooted store the torn page fails its checksum on
     // first read — the device-backed sweep's category.
+    //
+    // Synced once untorn first, so the torn write is the insert's page: page
+    // 0 is dirty from the bootstrap, and a torn page 0 refuses the boot.
+    ASSERT_EQ(instance_->Execute("SYNC"), "OK synced");
+    Insert("h", 20, "short");
     instance_->page_device().TearNextWrite(100);
     ASSERT_EQ(instance_->Execute("SYNC"), "OK synced");
     instance_->Crash();
     ASSERT_TRUE(instance_->Reboot().ok());
 
+    // No recovery ran, so the ceiling is page 0's and below the rows' ids.
     const IntegrityReport report =
-        CheckInstance(instance_->store(), instance_->page_device(), instance_->catalog());
+        CheckInstance(instance_->store(), instance_->page_device(), instance_->catalog(),
+                      /*next_trx_id=*/0);
     EXPECT_GE(report.CountOf(CheckKind::kPageHeader), 1u) << report.Summary();
 }
 
@@ -591,7 +601,8 @@ TEST_F(SimIntegrityCorruption, ATornCatalogPageIsHealedAtTheMount) {
     EXPECT_NE(instance_->Execute("SELECT COUNT(*) FROM h").find("20"), std::string::npos)
         << instance_->Execute("SELECT COUNT(*) FROM h");
     const IntegrityReport report =
-        CheckInstance(instance_->store(), instance_->page_device(), instance_->catalog());
+        CheckInstance(instance_->store(), instance_->page_device(), instance_->catalog(),
+                      instance_->superblock().next_trx_id());
     EXPECT_TRUE(report.ok()) << report.Summary();
 }
 
@@ -660,7 +671,8 @@ TEST_F(SimIntegrityCorruption, ATornPageIsHealedFromAPackedImage) {
     EXPECT_NE(instance_->Execute("SELECT COUNT(*) FROM h").find("40"), std::string::npos)
         << instance_->Execute("SELECT COUNT(*) FROM h");
     const IntegrityReport report =
-        CheckInstance(instance_->store(), instance_->page_device(), instance_->catalog());
+        CheckInstance(instance_->store(), instance_->page_device(), instance_->catalog(),
+                      instance_->superblock().next_trx_id());
     EXPECT_TRUE(report.ok()) << report.Summary();
 }
 
@@ -684,7 +696,8 @@ TEST_F(SimIntegrityCorruption, AHealedMountCrashedAndMountedAgainServesTheSameRo
     EXPECT_NE(instance_->Execute("SELECT COUNT(*) FROM h").find("20"), std::string::npos)
         << instance_->Execute("SELECT COUNT(*) FROM h");
     const IntegrityReport report =
-        CheckInstance(instance_->store(), instance_->page_device(), instance_->catalog());
+        CheckInstance(instance_->store(), instance_->page_device(), instance_->catalog(),
+                      instance_->superblock().next_trx_id());
     EXPECT_TRUE(report.ok()) << report.Summary();
 }
 
@@ -707,7 +720,8 @@ TEST_F(SimIntegrityCorruption, AHealingMountCutAtItsFirstWriteHealsAtTheNext) {
     EXPECT_NE(instance_->Execute("SELECT COUNT(*) FROM h").find("20"), std::string::npos)
         << instance_->Execute("SELECT COUNT(*) FROM h");
     const IntegrityReport report =
-        CheckInstance(instance_->store(), instance_->page_device(), instance_->catalog());
+        CheckInstance(instance_->store(), instance_->page_device(), instance_->catalog(),
+                      instance_->superblock().next_trx_id());
     EXPECT_TRUE(report.ok()) << report.Summary();
 }
 
@@ -748,7 +762,8 @@ TEST_F(SimIntegrityCorruption, APageWrittenBackTwiceIsHealedAfterTheSecondWrite)
     EXPECT_NE(instance_->Execute("SELECT COUNT(*) FROM h").find("20"), std::string::npos)
         << instance_->Execute("SELECT COUNT(*) FROM h");
     const IntegrityReport report =
-        CheckInstance(instance_->store(), instance_->page_device(), instance_->catalog());
+        CheckInstance(instance_->store(), instance_->page_device(), instance_->catalog(),
+                      instance_->superblock().next_trx_id());
     EXPECT_TRUE(report.ok()) << report.Summary();
 }
 
@@ -772,7 +787,8 @@ TEST_F(SimIntegrityCorruption, ATornPageWithNoImageInRangeIsStillRefused) {
     }
     EXPECT_EQ(instance_->recovery().pages_healed, 0u);
     const IntegrityReport report =
-        CheckInstance(instance_->store(), instance_->page_device(), instance_->catalog());
+        CheckInstance(instance_->store(), instance_->page_device(), instance_->catalog(),
+                      instance_->superblock().next_trx_id());
     EXPECT_FALSE(report.ok()) << "a torn page with nothing to heal it was served";
 }
 

@@ -2065,7 +2065,10 @@ bool RunIteration(const SimConfig& config, const SimPlan& plan, std::size_t iter
     }
 
     const IntegrityReport report =
-        CheckInstance(it.instance.store(), it.instance.page_device(), it.instance.catalog());
+        CheckInstance(it.instance.store(), it.instance.page_device(), it.instance.catalog(),
+                      // Raising the ceiling past the log is recovery's work, so a
+                      // boot without it has none to check by.
+                      config.skip_recovery ? 0 : it.instance.superblock().next_trx_id());
     if (!report.ok()) {
         const bool torn_only =
             it.torn_page.has_value() &&
@@ -2097,7 +2100,8 @@ bool RunIteration(const SimConfig& config, const SimPlan& plan, std::size_t iter
         return false;
     }
     const IntegrityReport restored_report = CheckInstance(
-        restored.value()->store(), restored.value()->page_device(), restored.value()->catalog());
+        restored.value()->store(), restored.value()->page_device(), restored.value()->catalog(),
+        restored.value()->superblock().next_trx_id());
     if (!restored_report.ok()) {
         Fail(it, "restored backup: " + restored_report.Summary());
         return false;

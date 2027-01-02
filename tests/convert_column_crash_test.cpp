@@ -74,7 +74,8 @@ enum class Found { kAsItWas, kSlotTaken, kConverted, kNeither };
 
 // What the mount left, and that the relation can be converted from it.
 Found Judge(SimInstance& db) {
-    const IntegrityReport report = CheckInstance(db.store(), db.page_device(), db.catalog());
+    const IntegrityReport report = CheckInstance(db.store(), db.page_device(), db.catalog(),
+                                                 db.superblock().next_trx_id());
     EXPECT_TRUE(report.ok()) << report.Summary();
     EXPECT_EQ(db.Execute(kRead), Expected());
     // The new column is after `pad`, where its slot is.

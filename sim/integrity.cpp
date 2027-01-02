@@ -83,8 +83,8 @@ struct PendingSpillCheck {
 
 class Sweep {
 public:
-    Sweep(storage::PageStore& store, catalog::Catalog& catalog)
-        : store_(store), catalog_(catalog) {}
+    Sweep(storage::PageStore& store, catalog::Catalog& catalog, std::uint64_t next_trx_id)
+        : store_(store), catalog_(catalog), next_trx_id_(next_trx_id) {}
 
     IntegrityReport Run() {
         SweepSuperblock();
@@ -130,9 +130,7 @@ private:
         if (!sb.ok()) {
             Add(CheckKind::kPageHeader, server::kSuperBlockPageId,
                 "superblock does not decode: " + sb.status().message());
-            return;
         }
-        next_trx_id_ = sb.value().next_trx_id();
     }
 
     void SweepCatalogAndRelations() {
@@ -548,20 +546,21 @@ private:
     storage::PageStore& store_;
     catalog::Catalog& catalog_;
     IntegrityReport report_;
-    std::uint64_t next_trx_id_ = 0;
+    const std::uint64_t next_trx_id_;
     std::vector<PendingUndo> pending_undo_;
     std::vector<PendingSpillCheck> pending_spills_;
 };
 
 }  // namespace
 
-IntegrityReport CheckInstance(storage::PageStore& store, catalog::Catalog& catalog) {
-    return Sweep(store, catalog).Run();
+IntegrityReport CheckInstance(storage::PageStore& store, catalog::Catalog& catalog,
+                              std::uint64_t next_trx_id) {
+    return Sweep(store, catalog, next_trx_id).Run();
 }
 
 IntegrityReport CheckInstance(storage::DevicePageStore& store, storage::PageDevice& device,
-                              catalog::Catalog& catalog) {
-    Sweep sweep(store, catalog);
+                              catalog::Catalog& catalog, std::uint64_t next_trx_id) {
+    Sweep sweep(store, catalog, next_trx_id);
     // The allocated-page pass first: a page the catalog walk is about to
     // traverse gets its header finding attributed here, by category, before
     // the walk turns it into a less specific failure.

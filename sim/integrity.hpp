@@ -24,8 +24,10 @@
 //                   RowLayout row_size, exactly; and a dropped column
 //                   flagged clean (CD-S3) holds a zero cell with its null
 //                   bit set in every row.
-//   kTrxId          a stored trx_id at or above the superblock's persisted
-//                   next_trx_id names a transaction that was never issued.
+//   kTrxId          a stored trx_id at or above the instance's own ceiling
+//                   names a transaction that was never issued. The caller
+//                   hands the in-memory ceiling: page 0's is as old as the
+//                   last anchor (`txn/trx_id.hpp`). 0 skips the check.
 //   kUndoPtr        every nonzero undo_ptr decodes plausibly and points at
 //                   a kUndo page. The chain walk it once included was
 //                   retired by the undo purge - a settled page recycles,
@@ -111,7 +113,8 @@ struct IntegrityReport {
 
 // The catalog-reachable sweep: everything the catalog can name, walked
 // through the same PageStore interface the engine reads through.
-IntegrityReport CheckInstance(storage::PageStore& store, catalog::Catalog& catalog);
+IntegrityReport CheckInstance(storage::PageStore& store, catalog::Catalog& catalog,
+                              std::uint64_t next_trx_id);
 
 // The device-backed sweep adds what only a DevicePageStore can offer: every
 // *allocated* page is fetched (verifying its checksum if it is not already
@@ -119,6 +122,6 @@ IntegrityReport CheckInstance(storage::PageStore& store, catalog::Catalog& catal
 // store's own map.
 IntegrityReport CheckInstance(storage::DevicePageStore& store,
                               storage::PageDevice& device,
-                              catalog::Catalog& catalog);
+                              catalog::Catalog& catalog, std::uint64_t next_trx_id);
 
 }  // namespace kds::sim

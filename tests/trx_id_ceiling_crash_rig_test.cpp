@@ -18,6 +18,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -82,6 +83,7 @@ void CrashAboveTheCeiling(bool flush_pages) {
                 StartsWith(d1.Dispatch("INSERT INTO t VALUES (2, 20)", &loser).response, "ERR"));
             highest = std::max(highest, rig->core(1).trx_ids().peek() - 1);
             if (flush_pages) {
+                CurrentCoreGuard owner(0);  // core 0's manager is the one a cell drives
                 ASSERT_TRUE(rig->wal().SyncAll().ok());
                 std::vector<PageId> dirty = rig->store().DirtyPageIds();
                 std::erase(dirty, kSuperBlockPageId);
@@ -91,7 +93,7 @@ void CrashAboveTheCeiling(bool flush_pages) {
             (void)d1.Dispatch("ROLLBACK", &loser);
         }
     }
-    ASSERT_LT(CeilingIn(image.path), highest)
+    ASSERT_LE(CeilingIn(image.path), highest)
         << "the image's page 0 already covers the issued ids, so the cell tests nothing";
 
     auto db = Mount(image.path);
@@ -151,7 +153,7 @@ TEST(TrxIdCeilingCrashRigTest, AnAnchorCoversTheIdsItsRedoStartPassed) {
     }
     const std::uint64_t persisted = CeilingIn(image.path);
     EXPECT_GT(persisted, below) << "an anchor's page 0 does not cover the ids before it";
-    ASSERT_LT(persisted, highest);
+    ASSERT_LE(persisted, highest);
     auto db = Mount(image.path);
     ASSERT_TRUE(db.ok()) << db.status().message();
     EXPECT_GT(db.value()->recovery().next_trx_id, highest);
