@@ -283,15 +283,21 @@ tools/kds_backup.py restore /backups/2026-10-12 --config /etc/kds/new.conf
 kds_server --restore-from /backups/2026-10-12 --config /etc/kds/new.conf
 ```
 
-The configured `data_file` and `wal_dir` **must hold nothing**. The restore
-checks the manifest, verifies every file, copies the data file and marks the
-restore owed in it at once (a restore interrupted after that never opens
-short of the stop), gives back the pages the copy holds as never written (a
-second read of the data file), copies the segments, and mounts it: recovery
+The configured `data_file` and `wal_dir` **must hold nothing**, but what an interrupted
+restore of them left (below). The restore checks the manifest, verifies every file, copies the data file as
+`<data_file>.restoring` and marks the restore owed in it, gives back the
+pages the copy holds as never written (a second read of the data file),
+copies the segments, cuts the log at the target, gives the data file its
+name, and mounts it: recovery
 replays from the backup's start, and the instance opens only once it has
 passed the stop. It then serves, or exits with `--restore-only`. Path D: name
 the snapshot's data file with `--restore-data <file>` when the backup does
 not hold one.
+
+**A restore interrupted before the data file has its name does not open**: a
+plain start is refused while `<data_file>.restoring` is there and
+`<data_file>` is not. Run the restore again; it removes what the first one
+left, in the same `data_file` and `wal_dir`, and starts over.
 
 `SHOW META` on the restored instance prints `recovery_restore_backup=`,
 `recovery_restore_start=` and `recovery_restore_stop=` for the mount that
@@ -352,6 +358,7 @@ in the archive written since.
 | `data file: N of M written page(s) fail their checksum (page ...)` | a torn page (a snapshot that did not freeze the filesystem) or damage | take the backup again; for path D use a freezing snapshot |
 | `backup N: its log decodes only to lsn ...` | a damaged segment the manifest's checksum did not catch | use another backup |
 | `restore: ... already holds data` | the target is not empty | an empty target |
+| `<data_file>.restoring is the data file of a restore that did not finish` | the restore was interrupted | run the restore again |
 | `restore: target lsn T is below ... stop lsn` | the target precedes the backup's stop | an older backup |
 | `restore: the archive's history ... ends at lsn E ... segment K is missing` | the archive does not reach the target | a lower target, or find segment K |
 | `restore: segment K is missing from <dir>, which holds segment(s) ... after it` | a hole in the archive: a segment was deleted, or the server ran for a time with the archive off | find segment K, or name a target LSN at or below the one the message gives |

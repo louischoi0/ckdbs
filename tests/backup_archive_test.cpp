@@ -9,6 +9,7 @@
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -19,6 +20,9 @@
 #include <thread>
 #include <vector>
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <gtest/gtest.h>
@@ -1785,6 +1789,101 @@ TEST(MountLogDamageTest, AnEarlierSegmentDamagedRefusesTheMount) {
     EXPECT_EQ(refused.status().code(), StatusCode::kCorruption) << refused.status().message();
     EXPECT_NE(refused.status().message().find("segment 0"), std::string::npos)
         << refused.status().message();
+}
+
+// ---- AUDIT_001 08-3: a restore cut short ---------------------------------------
+
+// Runs the layout in a child process and kills it as it opens `fifo`, which
+// stands for an archived segment: a crash at that point of the layout.
+void KillTheLayoutAt(const RestoreRequest& request, const fs::path& fifo) {
+    const ::pid_t child = ::fork();
+    ASSERT_GE(child, 0);
+    if (child == 0) {
+        (void)LayOutRestore(request);
+        ::_exit(0);
+    }
+    // A writer opens once the child has the pipe open to read.
+    int fd = -1;
+    bool ended = false;
+    WaitFor([&] {
+        fd = ::open(fifo.c_str(), O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+        ended = fd < 0 && ::waitpid(child, nullptr, WNOHANG) == child;
+        return fd >= 0 || ended;
+    });
+    if (!ended) {
+        ::kill(child, SIGKILL);
+        ::waitpid(child, nullptr, 0);
+    }
+    if (fd >= 0) ::close(fd);
+    ASSERT_GE(fd, 0) << "the layout never reached " << fifo;
+}
+
+// Cut with two archived segments laid out and the log not yet cut, the layout
+// leaves a volume no plain start opens - it opened past the time asked - and
+// the same restore run again clears what the first left and completes. What
+// is not that restore's is never cleared.
+TEST(PointInTimeTest, ARestoreCutShortIsNotOpenedByAPlainStartAndRunsAgain) {
+    ArchivedHistory h;
+    h.Build();
+    if (HasFatalFailure()) return;
+    const fs::path held = h.backups.path / "held.log";
+    fs::rename(h.Archived(2), held);
+    ASSERT_EQ(::mkfifo(h.Archived(2).c_str(), 0600), 0);
+    TempDir target;
+    RestoreRequest request = h.To(target);
+    request.target_time_us = h.after_mark[0];
+    KillTheLayoutAt(request, h.Archived(2));
+    if (HasFatalFailure()) return;
+    fs::remove(h.Archived(2));
+    fs::rename(held, h.Archived(2));
+    ASSERT_TRUE(fs::exists(target.path / "wal" / SegmentFileName(h.stop_segment + 2)))
+        << "the cut is not where the cell puts it";
+
+    {
+        auto opened = Mount(target.path);
+        if (opened.ok()) {
+            CurrentCoreGuard as(0);
+            ADD_FAILURE() << "a plain start opened it with "
+                          << Ids(*opened.value(), "SELECT id FROM t").size()
+                          << " rows; the time asked has 20";
+            return;
+        }
+        EXPECT_NE(opened.status().message().find("restore"), std::string::npos)
+            << opened.status().message();
+        EXPECT_FALSE(fs::exists(target.path / "kds.db"));
+    }
+
+    // Another log directory holding something is not this restore's to clear.
+    TempDir other;
+    std::ofstream(other.path / SegmentFileName(7)) << "another volume's";
+    RestoreRequest elsewhere = request;
+    elsewhere.wal_dir = other.path.string();
+    EXPECT_EQ(LayOutRestore(elsewhere).code(), StatusCode::kAlreadyExists);
+    EXPECT_TRUE(fs::exists(other.path / SegmentFileName(7)));
+
+    const Status again = LayOutRestore(request);
+    ASSERT_TRUE(again.ok()) << again.message();
+    EXPECT_FALSE(fs::exists(target.path / "kds.db.restoring"));
+    for (const auto& entry : fs::directory_iterator(target.path / "wal")) {
+        EXPECT_TRUE(StartsWith(entry.path().filename().string(), "wal-0-")) << entry.path();
+    }
+    auto restored = Mount(target.path);
+    ASSERT_TRUE(restored.ok()) << restored.status().message();
+    CurrentCoreGuard as(0);
+    EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t"), Range(1, 20));
+}
+
+// Cut inside the data file's own copy: no fresh volume is made in its place.
+TEST(BaseBackupTest, ARestoreCutInItsDataCopyIsNotStartedAsAFreshVolume) {
+    for (const char* left : {"kds.db.restoring.tmp", "kds.db.restoring"}) {
+        TempDir target;
+        std::ofstream(target.path / left) << "a part of a volume";
+        auto opened = Mount(target.path);
+        ASSERT_FALSE(opened.ok()) << left;
+        EXPECT_NE(opened.status().message().find(left), std::string::npos)
+            << opened.status().message();
+        EXPECT_FALSE(fs::exists(target.path / "kds.db"));
+    }
 }
 
 }  // namespace

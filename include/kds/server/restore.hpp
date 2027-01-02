@@ -200,14 +200,21 @@ struct RestoreLayout {
 // Lays a backup out as a new volume and marks its restore owed (BR-S6): the
 // manifest is checked (an unknown format or another build's superblock is
 // refused, BR-R7) and every file verified against it (a missing, short or
-// corrupt one is refused by name, BR-R8); the target must hold nothing; the
-// data file is copied, durably, and `PrepareRestoredVolume` run on the copy
-// before it takes its name; then the segments `[start, stop]` are copied,
-// durably; for a target past the stop the archive's segments under the
-// backup's lineage follow, and the log is cut at the first record at or
-// past the target. The next mount recovers, refuses to open short of the
+// corrupt one is refused by name, BR-R8); the target must hold nothing but
+// what a restore cut short left there, which is cleared; the data file is
+// copied, durably, as `<data_file>.restoring`, and `PrepareRestoredVolume`
+// run on the copy; then the segments `[start, stop]` are copied, durably;
+// for a target past the stop the archive's segments under the backup's
+// lineage follow, and the log is cut at the first record at or past the
+// target. **The data file takes its name last**, so a layout cut short
+// leaves no volume that mounts. The next mount recovers, refuses to open short of the
 // stop, and takes the fresh lineage (BR-R10). Nothing here replays.
 Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out = nullptr);
+
+// A start's question before it opens `data_file`, or makes a fresh volume
+// where there is none: refused, naming it, where that file does not exist
+// and one of `LayOutRestore`'s temporary names for it does `[quiet-wrong]`.
+Status RefuseUnfinishedRestore(const std::string& data_file);
 
 // `--restore-target-time`'s spelling, to Unix microseconds: a UTC
 // `YYYY-MM-DDTHH:MM:SS[.f..f]Z` (up to six fraction digits) or a whole

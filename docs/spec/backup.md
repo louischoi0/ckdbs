@@ -23,6 +23,18 @@ reads slot 0 - starts at the start and refuses short of the stop, named
 first anchor published after a completed recovery clears
 `restore_backup_id` in the same page image (`SuperBlockCheckpointAnchor`).
 
+**B2a - A restore cut short does not open at all** `[quiet-wrong]` guard.
+B2's mark carries the stop and no target, and a log laid out in part, or not
+yet cut, would pass it at the wrong point. So the data file is laid out as
+`<data_file>.restoring` and takes its own name last, after every segment is
+in place and the log is cut (`LayOutRestore`); a start that finds no
+`data_file` and that name, or its copy's `.tmp`, is refused, naming it, and
+makes no fresh volume (`RefuseUnfinishedRestore`). The restore run again
+clears what the first left and starts over: the log directory only where a
+mark in it, `restoring-<lineage>`, names the lineage page 0 of the
+unfinished data file carries - any other directory that is not empty is
+refused as before.
+
 **B3 - The start is the durable redo start `D` at `BACKUP START`, pinned.**
 `D` is what a crash mount starts from, so it is a valid start; no other LSN
 is (analysis seeds losers only from `CHECKPOINT_BEGIN`s in range). `D` is
@@ -61,7 +73,8 @@ closed by every mount discarding Waystone, `waystone-concpets.md`).
 
 **B6a - A restore makes unlogged state unreachable** (`restore.hpp`).
 Marking the restore owed is the layout's first write after the data copy,
-so an interrupted layout never mounts from the copied anchor. Then every
+and the copy takes the volume's name last of all (B2a), so an interrupted
+layout never mounts. Then every
 user page the copied maps call allocated whose bytes are all zero is given
 back (`ForgetUnwrittenPages`): a logged one is recreated by its record, an
 unlogged one was never written. At the restore's mount - as at every mount

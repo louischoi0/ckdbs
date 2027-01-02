@@ -90,6 +90,35 @@ bool EmptyOrAbsent(const fs::path& p) {
     return fs::is_directory(p, ec) && fs::is_empty(p, ec);
 }
 
+// The data file's name until the restore is whole (`LayOutRestore`).
+std::string PreparingName(const std::string& data_file) { return data_file + ".restoring"; }
+
+// The file that says a log directory holds a restore's unfinished layout and
+// nothing else, named for the lineage that restore drew into its data file:
+// what lets the restore, run again, clear a directory it did not find empty,
+// and only that one. No log device takes the name for a segment.
+constexpr char kLayoutMark[] = "restoring-";
+std::string LayoutMarkPath(const std::string& wal_dir, std::uint64_t lineage) {
+    return (fs::path(wal_dir) / (kLayoutMark + std::to_string(lineage))).string();
+}
+
+// Removes what an unfinished layout holds: the log directory's files - the
+// mark last, so a clearing cut short can be run again - and then the data
+// file under its temporary names.
+void ClearLayout(const std::string& preparing, const std::string& wal_dir) {
+    std::error_code ec, ignored;
+    std::vector<fs::path> files, marks;
+    for (fs::directory_iterator it(wal_dir, ec); !ec && it != fs::directory_iterator();
+         it.increment(ec)) {
+        const bool mark = it->path().filename().string().starts_with(kLayoutMark);
+        (mark ? marks : files).push_back(it->path());
+    }
+    for (const fs::path& file : files) fs::remove_all(file, ignored);
+    for (const fs::path& mark : marks) fs::remove(mark, ignored);
+    fs::remove(preparing + ".tmp", ignored);  // `CopyFileDurably`'s
+    fs::remove(preparing, ignored);
+}
+
 // Cuts the log in `wal_dir` at `cut`: the segment holding it keeps its bytes
 // below `cut` and zeros from it on, synced, and every later segment is
 // removed. A scan of the result ends exactly at `cut` (a zeroed tail is the
@@ -399,6 +428,21 @@ Status CheckDataFileIsTheBackupsVolume(storage::PageDevice& device,
 
 }  // namespace
 
+Status RefuseUnfinishedRestore(const std::string& data_file) {
+    std::error_code ec;
+    if (fs::exists(data_file, ec)) return Status::OK();
+    const std::string preparing = PreparingName(data_file);
+    for (const std::string& left : {preparing, preparing + ".tmp"}) {
+        if (!fs::exists(left, ec)) continue;
+        return Status::InvalidArgument(
+            left + " is the data file of a restore that did not finish, and " + data_file +
+            " does not exist: the instance does not open. Run the restore again - it clears what "
+            "the first one left - or, for a new volume, remove " + left +
+            " and what the log directory holds");
+    }
+    return Status::OK();
+}
+
 Status PrepareRestoredVolume(storage::PageDevice& device, const RestoreWindow& window,
                              std::uint64_t* lineage, const std::vector<PageId>* whole_in_log,
                              std::vector<PageId>* torn_pages) {
@@ -480,6 +524,22 @@ Status DiscardAdvisoryState(catalog::Catalog& catalog, bool waystone_recording,
 }
 
 namespace {
+
+// Whether `wal_dir` holds the layout of the restore whose unfinished data file
+// is `preparing`, and nothing else: its mark names that file's lineage.
+bool HoldsUnfinishedLayout(const std::string& preparing, const std::string& wal_dir) {
+    auto device = ReadOnlyPageFile::Open(preparing);
+    if (!device.ok()) return false;
+    PageBytes page{};
+    if (!device.value()->ReadPage(kSuperBlockPageId, page).ok() ||
+        !storage::VerifyPageChecksum(page).ok()) {
+        return false;
+    }
+    auto superblock = SuperBlock::Decode(page);
+    std::error_code ec;
+    return superblock.ok() && superblock.value().restore_backup_id() != 0 &&
+           fs::exists(LayoutMarkPath(wal_dir, superblock.value().lineage_id()), ec);
+}
 
 // ED-S1's resolution of a time to an LSN (B14a), fed every record of the
 // laid-out log in order. A run's CHECKPOINT_END time was read after its
@@ -569,9 +629,12 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
         data_from = (fs::path(request.backup_dir) / kBackupDataFileName).string();
     }
 
-    // A restore lays out onto nothing (BR-S8 case 7).
+    // A restore lays out onto nothing (BR-S8 case 7), or onto what one cut
+    // short left under its own names, which is cleared below.
     std::error_code ec;
-    if (fs::exists(request.data_file, ec) || !EmptyOrAbsent(request.wal_dir)) {
+    const std::string preparing = PreparingName(request.data_file);
+    if (fs::exists(request.data_file, ec) ||
+        (!EmptyOrAbsent(request.wal_dir) && !HoldsUnfinishedLayout(preparing, request.wal_dir))) {
         return Status::AlreadyExists("restore: " + request.data_file + " or " + request.wal_dir +
                                      " already holds data; a restore never writes over a volume");
     }
@@ -650,18 +713,26 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     };
     if (request.target_latest && hole != 0) return refuse_hole();
 
+    ClearLayout(preparing, request.wal_dir);
+    if (!EmptyOrAbsent(request.wal_dir)) {
+        return Status::IoError("restore: what an unfinished restore left in " + request.wal_dir +
+                               " cannot be removed");
+    }
+
     // From here on the layout writes, and a failure takes back what it laid
     // out - the target held nothing - so a retry meets an empty target again.
     struct TakeBack {
         const RestoreRequest& request;
+        const std::string& preparing;
         bool keep = false;
         ~TakeBack() {
             if (keep) return;
             std::error_code ignored;
+            ClearLayout(preparing, request.wal_dir);
             fs::remove(request.data_file, ignored);
             fs::remove_all(request.wal_dir, ignored);
         }
-    } take_back{request};
+    } take_back{request, preparing};
 
     for (const fs::path& dir : {fs::path(request.data_file).parent_path(), fs::path(request.wal_dir)}) {
         if (dir.empty()) continue;
@@ -683,22 +754,18 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
         }
         return Status::OK();
     };
-    // **Under a temporary name until the restore is marked owed in it**: a
-    // crash between the copy and the mark must not leave a data file whose
-    // copied anchor a mount would start from (BR-R4).
-    const std::string preparing = request.data_file + ".restoring";
-    fs::remove(preparing, ec);
+    // **Under a temporary name until the log is laid out and cut**
+    // `[quiet-wrong]`: no start opens that name (`RefuseUnfinishedRestore`),
+    // so a crash anywhere in the layout leaves no volume that mounts - from
+    // the copied anchor (BR-R4), or over a log that ends short of the target
+    // or runs past it.
     if (Status s = copy_checked(data_from, preparing,
                                 request.data_file_from.empty() ? kBackupDataFileName : "",
                                 base.manifest);
         !s.ok()) {
-        fs::remove(preparing, ec);
         return s;
     }
-    if (Status s = AssembleChain(members, preparing); !s.ok()) {
-        fs::remove(preparing, ec);
-        return s;
-    }
+    if (Status s = AssembleChain(members, preparing); !s.ok()) return s;
     std::uint64_t lineage = 0;
     {
         auto device = storage::FilePageDevice::Open(preparing);
@@ -710,17 +777,18 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
                 &lineage, &whole_in_log, &torn_pages);
         }
         if (!s.ok()) {
-            fs::remove(preparing, ec);
             // Named for the file the operator gave, not the temporary one.
             return s.WithMessage("restore: " + data_from + ": " + s.message());
         }
     }
-    if (::rename(preparing.c_str(), request.data_file.c_str()) != 0) {
-        return Status::IoError("restore: name " + request.data_file + ": " + std::strerror(errno));
+    // The directory's mark, durable before its first segment.
+    const std::string layout_mark = LayoutMarkPath(request.wal_dir, lineage);
+    const int mark_fd = ::open(layout_mark.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (mark_fd < 0) {
+        return Status::IoError("restore: create " + layout_mark + ": " + std::strerror(errno));
     }
-    if (Status s = SyncDirectory(fs::path(request.data_file).parent_path().string()); !s.ok()) {
-        return s;
-    }
+    ::close(mark_fd);
+    if (Status s = SyncDirectory(request.wal_dir); !s.ok()) return s;
     for (std::uint64_t seg = manifest.start_segment; seg <= manifest.stop_segment; ++seg) {
         const std::string name = std::string(kBackupWalDirName) + "/" + SegmentFileName(seg);
         if (Status s = copy_checked((fs::path(log_dir) / name).string(),
@@ -861,7 +929,17 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
         }
     }
 
+    // The last step: from here on there is a volume.
+    if (::rename(preparing.c_str(), request.data_file.c_str()) != 0) {
+        return Status::IoError("restore: name " + request.data_file + ": " + std::strerror(errno));
+    }
+    if (Status s = SyncDirectory(fs::path(request.data_file).parent_path().string()); !s.ok()) {
+        return s;
+    }
     take_back.keep = true;
+    // A mark a crash leaves here lets nothing be cleared: no unfinished data
+    // file is left that carries its lineage.
+    fs::remove(layout_mark, ec);
     if (out != nullptr) {
         out->backup_id = manifest.backup_id;
         out->start_lsn = manifest.start_lsn;
