@@ -1564,21 +1564,11 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     }
 
     // The rest of the transaction stack, before the dispatcher that reads
-    // through it. The persist callback is what makes a reserved id block
-    // durable: the superblock is unlogged, so a block is only safe once the
-    // page has been written and synced (txn/trx_id.hpp, "Durable before issued": a crash
-    // burns ids, never reissues one). Every peer's sequence is built over the same three
-    // (`CoreRuntime::Config::trx_id_ceiling`, AT-S10b).
-    Expeditor* self = expeditor.get();
-    expeditor->trx_ids_.emplace(expeditor->database_->superblock,
-                                [self] { return self->PersistTrxIdCeiling(); });
+    // through it. Every peer's sequence is built over the same superblock and
+    // latch (`CoreRuntime::Config::trx_id_ceiling`, AT-S10b), its ceiling
+    // above every id the log names since the raise above (txn/trx_id.hpp).
+    expeditor->trx_ids_.emplace(expeditor->database_->superblock);
     expeditor->trx_ids_->SetLatch(&expeditor->superblock_latch_);
-    expeditor->trx_ids_->SetStagedPersist(expeditor->StagedTrxIdCeiling());
-    // FA-S4: the instance's durable lead, opened empty at the mounted
-    // ceiling - recovery raised it above every id the log names, above - and
-    // handed to every core's sequence. Core 0's tick maintains it (`Start`).
-    expeditor->trx_id_lead_.Open(expeditor->database_->superblock.next_trx_id());
-    expeditor->trx_ids_->SetLead(&expeditor->trx_id_lead_);
     // Before the manager that publishes into it. **Unconditional**
     // (AM-S4(d)): a volume with more than one stream does not mount.
     // `visibility_` is therefore always engaged, and the
@@ -1981,40 +1971,17 @@ Status Expeditor::OpenLog() {
     return Status::OK();
 }
 
-Status Expeditor::EncodeSuperBlock() {
-    // The encode under the superblock latch and the sync outside it
-    // (`superblock_latch_`): a peer's checkpoint anchor and a peer's carve
-    // mutate the same object from their own cores.
-    LatchGuard hold(&superblock_latch_);
-    auto page = store_->Get(kSuperBlockPageId);
-    if (!page.ok()) return page.status();
-    database_->superblock.Encode(page.value().bytes());
-    return Status::OK();
-}
-
 Status Expeditor::PersistSuperBlock() {
-    if (Status s = EncodeSuperBlock(); !s.ok()) return s;
+    {
+        // The encode under the superblock latch and the sync outside it
+        // (`superblock_latch_`): a peer's checkpoint anchor and a peer's
+        // carve mutate the same object from their own cores.
+        LatchGuard hold(&superblock_latch_);
+        auto page = store_->Get(kSuperBlockPageId);
+        if (!page.ok()) return page.status();
+        database_->superblock.Encode(page.value().bytes());
+    }
     return Sync();
-}
-
-Status Expeditor::PersistTrxIdCeiling() {
-    if (Status s = EncodeSuperBlock(); !s.ok()) return s;
-    return store_->PersistPage(kSuperBlockPageId);
-}
-
-StatusOr<std::uint64_t> Expeditor::StageTrxIdCeiling() {
-    if (Status s = EncodeSuperBlock(); !s.ok()) return s;
-    const PageId page[] = {kSuperBlockPageId};
-    // Page 0 is unlogged: its writeback waits on no log record. A claim on
-    // it - another writeback in flight - is waited out as `PersistPage`'s is.
-    if (auto wrote = store_->WriteBackPages(page, nullptr); !wrote.ok()) return wrote.status();
-    return store_->data_sync().Request();
-}
-
-txn::StagedCeilingPersist Expeditor::StagedTrxIdCeiling() {
-    return {[this] { return StageTrxIdCeiling(); },
-            [this](std::uint64_t t) { return store_->data_sync().Done(t); },
-            [this](std::uint64_t t) { return store_->data_sync().Result(t); }};
 }
 
 OptimizerSurface Expeditor::Optimizer() {
@@ -2688,10 +2655,8 @@ Status Expeditor::Start() {
             core_config.checkpoint_gate = &checkpoint_gate_;
             // The instance's transaction-id ceiling (AT-S10b): this peer's
             // sequence carves its window from the superblock core 0's does,
-            // under the same latch, and persists through the same call.
-            core_config.trx_id_ceiling = {&database_->superblock, &superblock_latch_,
-                                          [this] { return PersistTrxIdCeiling(); },
-                                          StagedTrxIdCeiling(), &trx_id_lead_};
+            // under the same latch.
+            core_config.trx_id_ceiling = {&database_->superblock, &superblock_latch_};
             core_config.unit_stamps = &*unit_stamps_;
             core_config.owed_values = owed_values_.has_value() ? &*owed_values_ : nullptr;
             core_config.pending_leaves = PendingLeavesSource();
@@ -3039,31 +3004,13 @@ Status Expeditor::Start() {
         }
         // Core 0's half of AN-R13, riding this tick rather than taking one
         // of its own - the same `system`-group economy a peer's drain tick
-        // makes. A burn is a synchronous carve on every core since AT-S10b.
+        // makes.
         // It is a real case on core 0 rather than a symmetry: core 0 carves
         // first, so its block is the lowest in the instance, and an
         // instance whose sessions all land on peers has core 0 idle and
         // pinning from the first commit.
         if (txn_manager_.has_value()) {
             (void)txn_manager_->MaybeBurnIdleBlock();
-            // And the early carve (BA-S13), on the same tick: nothing here,
-            // where the sequence cuts from the lead maintained below.
-            txn_manager_->CarveAheadIfLow();
-        }
-        // **FA-S4: the instance's durable lead of transaction ids is kept
-        // ahead here**, for every core: the persisted ceiling raised before
-        // the windows cut from it run low, its sync on the data-sync thread.
-        // A failed one is the next tick's to ask again; a core that finds no
-        // room meanwhile persists for itself.
-        if (trx_ids_.has_value()) {
-            const Status raised = trx_ids_->MaintainLead(kWritebackIntervalNs);
-            // Once a failure, not once a tick: a data-file sync that failed
-            // has stopped the instance, and a log that is stopped refuses
-            // every tick after it.
-            if (!raised.ok() && !trx_id_lead_warned_ && logger_->enabled(LogLevel::kWarn)) {
-                logger_->Warn("expeditor", "transaction-id lead not raised: " + raised.message());
-            }
-            trx_id_lead_warned_ = !raised.ok();
         }
     });
 

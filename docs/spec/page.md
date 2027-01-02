@@ -174,7 +174,7 @@ Frames are slots in chunks of 1,024, each chunk's page bytes one allocation that
 ## 11. Configuration & Observability
 
 - Config: `buffer_pool_frames` - **required**, the pool's maximum for the instance, refused at boot when absent, `0`, or below the volume's floor (`eviction.md` §6) - and checkpoint cadence (owned by wal.md). The extent size (`kDefaultExtentPages`, §5) and the resident-class list are build-time, not keys.
-- Counters per store: live pins and the pin high-water (`live_pins()`, `pin_high_water()`), resident pages, and the pool's (`pool_counters()`, printed by `SHOW META` as `pool_*`: capacity, resident, slots, hits, misses, inline and background reclaims and batches, partial batches, steps, queued and drained dirty pages, refusals, and `pool_would_wait`, the fetches refused because their read would have had to be waited for, §12). A failed checksum verify is logged at Error and names corruption; allocation and write-back are logged at Trace, batch write-back and sync at Debug, every device-level failure at Error.
+- Counters per store: live pins (`live_pins()`, summed over the frames when asked) and, in a debug build, the pin high-water (`pin_high_water()`, 0 in a release build), resident pages, and the pool's (`pool_counters()`, printed by `SHOW META` as `pool_*`: capacity, resident, slots, hits, misses, inline and background reclaims and batches, partial batches, steps, queued and drained dirty pages, refusals, and `pool_would_wait`, the fetches refused because their read would have had to be waited for, §12). A failed checksum verify is logged at Error and names corruption; allocation and write-back are logged at Trace, batch write-back and sync at Debug, every device-level failure at Error.
 
 ## 12. Read Path
 

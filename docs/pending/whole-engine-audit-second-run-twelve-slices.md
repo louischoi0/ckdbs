@@ -1439,7 +1439,8 @@ stands, and a survivor is a candidate, not a work order.
 - **G31**: may a leftover segment below a hole be removed unarchived, on
   the premise that it was archived before the hole could form?
 - **G44**: `page.md:80`'s list of `PageRef`'s surface.
-- **G47**: move `page_mgr` to a test target only, or also reword `wal.md`
+- **G47** (settled by goal run G1798859459282: removed, its four checkpoint
+  cells ported to `DevicePageStore`): move `page_mgr` to a test target only, or also reword `wal.md`
   and `page.md` and delete it.
 - **G50**: keep CK-Q4 (a), or retire `ASSERT_COMMIT` as BP-R4 retired
   `TXN_PREPARE`.

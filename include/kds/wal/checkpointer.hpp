@@ -59,8 +59,7 @@
 // payload: min(recLSN) over the snapshot, and the CHECKPOINT_BEGIN LSN when
 // the snapshot has no logged pages in it. Both are safe for pages dirtied
 // *after* BEGIN, whose recLSNs are all greater than the BEGIN LSN by
-// construction. Zero recLSNs (pages created but never logged - page_mgr's
-// `DirtyPage::rec_lsn` documents them) are skipped, not min()ed in: zero
+// construction. Zero recLSNs (pages created but never logged) are skipped, not min()ed in: zero
 // means "nothing to replay", and treating it as an LSN would pin the redo
 // start to the head of the log forever.
 //
@@ -70,7 +69,7 @@
 // depends on neither the transaction layer nor the storage layer nor the
 // superblock: `txn::TransactionManager` is the ActiveTransactions,
 // `server::SuperBlockCheckpointAnchor` the anchor, and the storage
-// targets (`BufferPoolCheckpointTarget`, `PageStoreCheckpointTarget`) the
+// target (`PageStoreCheckpointTarget`) the
 // CheckpointTarget.
 
 namespace kds::wal {
@@ -210,8 +209,8 @@ public:
 enum class DirtyCollectionFor : std::uint8_t { kStart, kPublish };
 
 // The pages a checkpoint has to get on disk, and the way to do it. The
-// storage layer implements it (`storage/page_store_checkpoint_target.hpp`,
-// `storage/page_mgr/checkpoint_target.hpp`); the seam lets the crash tests
+// storage layer implements it (`storage/page_store_checkpoint_target.hpp`);
+// the seam lets the crash tests
 // drive a scripted one.
 class CheckpointTarget {
 public:

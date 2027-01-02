@@ -795,6 +795,7 @@ Status AssertionEnforcer::ReserveOne(storage::PageStore& store, wal::WalManager*
         r.value = value;
         r.page = page_id;
         r.index = index;
+        if (NothingReserved()) reserved_ever_.store(true, std::memory_order_release);
         auto& list = pending_[txn_id];
         list.push_back(std::move(r));
         NoteReservedLocked(txn_id, list.back());
@@ -1063,6 +1064,7 @@ void AssertionEnforcer::CommitTxn(std::uint64_t txn_id) {
     // that can fail. The pending list is dropped, once, whatever id it is
     // under (`EndWrite` reuses `catalog::kBootstrapXid` per statement when
     // there is no transaction manager).
+    if (NothingReserved()) return;
     const LatchGuard guard(latch_.get());
     if (!lowering_txns_.empty()) {
         // Decided: what it lowered is room from here.
@@ -1074,6 +1076,7 @@ void AssertionEnforcer::CommitTxn(std::uint64_t txn_id) {
 }
 
 bool AssertionEnforcer::HasPending(std::uint64_t txn_id) const {
+    if (NothingReserved()) return false;
     const LatchGuard guard(latch_.get());
     return pending_.count(txn_id) != 0;
 }
@@ -1081,6 +1084,7 @@ bool AssertionEnforcer::HasPending(std::uint64_t txn_id) const {
 Status AssertionEnforcer::AbortTxn(storage::PageStore& store, wal::WalManager* wal,
                                    std::uint64_t txn_id) {
     storage::RequireNoPinsHeld("AssertionEnforcer::AbortTxn");  // DX-R2
+    if (NothingReserved()) return Status::OK();
     // Drain mode (BE-Q11): the pending list is taken before the loop, so an
     // unwind refused for a full pool part-way would drift the totals.
     const storage::DrainOnPressure drain(store);

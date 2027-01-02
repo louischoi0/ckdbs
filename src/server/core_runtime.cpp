@@ -235,13 +235,11 @@ StatusOr<std::unique_ptr<CoreRuntime>> CoreRuntime::Open(Config config,
 
     // The transaction stack. **Every core carves its own transaction-id
     // window from the instance's ceiling since AT-S10b** - the superblock,
-    // latch and persist it was handed (`Config::trx_id_ceiling`) - and
+    // and latch it was handed (`Config::trx_id_ceiling`) - and
     // issues row ids through the catalog's direct path, as core 0 always
     // has.
-    runtime->trx_ids_.emplace(*config.trx_id_ceiling.superblock, config.trx_id_ceiling.persist);
+    runtime->trx_ids_.emplace(*config.trx_id_ceiling.superblock);
     runtime->trx_ids_->SetLatch(config.trx_id_ceiling.latch);
-    runtime->trx_ids_->SetStagedPersist(config.trx_id_ceiling.staged);
-    runtime->trx_ids_->SetLead(config.trx_id_ceiling.lead);
     // The undo log is already built - recovery wrote its compensations
     // through it above, before this stack existed.
     // The lock table: the instance's when handed one (AO-S5), else this
@@ -452,7 +450,6 @@ void CoreRuntime::BeginTurns() {
         scheduler_->SubmitEvery(config_.wal_drain_interval_ns,
                                 [this] {
                                     (void)txn_manager_->MaybeBurnIdleBlock();
-                                    txn_manager_->CarveAheadIfLow();
                                     dispatcher_->TickColumnGather(*scheduler_);
                                 });
     }

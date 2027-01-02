@@ -985,7 +985,9 @@ TEST(IndexTreeTest, ADeepDivideAtTheWidestEntryStaysWithinItsPinAllowance) {
         most_allowed = std::max(most_allowed, store.pin_allowance());
     }
     EXPECT_GT(most_allowed, 0u) << "no divide secured a second parent";
+#ifndef NDEBUG  // the gauge is a debug build's
     EXPECT_GT(store.pin_high_water(), storage::DevicePageStore::kPinCeiling);
+#endif
     EXPECT_EQ(store.pin_allowance(), 0u) << "a grant outlived its holds";
     EXPECT_EQ(store.live_pins(), 0u);
 }

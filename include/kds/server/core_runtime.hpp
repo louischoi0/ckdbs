@@ -303,21 +303,13 @@ public:
 
         // **The instance's transaction-id ceiling** (AT-S10b, AT-R4),
         // borrowed from `Expeditor`: the one `SuperBlock` every core's
-        // sequence carves its window from, the superblock latch the carve
-        // reads and raises it under, and what makes a raised ceiling
-        // durable. Every core's `TrxIdSequence` is built over these three,
-        // so two cores carving at once get disjoint blocks. **Required**,
-        // as `superblock` is: `Open` refuses a null one. A null `persist`
-        // raises the ceiling in memory only, a fixture's arrangement.
+        // sequence carves its window from, and the superblock latch the
+        // carve reads and raises it under, so two cores carving at once get
+        // disjoint blocks. **Required**, as `superblock` is: `Open` refuses
+        // a null one.
         struct TrxIdCeiling {
             SuperBlock* superblock = nullptr;
             Latch* latch = nullptr;
-            std::function<Status()> persist;
-            // The early carve's persist in halves (DZ-S3); empty: whole.
-            txn::StagedCeilingPersist staged;
-            // The instance's durable lead (FA-S4, `txn/trx_id.hpp`), which
-            // core 0 maintains; null: this core carves a block at a time.
-            txn::TrxIdLead* lead = nullptr;
         };
         TrxIdCeiling trx_id_ceiling;
     };

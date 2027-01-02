@@ -220,7 +220,8 @@ StatusOr<std::vector<std::string>> Settled(SimInstance& instance,
                                            const std::vector<std::string>& queries) {
     if (Status s = instance.SettleReclaim(); !s.ok()) return s;
     const IntegrityReport report =
-        CheckInstance(instance.store(), instance.page_device(), instance.catalog());
+        CheckInstance(instance.store(), instance.page_device(), instance.catalog(),
+                      instance.superblock().next_trx_id());
     if (!report.ok()) return Status::Corruption(report.Summary());
     std::vector<std::string> answers;
     for (const std::string& query : queries) answers.push_back(instance.Execute(query));

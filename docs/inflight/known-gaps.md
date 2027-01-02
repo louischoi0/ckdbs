@@ -334,17 +334,6 @@ re-read sixteen**; the others are as true as the commit each names.
   run, and a reactor's 20 ms idle block cannot account for 5 s. Bound not
   widened; keep the next failure's output. Owner: none.
 
-- **KG-457. The simulator and the two-core rig carve a block at a time: neither
-  reaches the durable lead** (FA-S4, `[source-read]` on
-  `fa-what-still-stops-a-core`). `sim/instance.hpp`'s instance and
-  `tests/two_core_rig.hpp` build their `TrxIdSequence`s with no lead, so the
-  seeded crash corpus, the torn-write cells and every rig cell exercise
-  `Carve` and never `TakeWindow` or `MaintainLead`. The lead's crash order
-  is pinned at the sequence (`TrxIdLeadTest`, a write told from a sync) and
-  the wiring by one `ExpeditorTest` cell; no cell crashes a served instance
-  with a raise in flight. Making the lead the sequence's only mode would put
-  both on it and cut the block carve and its early carve. Owner: none.
-
 - **KG-022. An expeditor's `Start()` failed once under `-j8` and did not reproduce.**
   Seen once, on `ay-s2-containment-wake` at `33b9433`, in
   `ExpeditorTest.AtOneCoreTheDispatcherHoldsTheInstancesLockTable`; green
@@ -2103,9 +2092,9 @@ re-read sixteen**; the others are as true as the commit each names.
   erased; with 4,096 or more such entries held while the commits stop and
   two or more cores idle, the burn's pass cannot close the gate, the next
   idle core with the lowest cursor pins the floor, and the idle cores burn
-  in turn, a carve and a superblock sync each, until the snapshot ends
-  (an explicit transaction's at `txn_lifetime_ceiling_ms`). Costs syncs
-  and ids, never an answer. Read by TXN-AA-003-S1's idle cell's held-
+  in turn, a window of ids each, until the snapshot ends
+  (an explicit transaction's at `txn_lifetime_ceiling_ms`). Costs ids,
+  never an answer. Read by TXN-AA-003-S1's idle cell's held-
   snapshot variant (`instructions/v3.6.0/workorder-txn-aa-003-reclaim-skips-the-window-latch.md`
   §7a.2 step 4): **reproduced in-process on `wf-txn-aa-003`** (S1's
   commit, Debug), `VisibilityWiringTest.KG525AHeldSnapshotKeepsTheIdleCoresBurningUntilItEnds`
@@ -3713,41 +3702,7 @@ each saying so.
   blocking call it does not time would be as well. Six slices each at the opening
   commit, with the window off and with it on, so no part of that milestone's.
   Suspected, unproven: a log segment's roll or a buffered write held back by the
-  kernel (KG-100, KG-463). A trace of the thread's system calls over one would settle it.
-- **KG-463. A `BEGIN` still persists the transaction-id ceiling on its own path
-  where the durable lead has no room** (FA-S4, on
-  `fa-what-still-stops-a-core`; `txn.md` §4.2). Until FA-S4 that was every
-  window whose early carve's sync had not landed: 327 ms to 1,025 ms, 77 to
-  86 times in 5 s at 60,000 ids a second
-  (`bench/v3.5.2/results-fa-s0-census-v3.5.2-6-geec5268ae.md`). A served
-  instance's windows are now cut from a lead core 0's tick keeps durable
-  ahead of them. What is left: **the instance's first id where it comes
-  before the first tick**, one data-file sync on that statement; **a window
-  that outruns a raise whose sync is still in flight**, which persists on its
-  path once and doubles the lead for the run; **a burst from idle**, since
-  the tick sizes the lead from the rate of its last ticks and a lead sized
-  for a trickle is 65,536 ids; and **every core but core 0 depends on core
-  0's tick** - a core 0 held past what the lead lasts sends the peers to the
-  same path. The lead's constants are `[PROPOSED]` and none is tuned.
-  **Measured at `ed0ffce03`**, four interleaved rounds against the base
-  (`bench/v3.5.2/results-fa-s4-commit-and-carve-v3.5.2-10-ged0ffce03.md`): 2
-  raises in 5 s where the base made 72 to 92; no hold above the cell's floor
-  at one core; at four cores 1.2 ms to 13.8 ms in three rounds and **255 ms
-  in one** - the burst from idle, whose first raise's sync lost to its
-  windows. A larger `kTrxIdLeadFloor` is the knob for that case and is not
-  tried.
-- **KG-464. The ceiling raise's page-0 write can wait out a staged checkpoint batch**
-  (DZ-S3's review, `[source-read]`; re-read at FA-S4 on
-  `fa-what-still-stops-a-core`): when page 0 is in a step's staged batch, the
-  raise's `WriteBack(kWait)` (`Expeditor::StageTrxIdCeiling`) waits for that
-  batch's write (armed) on core 0's tick; `kSkip` would be unsound, the
-  claimed copy possibly predating the raise. Reached only where a raise
-  meets a checkpoint that collected page 0 between the raise's encode and
-  its write, and a raise is now made once in seconds where a carve was made
-  once a window. Not measured beside a run. A raise that loses to a window
-  counts twice in `contention_carves` (the tick's and the core's own), and
-  no cell drives the expeditor's staged persist through a crash; the
-  sequence's is driven (`TrxIdLeadTest.ACrashWithARaiseWrittenAndNotSyncedReissuesNothing`).
+  kernel (KG-100). A trace of the thread's system calls over one would settle it.
 - **KG-126. What a cadence checkpoint still does on its reactor, since DZ** (verified
   at `27e85e848` on `dz-checkpoint-reactor-residue`,
   `bench/v3.5.0/results-dz-close-v3.4.17-209-g27e85e848.md`): no poll over
@@ -3774,7 +3729,7 @@ each saying so.
 - **KG-128. A claim staged across a park is longer than a write's** (DZ-S2's review,
   `[source-read]`, verified at `27e85e848`): a step's pages
   stay claimed from the copy until the writer thread has written the batch,
-  so a `kWait` writeback of one of them - `SYNC`, the carve's page 0, a
+  so a `kWait` writeback of one of them - `SYNC`, a
   shutdown flush - waits out the batch (armed), or cleans it on its own
   thread once written (unarmed), and `FreePage` answers `kDeferred` for that
   long; a batch can take the kernel's writeback throttle's full time (DZ-S0:
@@ -3828,8 +3783,8 @@ order's §7 names it). Owned by `docs/spec/page.md` §8 and §12 and
   the stamp under their page's stripe; before it each was the instance's one
   latch): two a read hit, three a write hit and a fourth at its stamp, each
   a cache line moving between the cores that share a hot page - a relation's
-  root - and the pin gauge (`live_pins_`) and the hit counter are atomics
-  every core writes. A hit that takes no latch is not built. The pricing
+  root. The pin gauge is a debug build's and the hit counter a core's own
+  cell since goal run G1798859459282. A hit that takes no latch is not built. The pricing
   below is of the one latch. CW-S0 priced them against DO's tree at `6ddcae43`
   (`bench/v3.5.0/results-cw-s0-premise-v3.5.0-91-g6ddcae43.md`):
   - a point read's whole fetch protocol, both holds and both page-latch

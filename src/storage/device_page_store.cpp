@@ -2893,12 +2893,6 @@ std::vector<DevicePageStore::MapImage> DevicePageStore::MapImages() const {
     return out;
 }
 
-Status DevicePageStore::PersistPage(PageId page_id) {
-    const PageId ids[] = {page_id};
-    if (auto written = WriteBack(ids); !written.ok()) return written.status();
-    return data_sync_.SyncNow();
-}
-
 Status DevicePageStore::FlushPages(std::span<const PageId> page_ids) {
     // The checkpointer's route through the one writeback primitive - §4's
     // "consumer of the machinery, not a parallel implementation".
@@ -3368,6 +3362,9 @@ void DevicePageStore::RevokePins(std::size_t pins) noexcept {
 void DevicePageStore::CountPin(Frame& frame) noexcept {
     ++frame.pins;
     ++t_pins_here;
+#ifndef NDEBUG
+    // **Debug only**: one word every fetch and release on every core would
+    // write, read by the ceiling below and by nothing in a release build.
     // Atomics: the caller may hold one stripe only, beside other stripes'
     // pins. The mark is a maximum kept by compare-and-swap, written only
     // when it moves.
@@ -3376,7 +3373,6 @@ void DevicePageStore::CountPin(Frame& frame) noexcept {
          live > high &&
          !pin_high_water_.compare_exchange_weak(high, live, std::memory_order_relaxed);) {
     }
-#ifndef NDEBUG
     // MG04's ceiling, asserted rather than logged: a workload that holds
     // more pins than the audit derived is either a new Shape-B site
     // missing its bound or a leak, and both should fail the test that
@@ -3599,9 +3595,11 @@ void DevicePageStore::UncountPin(Frame& frame) noexcept {
         // suspend audit and `RequireNoPinsHeld` pass a thread that holds one.
         assert(t_pins_here != 0 && "a pin released on a thread that did not take it");
         if (t_pins_here != 0) --t_pins_here;
+#ifndef NDEBUG
         // Never below zero: every counted pin raised it first, and
         // `frame.pins != 0` above is that pin.
         live_pins_.fetch_sub(1, std::memory_order_relaxed);
+#endif
     }
 }
 
@@ -3739,6 +3737,13 @@ std::size_t DevicePageStore::pinned_frames() const {
         if (frame.pins != 0) ++pinned;
     }
     return pinned;
+}
+
+std::size_t DevicePageStore::live_pins() const noexcept {
+    const WalkHold structure(structure_latch());
+    std::size_t live = 0;
+    for (const auto& [id, frame] : frames_) live += frame.pins;
+    return live;
 }
 
 std::size_t DevicePageStore::EvictColdFrames(std::size_t budget) {

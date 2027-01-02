@@ -198,7 +198,9 @@ TEST(FrameTableStripeTest, HitsUnpinsGrantsAndStampsBesideCreatesLoseNoPinAndNoD
     // different stripes - agrees.
     EXPECT_EQ(store.live_pins(), 0u);
     EXPECT_EQ(store.pinned_frames(), 0u);
+#ifndef NDEBUG  // the gauge is a debug build's
     EXPECT_GE(store.pin_high_water(), 1u);
+#endif
     // Every seeded page was write-fetched by some fetcher (256 pages, 2,000
     // write fetches a thread, a stride coprime to 256), so each is dirty.
     const std::vector<PageId> dirty = store.DirtyPageIds();

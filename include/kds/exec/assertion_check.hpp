@@ -515,6 +515,18 @@ private:
         return declared_.load(std::memory_order_acquire) == 0;
     }
 
+    // **Nothing ever reserved, asked without the latch**: every writing
+    // transaction's decide asks `HasPending`, `CommitTxn` or `AbortTxn`, and
+    // on an instance that has reserved nothing the latch would be one word
+    // every core's commits write for an empty map. Set under the latch by the
+    // first reservation and never cleared: a dropped assertion can leave a
+    // reservation pending, so `NothingDeclared` is not the question. Sound
+    // without the latch because a transaction's own reservations are made by
+    // the core that decides it, before it decides.
+    bool NothingReserved() const noexcept {
+        return !reserved_ever_.load(std::memory_order_acquire);
+    }
+
     // Appends one entry and logs it, the header change and the hold's
     // conversion (`serial`, 0 for none) atomic with the record under the
     // directory latch; the page work runs under `live`'s chain latch only.
@@ -545,6 +557,7 @@ private:
     std::unordered_map<std::uint64_t, HeldContribution> holds_;
     std::uint64_t next_hold_serial_ = 0;
     std::atomic<std::size_t> declared_{0};
+    std::atomic<bool> reserved_ever_{false};
     std::atomic<std::size_t> record_budget_{0};  // 0: no log, no door
 };
 

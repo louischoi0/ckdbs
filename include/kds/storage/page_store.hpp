@@ -15,8 +15,8 @@
 #include "kds/storage/page_header.hpp"
 
 // Abstract "give me the bytes for page_id" seam: every store - the
-// bounded-pool DevicePageStore, InMemoryPageStore, page_mgr's BufferPool -
-// implements it, and no caller knows which it holds.
+// bounded-pool DevicePageStore and InMemoryPageStore - implements it, and
+// no caller knows which it holds.
 //
 // **The pin model (page.md §3; background: workplan-pageref.md MG01).** The
 // public accessors return a `PageRef` - a move-only handle whose lifetime IS
@@ -310,7 +310,7 @@ public:
     // and the pin must be atomic and cannot be made so from here**:
     // DevicePageStore latches its frame table across the pair. The default
     // is plain fetch-then-pin, true for a store with no eviction
-    // (`InMemoryPageStore`, `page_mgr`'s `BufferPool`). The create accessors
+    // (`InMemoryPageStore`). The create accessors
     // have their own (`CreatePinned`, below).
     //
     // `for_read` picks which raw fetch runs: the two differ only in dirty

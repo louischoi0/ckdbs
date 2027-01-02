@@ -782,19 +782,6 @@ public:
     };
     std::vector<MapImage> MapImages() const;
 
-    // **One page made durable, and nothing else** (BA-S13, BA-R10): written
-    // back through `WriteBack`'s claim (AT-S10e) and then the data file
-    // synced **unconditionally** - unlike `FlushPages`, which skips its sync
-    // when another core's writeback carried the page, because a caller here
-    // has no anchor publish behind it to cover the skip. What a
-    // transaction-id carve persists the superblock through: before BA-S13 it
-    // synced the whole pool, every dirty page written for one page's sake,
-    // and BA-S4's census measured carves of up to 2.2 s. The one data file
-    // means the `fdatasync` covers every write issued before it, so the
-    // anchor's order (every page a checkpoint vouches for written before the
-    // anchor rises) is untouched.
-    Status PersistPage(PageId page_id);
-
     // **BF-R5's free, in one hold of the frame table then the free map**
     // (the declared order). The resident frame - dirty or not - is erased,
     // the bit cleared, `allocated_pages()` decremented, the region marked
@@ -958,7 +945,7 @@ public:
     // the frame stays dirty (`wal.md` §11-2) - placed where a two-core cell
     // wants it rather than where the threads put it.
     // **It still holds the run's writeback claims**, so the hook must not
-    // flush (`Sync`, `FlushPages`, a carve's sync): a `kWait` writeback
+    // flush (`Sync`, `FlushPages`): a `kWait` writeback
     // meeting its own claim waits in `AwaitWritebackClaim` forever. Set and
     // cleared while no writeback runs - the hook is read unsynchronised.
     // Unset in production, where it costs one empty-function test per page
@@ -989,12 +976,13 @@ public:
         after_map_copy_for_test_ = std::move(hook);
     }
 
-    // Pin accounting (MG04). Live pins across all frames, and the highest
-    // that count has ever been - the number the per-operation ceiling
-    // decision needs measured rather than assumed.
-    std::size_t live_pins() const noexcept override {
-        return live_pins_.load(std::memory_order_relaxed);
-    }
+    // Pin accounting (MG04). Live pins across all frames, summed by a walk
+    // of the frame table (no production caller), and the highest that count
+    // has ever been - the number the per-operation ceiling decision needs
+    // measured rather than assumed. **The high water is a debug build's**:
+    // keeping it costs every fetch a write to a word all cores share, and a
+    // release build answers 0.
+    std::size_t live_pins() const noexcept override;
     std::size_t pin_high_water() const noexcept {
         return pin_high_water_.load(std::memory_order_relaxed);
     }
@@ -2053,18 +2041,19 @@ private:
     // Frames promised to open no-refuse windows and not yet spent. Raised
     // under a stripe or the whole latch, spent under the whole latch, and
     // given back at a window's end under none (`EndNoRefuseWindow`).
-    std::atomic<std::size_t> window_promised_{0};
+    alignas(64) std::atomic<std::size_t> window_promised_{0};
     // Atomic, as `pin_high_water_` and `dirty_gens_` are: a stripe holder
-    // moves them beside the holders of other stripes.
+    // moves them beside the holders of other stripes. Moved by a debug build
+    // alone, for the ceiling (`CountPin`).
     std::atomic<std::size_t> live_pins_{0};
     // The source of every `Frame::dirty_gen` (AT-S8 step 1b): each mark
     // takes the next value, whichever stripe its holder has.
-    std::atomic<std::uint32_t> dirty_gens_{0};
+    alignas(64) std::atomic<std::uint32_t> dirty_gens_{0};
     // `kPinCeiling` scaled by how many threads may pin this store at once
     // (`SetLatchArmed`). One operation's bound times the operations in
     // flight; unscaled it is the per-operation number and the assert below
     // fires on correct traffic the moment two threads pin together.
-    std::size_t pin_ceiling_ = kPinCeiling;
+    alignas(64) std::size_t pin_ceiling_ = kPinCeiling;
     // What open `PinAllowance`s add to it, under the structure latch.
     std::size_t pin_allowance_ = 0;
     std::atomic<std::size_t> pin_high_water_{0};
@@ -2140,7 +2129,24 @@ private:
         void Add(std::uint64_t n = 1) noexcept { value.fetch_add(n, std::memory_order_relaxed); }
         std::uint64_t Load() const noexcept { return value.load(std::memory_order_relaxed); }
     };
-    Counter hits_, misses_, reclaimed_inline_, reclaimed_background_, batches_inline_,
+    // Every fetch on every core counts a hit, so each core has its own line:
+    // 64 is `kMaxCores` (superblock.hpp, which this layer does not include).
+    struct HitCounter {
+        struct alignas(64) Cell {
+            std::atomic<std::uint64_t> value{0};
+        };
+        std::array<Cell, 64> cells;
+        void Add() noexcept {
+            cells[CurrentCore() % cells.size()].value.fetch_add(1, std::memory_order_relaxed);
+        }
+        std::uint64_t Load() const noexcept {
+            std::uint64_t sum = 0;
+            for (const Cell& c : cells) sum += c.value.load(std::memory_order_relaxed);
+            return sum;
+        }
+    };
+    HitCounter hits_;
+    Counter misses_, reclaimed_inline_, reclaimed_background_, batches_inline_,
         batches_background_, batches_partial_, batch_steps_, batch_steps_background_,
         dirty_queued_, dirty_drained_, refused_, would_wait_, ahead_asked_, fetch_images_logged_,
         fetch_image_bytes_logged_, hinted_, hinted_used_, hinted_untouched_;

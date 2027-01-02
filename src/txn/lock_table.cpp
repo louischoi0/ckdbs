@@ -77,7 +77,7 @@ LockTable::LockTable(std::uint32_t core_count, std::size_t max_locks_per_txn)
         wait_latch_ = std::make_unique<Latch>(LatchKind::kLockWaitFor);
         latches_.reserve(partitions_.size());
         for (std::size_t i = 0; i < partitions_.size(); ++i) {
-            latches_.push_back(std::make_unique<Latch>(LatchKind::kLockPartition));
+            latches_.push_back(std::make_unique<PartitionLatch>(LatchKind::kLockPartition));
             partitions_[i].latch = latches_.back().get();
         }
     }
@@ -561,6 +561,7 @@ void LockTable::DropWake(const LockKey& key, const std::shared_ptr<LockWaitSlot>
 
 void LockTable::ReleaseHeld(std::uint64_t txn, const LockHoldings::Held& held) {
     bool removed_holder = false;
+    bool waited_on = false;
     {
         Partition& part = PartitionFor(held.key);
         LatchGuard guard(part.latch);
@@ -572,6 +573,7 @@ void LockTable::ReleaseHeld(std::uint64_t txn, const LockHoldings::Held& held) {
                     break;
                 }
             }
+            waited_on = !e->waiters.empty();
             EraseIfIdle(part, e);
         }
     }
@@ -588,8 +590,11 @@ void LockTable::ReleaseHeld(std::uint64_t txn, const LockHoldings::Held& held) {
     // same partition latch rather than inside the one above: a wake is
     // a store nobody is waiting on synchronously, and keeping it out of
     // the release's own critical section keeps that section the length
-    // of a vector erase.
-    if (removed_holder) WakeWaiters(held.key);
+    // of a vector erase. **Only where the erase saw a waiter**: one that
+    // registers after that hold read the unit without this holder, so it
+    // has nothing of this release to hear of - and on a relation every core
+    // writes, this is one acquisition of its one partition fewer a release.
+    if (removed_holder && waited_on) WakeWaiters(held.key);
 }
 
 void LockTable::ReleaseOne(std::uint64_t txn, const LockKey& key, LockMode mode,

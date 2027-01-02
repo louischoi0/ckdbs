@@ -22351,8 +22351,16 @@ StatusOr<bool> CommandDispatcher::BorrowChain(const WriteScope& scope,
     // and which now writes it is a first writer all the same (CI §3.5 A3).
     const bool first_intention = !holdings.HoldsCovering(relation, intention);
     txn::LockWake wake;
-    auto rel = locks_->TryAcquire(id, relation, intention, holdings, blocker, PrimedWake(wake));
-    NoteCarriedWake(rel, wake);
+    // **Asked of the table once a transaction**: only the transaction gives
+    // its own hold back, so a covering one in its ledger is the grant, and the
+    // re-ask would take the relation's one partition latch - every core's
+    // writers of the relation take it - to be told so. Except with a carried
+    // wake to settle, which only an ask does.
+    StatusOr<bool> rel = true;
+    if (first_intention || carried_wake_.has_value()) {
+        rel = locks_->TryAcquire(id, relation, intention, holdings, blocker, PrimedWake(wake));
+        NoteCarriedWake(rel, wake);
+    }
     if (!rel.ok()) return RefuseLockCap(rel.status());
     if (!rel.value()) {
         if (wake.slot != nullptr) {

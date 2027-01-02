@@ -971,64 +971,47 @@ never reissued to a real transaction. The field was added in superblock
 format version **9** and lives past the WAL anchor table
 (`kNextTrxIdOffset`); ids are handed out a block at a time
 (`txn::TrxIdSequence`, `kTrxIdBlockSize = 4096` `[PROPOSED]`), so a crash
-burns the block's remainder, and the durable lead's - ids are unique and
-monotonic per core, never gapless. Exhaustion of the 48-bit space is
-reported `OutOfRange` and never wrapped, exactly as the row-id sequence does.
-The superblock is unlogged, so a crash between raising the ceiling and the
-page reaching the platter reissues the block; that is the exposure
-`keystoneid-k0-findings.md` records for row ids, and it closes the same way,
-with recovery. This mirrors PostgreSQL's `FrozenTransactionId`, which is what
-`kBootstrapXid`'s own comment says.
+burns what is left of each core's block - ids are unique and monotonic per
+core, never gapless. Exhaustion of the 48-bit space is reported `OutOfRange`
+and never wrapped, exactly as the row-id sequence does. This mirrors
+PostgreSQL's `FrozenTransactionId`, which is what `kBootstrapXid`'s own
+comment says.
 
-**Every core cuts its window from the instance's one carve point, and the
-ceiling is kept durable ahead of it** (`txn/trx_id.hpp`). A served instance
-has one `txn::TrxIdLead` under the superblock latch: `[carve, durable)` is a
-run of ids whose ceiling is already on the platter and that no core has
-taken. A core whose window is spent cuts the next `kTrxIdBlockSize` from it -
-a latch and an addition, no write and no sync - so two cores cutting at once
-get disjoint windows, and the cores' cursors stay within a few windows of
-each other. **A window is never larger for the device's sake**: the
-commit-order floor is the minimum of those cursors (§4.1), and a core holding
-a larger block would hold every other core's commits in the commit window
-until its cursor left it. What is sized to the device's sync is the ceiling's
-distance.
+**Every core cuts its window from the one ceiling in the instance's
+superblock** (`txn/trx_id.hpp`): a core whose window is spent reads and
+raises the ceiling by `kTrxIdBlockSize` in one step under the superblock
+latch, so two cores cutting at once get disjoint windows. **The raise is in
+memory: no write and no sync is made for an id.** A window is not larger than
+that because the commit-order floor is the minimum of the cores' cursors
+(§4.1), and a core holding a larger block would hold every other core's
+commits in the commit window until its cursor left it. The row-id sequence
+keeps no per-core block (`heap-and-tuple.md` §4.1a).
 
-**Core 0's `system`-group tick maintains the lead for every core**
-(`TrxIdSequence::MaintainLead`). Once less than a second of the instance's
-rate of taking windows is left, or one window, it raises the superblock's
-ceiling to four seconds of that rate above the carve point (between
-`kTrxIdLeadFloor`, 65,536 ids, and `kMaxTrxIdLead`, 2^22), writes page 0 and
-asks the data-sync thread for the sync (`txn::StagedCeilingPersist`,
-`Expeditor::StageTrxIdCeiling`). **The raise is room only once that sync is
-done**, so no id is issued above a ceiling that is not durable - a mount
-refuses a log naming an id above it. One raise is in flight at a time, and a
-failed sync frees no id.
+**No id a durable byte carries is issued again after a crash.** The mount
+raises the ceiling above every id the log names, and makes the raise durable,
+before it builds a sequence and before its completion checkpoint publishes an
+anchor (`wal::ComputeHighWaterRepair`,
+`Expeditor::Open`; a standby's replay does the same at its restart point).
+That covers every id together with the ceiling page 0 holds:
 
-**A core that finds no room persists the ceiling itself**, on its `BEGIN`'s
-path (`Expeditor::PersistTrxIdCeiling`: page 0 encoded under the latch,
-written through `WriteBack`'s claim, the data file synced): the instance's
-first id where it comes before the first tick, or a window that outran a
-raise whose sync was still in flight. **A raise that loses that way doubles
-the lead** for the rest of the run, to eight times: every later raise is that
-much further and that much earlier. A crash burns what is left of the lead
-and of each core's window; ids are unique and monotonic per core, never
-gapless.
+- an anchor's encode takes the ceiling and the redo start in one hold of the
+  superblock latch, so an id at or above the encoded ceiling was carved after
+  it, and every record of it is above the redo start the mount scans from. A
+  backup's start is a durable anchor's redo start and its page 0 is copied
+  after it, so a restore is the same case;
+- an id whose records never reached the disk is in no data page either (WAL
+  before data). It left no trace, and a later transaction may carry it.
 
-**A sequence never handed the lead** - an in-process rig's, the simulator's -
-carves a block at a time from the ceiling (`Carve`, and the early carve of
-`CarveAheadIfLow`, whose sync is the data-sync thread's where one is given).
-A block so carved above a lead is never cut by it: the lead's next raise
-finds a ceiling it did not leave, gives up the room it has and starts again
-above the block. The row-id sequence keeps no per-core block
-(`heap-and-tuple.md` §4.1a).
+It rests on the mount scanning the log to its durable end.
+`tests/trx_id_ceiling_crash_rig_test.cpp` pins it at the mount, and every
+crash the simulator makes runs it.
 
 **An idle core burns its window** (AN-R13): `TransactionManager::MaybeBurnIdleBlock`,
 on each core's periodic tick (core 0's rides `Expeditor`'s, a peer's its
 drain tick), takes a fresh window when the core has issued nothing
 since its last tick, the instance's floor is waiting on its issue cursor,
 and the window has grown past `kBurnWindowThreshold`, so an idle core stops
-holding the floor. With a lead the fresh window is a cut from durable room
-and costs no write. **What it costs, measured** (FD-S1, `bench/v3.5.3/results-fd-s1-v3.5.3-99-gedbfd3066.md`): under
+holding the floor. **What it costs, measured** (FD-S1, `bench/v3.5.3/results-fd-s1-v3.5.3-99-gedbfd3066.md`): under
 eight cores of update load a busy core installs 38 to 97 windows of 4,096
 ids in 50 s, and a core the placer leaves idle burns its window each tick
 it pins the floor - 39 to 56 burns, about 4,500 ids a second, some 2,000

@@ -245,10 +245,7 @@ TEST(ContentionCountersTest, APageLatchWaitCountsItsSpinTurns) {
 TEST(ContentionCountersTest, ACarveCountsAndKeepsItsLengthAndWaitsOnTheSuperblockLatch) {
     SuperBlock superblock = SuperBlock::CreateFresh(/*now_unix_seconds=*/1);
     Latch latch(LatchKind::kSuperblock);
-    txn::TrxIdSequence sequence(superblock, [] {
-        std::this_thread::sleep_for(2ms);  // a persist that takes a while
-        return Status::OK();
-    });
+    txn::TrxIdSequence sequence(superblock);
     sequence.SetLatch(&latch);
 
     const Contention::Snapshot before = Contention::Read();
@@ -259,8 +256,8 @@ TEST(ContentionCountersTest, ACarveCountsAndKeepsItsLengthAndWaitsOnTheSuperbloc
     const Contention::Snapshot after = Contention::Read();
     EXPECT_EQ(after.of(Tally::kCarves) - before.of(Tally::kCarves), 1u);
     EXPECT_GE(after.waits_of(LatchKind::kSuperblock) - before.waits_of(LatchKind::kSuperblock), 1u);
-    // The carve waited for the latch and slept in its persist.
-    EXPECT_GE(after.of(Longest::kCarveNs), 2'000'000u);
+    // The carve's length is its wait for the latch.
+    EXPECT_GT(after.of(Longest::kCarveNs), 0u);
 }
 
 TEST(ContentionCountersTest, ACheckpointRunCountsAndKeepsItsLength) {

@@ -185,8 +185,7 @@ Status McInstance::Boot(std::uint32_t cores) {
         }
         config.checkpoint_interval_ns = options_.checkpoint_interval_ns;
         config.wal_drain_interval_ns = options_.wal_drain_interval_ns;
-        config.trx_id_ceiling = {&boot_->superblock, &superblock_latch_,
-                                 [this] { return PersistSuperBlock(); }};
+        config.trx_id_ceiling = {&boot_->superblock, &superblock_latch_};
         // A turn never waits: the driver owns the thread.
         config.scheduler.max_idle_block_ms = 0;
         auto core = server::CoreRuntime::Open(config, *page_device_, clock_, /*log=*/nullptr);
@@ -286,7 +285,7 @@ Status McInstance::PersistSuperBlock() {
         if (!page.ok()) return page.status();
         boot_->superblock.Encode(page.value().bytes());
     }
-    return store_->PersistPage(server::kSuperBlockPageId);
+    return store_->Sync();
 }
 
 void McInstance::TearDown() {

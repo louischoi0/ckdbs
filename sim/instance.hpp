@@ -402,10 +402,10 @@ private:
     // and Reboot().
     Status Boot();
 
-    // The TrxIdSequence persist callback (Expeditor::PersistSuperBlock's
-    // shape): encode the superblock into page 0 and sync the store.
+    // The mount's raise of the transaction-id ceiling made durable
+    // (`Expeditor::PersistSuperBlock`'s shape): encode the superblock into
+    // page 0 and sync the store.
     Status PersistSuperBlock();
-
 
     // Reverse construction order, no I/O.
     void TearDown();

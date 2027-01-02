@@ -1,0 +1,3 @@
+301 _vidx=1 _lens=300,300,300,301,900,900,10,16,17,2000,9000 _round=5 _workers=3 _readers=1 _ddl=0 buffer_pool_frames=2048
+302 _vidx=1 _lens=300,300,300,10,900,2000 _keys=40 _power=1 _round=2 _workers=3 _readers=0 buffer_pool_frames=2048
+305 _vidx=1 _lens=300,300,300,10,16 _keys=40 _round=5 _workers=4 _readers=2 buffer_pool_frames=1024 index_purge_driver=on

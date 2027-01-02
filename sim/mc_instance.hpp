@@ -227,9 +227,8 @@ private:
     Status Boot(std::uint32_t cores);
     void TearDown();
     void TearDownWithoutPower();
-    // The carve's persist, as `Expeditor::PersistTrxIdCeiling` and the
-    // two-core rig make it: the encode under the superblock latch, page 0
-    // alone persisted outside it.
+    // The mount's raise of the transaction-id ceiling made durable, as
+    // `Expeditor::PersistSuperBlock` does it.
     Status PersistSuperBlock();
 
     McOptions options_{};

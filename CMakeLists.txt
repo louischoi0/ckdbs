@@ -100,7 +100,6 @@ add_library(kds
     src/storage/ring_disk_queue.cpp
     src/storage/device_page_store.cpp
     src/storage/dirty_table_collector.cpp
-    src/storage/page_mgr/page_mgr.cpp
     src/server/superblock.cpp
     src/server/superblock_checkpoint_anchor.cpp
     src/server/page_reclaim.cpp

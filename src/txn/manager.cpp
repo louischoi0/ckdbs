@@ -772,9 +772,8 @@ TransactionManager::BurnOutcome TransactionManager::MaybeBurnIdleBlock() {
     // cursor leaves the gate open on exactly the instance it was built
     // for: with the commits stopped
     // nothing ever calls `Reclaim()`, `window_size()` never falls, and every
-    // idle core that pins burns again on its next tick - a superblock carve
-    // and a sync per tick, for the life of the process, on an instance
-    // doing nothing.
+    // idle core that pins burns again on its next tick - a window of ids
+    // per tick, for the life of the process, on an instance doing nothing.
     // Reclaiming here is what makes the mechanism terminate: each burn puts
     // one core's cursor above every id ever issued, so after at most one
     // burn per attached core the candidate passes the whole window, the

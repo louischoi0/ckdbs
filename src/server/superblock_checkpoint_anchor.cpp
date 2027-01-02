@@ -61,7 +61,7 @@ wal::Lsn SuperBlockCheckpointAnchor::CoresBound(std::uint32_t publishing_core) c
     for (std::uint32_t core = 0; core < superblock_.core_count(); ++core) {
         if (core == publishing_core) continue;  // its term is its own begin record
         const wal::Lsn begin = per_core_[core].checkpoint_lsn;
-        const wal::Lsn word = txn_floor_[core].load(std::memory_order_acquire);
+        const wal::Lsn word = txn_floor_[core].lsn.load(std::memory_order_acquire);
         bound = std::min(bound, std::max(begin, word));
     }
     return bound;

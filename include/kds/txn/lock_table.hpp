@@ -976,7 +976,12 @@ private:
         std::vector<Tenant> waiters;
     };
 
-    struct Partition {
+    // A line each: two cores under two partitions' latches write neither
+    // the other's latch nor its vector header.
+    struct alignas(64) PartitionLatch : Latch {
+        using Latch::Latch;
+    };
+    struct alignas(64) Partition {
         Latch* latch = nullptr;  // Null at `cores = 1`; owned by `latches_`.
         std::vector<Entry> entries;
     };
@@ -1049,7 +1054,7 @@ private:
     HolderProgress progress_;
 
     std::vector<Partition> partitions_;
-    std::vector<std::unique_ptr<Latch>> latches_;
+    std::vector<std::unique_ptr<PartitionLatch>> latches_;
     std::size_t max_locks_per_txn_;
     std::vector<std::atomic<std::uint64_t>> fence_counters_;
     // Borrowed; null at `cores = 1` and before `SetWakeRegistry`.

@@ -425,7 +425,7 @@ TEST_F(WalManagerTest, EnsureDurableSyncsUpToARecordAndIsThenFree) {
     ASSERT_TRUE(page_lsn.ok());
     ASSERT_TRUE(wal->Append(HeapInsert(1, 43), Pattern(kPayloadSize, 4)).ok());
 
-    // This is what BufferPool::Flush will call before writing page 42.
+    // This is what a writeback calls before writing page 42.
     EXPECT_FALSE(wal->IsDurable(page_lsn.value()));
     ASSERT_TRUE(wal->EnsureDurable(page_lsn.value()).ok());
     EXPECT_TRUE(wal->IsDurable(page_lsn.value()));
