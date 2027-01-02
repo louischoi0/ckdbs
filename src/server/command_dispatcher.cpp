@@ -18809,6 +18809,9 @@ public:
             }
         }
 
+        if (collection_ != nullptr) {
+            if (Status s = collection_->sub_chains.ChargeRow(); !s.ok()) return s;
+        }
         if (Status s = DecodeWhereColumns(); !s.ok()) return s;
         // Checked at the first row, as a SELECT's step is (BT-R5): an
         // empty relation refuses nothing.
@@ -18819,7 +18822,7 @@ public:
         // A collected target matched in the collection pass, and its WHERE
         // is not evaluated again.
         if (targets != nullptr) return std::optional<Row>{row};
-        auto matched = MatchesWhere();
+        auto matched = MatchesWhere(row.id);
         if (!matched.ok()) return matched.status();
         if (matched.value()) return std::optional<Row>{row};
 
@@ -18849,7 +18852,7 @@ public:
         if (!resolved.ok()) return resolved.status();
         if (resolved.value() != txn::Visibility::kVisible) return std::optional<Row>{};
         if (Status s = DecodeWhereColumns(); !s.ok()) return s;
-        matched = MatchesWhere();
+        matched = MatchesWhere(row.id);
         if (!matched.ok()) return matched.status();
         if (!matched.value()) return std::optional<Row>{};
         row.through_undo = true;
@@ -18925,23 +18928,22 @@ public:
     // (`rules.md` §3's page latch row). A resume carries its targets and
     // does not collect again. False when the pass collected nothing, and
     // the statement then writes nothing.
+    //
+    // **And under no shared leaf either**: a subquery runs for as long as it
+    // reads, and may read the leaf to the left of the one in hand (`rules.md`
+    // §3). So a leaf's rows are judged under its hold by the conjuncts that
+    // read no subquery (`MatchesWhere`), the walk pauses between two leaves,
+    // and the rows set aside are asked the rest with nothing held. One budget
+    // pays for the whole pass.
     StatusOr<bool> CollectTargets() {
         if (targets != nullptr || predicates_.sub_chains.empty()) return true;
-        auto collected = std::make_shared<std::unordered_set<std::uint64_t>>();
-        Status pass = d_.VisitRelation(
-            ta_, storage::PageAccess::kRead,
-            [&](PageId, heap::PageView& page,
-                std::uint16_t slot) -> StatusOr<storage::VisitControl> {
-                auto qualified = Qualify(page, slot);
-                if (!qualified.ok()) return qualified.status();
-                if (qualified.value().has_value()) collected->insert(qualified.value()->id);
-                return storage::VisitControl::kContinue;
-            },
-            /*cursor=*/nullptr);
-        if (!pass.ok()) return pass;
-        if (collected->empty()) return false;
-        targets = std::move(collected);
-        return true;
+        Collection collection{{d_.catalog_, d_.page_store_, schemas_, predicates_, d_.budget_,
+                               &snapshot_},
+                              {}};
+        collection_ = &collection;
+        auto any = Collect(collection);
+        collection_ = nullptr;
+        return any;
     }
 
     // **A list on the tuple key** (CU-S3; `exec::WriteKeySetOf`):
@@ -19622,9 +19624,63 @@ private:
         return s;
     }
 
-    StatusOr<bool> MatchesWhere() {
-        return exec::EvaluateConjuncts(d_.catalog_, d_.page_store_, schemas_, predicates_, frame,
-                                       /*stats=*/nullptr, d_.budget_, &snapshot_, first_leaf_);
+    // Whether the version in `frame` passes the WHERE. One holding a subquery
+    // is asked only by the collection pass - no arm takes it, and the walk
+    // after the pass asks `targets` - and there a version that passes the
+    // rest is set aside and answered no.
+    StatusOr<bool> MatchesWhere(std::uint64_t id) {
+        auto matched = exec::EvaluateConjuncts(schemas_, predicates_, frame, first_leaf_);
+        if (predicates_.sub_chains.empty() || !matched.ok() || !matched.value()) return matched;
+        if (collection_ == nullptr) {
+            return Status::Corruption("a WHERE holding a subquery was asked outside its "
+                                      "collection pass");
+        }
+        const auto slots = frame.SlotsFor(0);
+        collection_->waiting.push_back({id, {slots.begin(), slots.end()}});
+        return false;
+    }
+
+    // What one collection pass keeps (`CollectTargets`): the sub-chains'
+    // evaluator, and the versions of the leaf in hand that wait for it - two
+    // of one row where its snapshot's version is asked too (F4).
+    struct Collection {
+        struct Waiting {
+            std::uint64_t id = 0;
+            std::vector<parser::AstValue> columns;
+        };
+        exec::StepSubChains sub_chains;
+        std::vector<Waiting> waiting;
+    };
+
+    StatusOr<bool> Collect(Collection& collection) {
+        auto collected = std::make_shared<std::unordered_set<std::uint64_t>>();
+        WalkCursor at;
+        WalkSlice leaf{.leaves = 1};
+        do {
+            leaf.walked = 0;
+            leaf.paused = false;
+            Status pass = d_.VisitRelation(
+                ta_, storage::PageAccess::kRead,
+                [&](PageId, heap::PageView& page,
+                    std::uint16_t slot) -> StatusOr<storage::VisitControl> {
+                    auto judged = Qualify(page, slot);
+                    if (!judged.ok()) return judged.status();
+                    return storage::VisitControl::kContinue;
+                },
+                &at, /*bound=*/nullptr, &leaf);
+            if (!pass.ok()) return pass;
+            for (Collection::Waiting& version : collection.waiting) {
+                if (collected->contains(version.id)) continue;
+                std::ranges::move(version.columns, frame.SlotsFor(0).begin());
+                auto matched = collection.sub_chains.Match(frame);
+                if (!matched.ok()) return matched.status();
+                if (matched.value()) collected->insert(version.id);
+            }
+            collection.waiting.clear();
+        } while (leaf.paused);
+        if (collected->empty()) return false;
+        targets = std::move(collected);
+        return true;
     }
 
     // **Whether the snapshot's version decides a row whose head failed the
@@ -19797,6 +19853,7 @@ private:
     // none, and for one declined.
     const exec::ArmPin* pin_ = nullptr;
     bool pin_declined_ = false;
+    Collection* collection_ = nullptr;  // set while `CollectTargets` runs
 };
 
 DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, WriteScope& scope,
