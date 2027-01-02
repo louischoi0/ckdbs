@@ -459,6 +459,31 @@ TEST_F(EvictionTest, TheDrainWritesQueuedDirtCleanAndTheNextSweepReclaims) {
     EXPECT_EQ(empty.value(), 0u);
 }
 
+// A writeback tick's slice writes its bound and leaves the rest queued, and
+// says so until the queue is written (AUDIT_001 20-3).
+TEST_F(EvictionTest, AWritebackSliceWritesItsBoundAndLeavesTheRestQueued) {
+    for (int i = 0; i < 10; ++i) {
+        auto created = store_->CreateNew();
+        ASSERT_TRUE(created.ok());
+        FormatPage(created.value().second.bytes(), PageType::kHeap);
+    }
+    EXPECT_EQ(store_->EvictColdFrames(16), 0u);
+    const std::size_t dirty = store_->DirtyPageIds().size();
+    ASSERT_GE(dirty, 10u);
+
+    auto more = store_->WritebackSlice(4);
+    ASSERT_TRUE(more.ok()) << more.status().message();
+    EXPECT_TRUE(more.value());
+    EXPECT_EQ(store_->DirtyPageIds().size(), dirty - 4);
+    std::size_t slices = 1;
+    while (more.value()) {
+        more = store_->WritebackSlice(4);
+        ASSERT_TRUE(more.ok()) << more.status().message();
+        ASSERT_LE(++slices, dirty / 4 + 1);
+    }
+    EXPECT_TRUE(store_->DirtyPageIds().empty()) << "every queued page was still written";
+}
+
 // A drain's run that another core cuts short at its third page writes the
 // two-page prefix it copied, and only those bytes (the audit's G23): the
 // buffer was the uncut run's, which every device refuses for its length,

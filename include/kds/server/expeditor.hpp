@@ -1103,6 +1103,10 @@ private:
     // And its emptied var-heap pages (`storage/varheap_reuse.hpp`), which the
     // store hands to every release and append.
     std::optional<varheap::PageReuse> varheap_reuse_;
+    // Core 0's background writeback: one slice, and the next after an
+    // iteration of the reactor's other work while the queue holds more.
+    void WritebackTick(sched::Scheduler& scheduler);
+    bool writeback_slice_armed_ = false;
     // Core 0's tick over the two, which arms its own next one.
     void ArmOwedRelease(sched::Scheduler& scheduler, sched::MonoTimeNs after);
     void OwedReleaseTick(sched::Scheduler& scheduler);

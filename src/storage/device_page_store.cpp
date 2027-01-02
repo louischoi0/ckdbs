@@ -2646,9 +2646,12 @@ StatusOr<std::size_t> DevicePageStore::DrainForPressure() {
     return DrainDirtyEvictionQueue(HeldFrames::kSkip);
 }
 
-StatusOr<std::size_t> DevicePageStore::DrainDirtyEvictionQueue(HeldFrames held) {
+StatusOr<std::size_t> DevicePageStore::DrainDirtyEvictionQueue(HeldFrames held,
+                                                               std::size_t* budget) {
     assert(held != HeldFrames::kWait && "a drain owes no barrier and never waits");
-    const std::vector<PageId> queued = TakeDirtyEvictionQueue();
+    const std::vector<PageId> queued =
+        budget != nullptr ? TakeDirtyEvictionQueue(*budget) : TakeDirtyEvictionQueue();
+    if (budget != nullptr) *budget -= queued.size();
     if (queued.empty()) return std::size_t{0};
     auto written = WriteBack(queued, held);
     if (!written.ok() || written.value() == 0) return written;
@@ -2663,7 +2666,7 @@ StatusOr<std::size_t> DevicePageStore::DrainDirtyEvictionQueue(HeldFrames held) 
     return written;
 }
 
-std::size_t DevicePageStore::MaintainFreeReserve() {
+std::size_t DevicePageStore::MaintainFreeReserve(std::size_t* budget) {
     if (capacity_ == 0) return 0;
     const std::size_t low = std::max<std::size_t>(capacity_ / 16, 1);
     const std::size_t high = std::max<std::size_t>(capacity_ / 8, low);
@@ -2681,7 +2684,7 @@ std::size_t DevicePageStore::MaintainFreeReserve() {
     ReclaimWalk walk;
     // One deficit's worth per call at most: peers faulting meanwhile can take
     // freed slots as fast as batches free them, and the next tick goes on.
-    while (reclaimed_total < high) {
+    while (reclaimed_total < high && (budget == nullptr || *budget != 0)) {
         SweepResult batch;
         std::size_t slots = 0;
         {
@@ -2696,13 +2699,24 @@ std::size_t DevicePageStore::MaintainFreeReserve() {
         batch_steps_background_.Add(batch.steps);
         reclaimed_background_.Add(batch.reclaimed);
         reclaimed_total += batch.reclaimed;
-        auto drained = DrainDirtyEvictionQueue();  // a failure stays dirty, queued again later
+        auto drained =
+            DrainDirtyEvictionQueue(HeldFrames::kSkip, budget);  // a failure stays dirty, queued again later
         const std::size_t cleaned = drained.ok() ? drained.value() : 0;
         if (walk.Done(batch, batch.reclaimed != 0 || cleaned != 0 || batch.progressed, slots)) {
             break;
         }
     }
     return reclaimed_total;
+}
+
+StatusOr<bool> DevicePageStore::WritebackSlice(std::size_t max_pages) {
+    std::size_t left = max_pages;
+    const std::uint64_t before = dirty_drained_.Load();
+    (void)MaintainFreeReserve(&left);
+    if (auto drained = DrainDirtyEvictionQueue(HeldFrames::kSkip, &left); !drained.ok()) {
+        return drained.status();
+    }
+    return left == 0 && dirty_drained_.Load() != before;
 }
 
 Status DevicePageStore::Flush() {
@@ -3713,15 +3727,17 @@ bool DevicePageStore::IsPinnedClassFrame(const Frame& frame) const noexcept {
     return typed_pinned && !IsHeaderless(frame.page_id);
 }
 
-std::vector<PageId> DevicePageStore::TakeDirtyEvictionQueue() {
+std::vector<PageId> DevicePageStore::TakeDirtyEvictionQueue(std::size_t max_pages) {
     // Under the latch because the *writer* is now: `SweepLocked`
-    // pushes an id here while holding it, and a swap racing that push is a
-    // vector reallocating under a reader. Held across the swap only - the
+    // pushes an id here while holding it. Held across the take only - the
     // caller's writeback is device I/O and happens on the returned copy,
     // which is exactly why this hands one back rather than a reference.
     FramesGuard structure(structure_latch());
-    std::vector<PageId> out;
-    out.swap(dirty_eviction_queue_);
+    const auto cut =
+        dirty_eviction_queue_.begin() +
+        static_cast<std::ptrdiff_t>(std::min(max_pages, dirty_eviction_queue_.size()));
+    std::vector<PageId> out(dirty_eviction_queue_.begin(), cut);
+    dirty_eviction_queue_.erase(dirty_eviction_queue_.begin(), cut);
     // Off the queue, so the sweep's next visit may queue one still dirty.
     for (const PageId id : out) {
         if (auto it = frames_.find(id); it != frames_.end()) it->second.queued = false;

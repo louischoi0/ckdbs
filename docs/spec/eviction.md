@@ -256,7 +256,10 @@ One background task for the instance, on core 0:
   inline path is bounded on its own.
 - Drains the dirty queue the sweeps populate (usage==0 dirty frames, each
   queued once), after the watermark loop on every tick. Nothing queues a
-  frame by age.
+  frame by age. **A tick writes at most 256 queued pages, the loop's drains
+  included**; while more are queued the next slice follows after one
+  iteration of the reactor's other work (`WritebackSlice`), so a burst holds
+  core 0's sessions for a slice and not for the queue.
 - **A drain that wrote pages asks the data-sync thread to start them for the
   device** (`DataSyncer::RequestWriteback`, a `sync_file_range` start: no
   wait, no device flush, nothing durable rests on it). It starts every dirty
