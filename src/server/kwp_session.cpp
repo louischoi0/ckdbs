@@ -362,6 +362,7 @@ std::uint32_t PlaceholderCount(std::string_view sql, bool* ends_in_string) {
 // ---- WireResultSink ------------------------------------------------------
 
 Status WireResultSink::Describe(std::vector<wire::FieldDescription> fields) {
+    if (Status s = wire::CheckRowDescription(fields); !s.ok()) return s;
     fields_ = std::move(fields);
     described_ = true;
     return Status::OK();

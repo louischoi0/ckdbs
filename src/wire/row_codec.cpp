@@ -149,6 +149,24 @@ std::vector<FieldDescription> DescribeSchema(const catalog::Schema& schema) {
     return fields;
 }
 
+Status CheckRowDescription(const std::vector<FieldDescription>& fields) {
+    constexpr std::size_t kMost = std::numeric_limits<std::uint16_t>::max();
+    if (fields.size() > kMost) {
+        return Status::InvalidArgument("a result of " + std::to_string(fields.size()) +
+                                       " columns is wider than a row description carries (" +
+                                       std::to_string(kMost) + ")");
+    }
+    for (std::size_t i = 0; i < fields.size(); ++i) {
+        if (fields[i].name.size() <= kMost) continue;
+        return Status::InvalidArgument(
+            "the heading of output column " + std::to_string(i + 1) + " is " +
+            std::to_string(fields[i].name.size()) +
+            " bytes, longer than a row description carries (" + std::to_string(kMost) +
+            "); name the column with AS");
+    }
+    return Status::OK();
+}
+
 void EncodeRowDescription(const std::vector<FieldDescription>& fields,
                           std::vector<std::byte>& out) {
     PutLE(out, static_cast<std::uint32_t>(fields.size()), 2);

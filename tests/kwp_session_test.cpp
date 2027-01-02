@@ -314,6 +314,39 @@ TEST_F(KwpSessionTest, ASelectStarDescribesTheWholeSchema) {
         << "field 0 of every user relation is the Keystone id";
 }
 
+TEST_F(KwpSessionTest, AHeadingPastItsSixteenBitLengthIsRefusedAndAnAliasAnswersIt) {
+    // AUDIT_001 07-5 `[quiet-wrong]`: an unaliased expression is headed by its
+    // source text, and a wrapped length made the rest of the name read as the
+    // description's next fields.
+    Handshake();
+    const std::string expr = "CASE WHEN name = '" + std::string(70'000, 'x') +
+                             "' THEN 1 ELSE 0 END";
+    auto frames = RunStatement("SELECT " + expr + " FROM t");
+    ASSERT_EQ(frames.size(), 1u);
+    ASSERT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kError));
+    auto err = wire::DecodeError(frames[0].payload);
+    ASSERT_TRUE(err.ok());
+    EXPECT_NE(err.value().message.find("name the column with AS"), std::string::npos)
+        << err.value().message;
+    Feed(ClientFrameType::kSync, {});
+
+    frames = RunStatement("SELECT " + expr + " AS hit FROM t");
+    ASSERT_EQ(frames.size(), 3u);
+    auto desc = wire::DecodeRowDescription(frames[0].payload);
+    ASSERT_TRUE(desc.ok()) << desc.status().message();
+    ASSERT_EQ(desc.value().size(), 1u);
+    EXPECT_EQ(desc.value()[0].name, "hit");
+
+    // A RETURNING item is headed the same way, and its refusal takes the
+    // write with it.
+    frames = RunStatement("UPDATE t SET v = 99 WHERE id = 1 RETURNING " + expr);
+    ASSERT_EQ(frames.size(), 1u);
+    EXPECT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kError));
+    Feed(ClientFrameType::kSync, {});
+    frames = RunStatement("SELECT id FROM t WHERE v = 99");
+    EXPECT_TRUE(Only(std::move(frames), ServerFrameType::kRowBatch).empty());
+}
+
 TEST_F(KwpSessionTest, AReorderedJoinStillFlagsTheFromRelationsKey) {
     // CB-S2: `w`'s literal makes it the driver, so `u` runs second - and the
     // flag stays on the FROM relation's tuple key, whatever order ran.
