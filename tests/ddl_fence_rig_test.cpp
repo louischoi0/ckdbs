@@ -1107,6 +1107,26 @@ TEST_F(StaleFactRigTest, AnInsertsSourceIsNotReadThroughAMemoOlderThanItsView) {
     Ok(d0(), "ROLLBACK", &s);
 }
 
+TEST_F(StaleFactRigTest, AConflictArmsSubqueryIsNotReadThroughAMemoOlderThanItsView) {
+    // 31-2's `ON CONFLICT DO UPDATE`: the arm mints its view after the target
+    // is bound, and its SET value's subquery reads `t` through the same memo.
+    IndexedRows();
+    Session s;
+    Ok(d0(), "BEGIN", &s);
+    Ok(d0(), "UPDATE w SET n = 1 WHERE id = 1", &s);
+    AfterHead(row_in_the_new_tree_);
+    const DispatchOutcome out = d0().Dispatch(
+        "INSERT INTO w VALUES (1, 0) ON CONFLICT (id) DO UPDATE SET n = "
+        "(SELECT COUNT(*) FROM t WHERE k = 5)",
+        &s);
+    d0().SetEpochSeamForTest(CommandDispatcher::EpochSeam::kAfterPublish, nullptr);
+    ASSERT_TRUE(landed_);
+    EXPECT_EQ(out.status.code(), StatusCode::kTxnConflict)
+        << "the subquery was read through the replaced tree: " << out.response << "; w holds "
+        << d0().Dispatch("SELECT n FROM w WHERE id = 1", &s).response;
+    Ok(d0(), "ROLLBACK", &s);
+}
+
 TEST_F(StaleFactRigTest, ADropTableOfANameThatMovedBeforeItsGrantIsRefused) {
     // 02-3: the rename lands between the drop's RESTRICT ask and its `X`.
     ParentRows();

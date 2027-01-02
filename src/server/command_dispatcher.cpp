@@ -13114,6 +13114,11 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
         }
     }
 
+    std::vector<const parser::Expr*> arm_subqueries;
+    for (const parser::Assignment& a : written.conflict_assignments) {
+        CollectSubqueries(a.expr.get(), &arm_subqueries);
+    }
+    const bool arm_reads = !arm_subqueries.empty();
     std::uint64_t inserted = 0;
     std::uint64_t updated = 0;
     InsertRowResult first{};
@@ -13219,6 +13224,15 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
             }
             auto snapshot = SnapshotFor(*scope.session);
             if (!snapshot.ok()) return refuse(snapshot.status(), k);
+            // As `InsertSelectRows`: the arm's subqueries are read through the
+            // memo at this view, and `ta` points into it. An arm with none
+            // reads the target alone, which the statement's `IX` keeps as bound.
+            if (arm_reads && !catalog_.MemoIsCurrent()) {
+                return refuse(CatalogMoved(oid, txn::LockMode::kIntentionExclusive,
+                                           "this statement's resolution and its conflict arm's "
+                                           "snapshot"),
+                              k);
+            }
             std::vector<exec::SubqueryResult> subqueries;
             // The statement's context, not one taken per row: two arms of
             // one statement stamp one `NOW()`.

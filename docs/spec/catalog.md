@@ -80,6 +80,9 @@ view newer than the memo sees rows the memo does not know how to find: a
 tree alone, and the statement would read the old one. An `INSERT ...
 SELECT` has bound its target by the time its source's view is minted, so
 there a moved word is a `TxnConflict` and a re-run, nothing being written.
+So is one before the view of an `ON CONFLICT DO UPDATE` arm whose SET value
+holds a subquery; where an earlier row of the statement was written the
+conflict is the answer.
 
 **Inside a statement `Revalidate` alone runs in the DDL, each time right
 after a relation unit's grant - or, for a rename, where the session's
