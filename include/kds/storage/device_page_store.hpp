@@ -1532,8 +1532,14 @@ private:
     // sweep, `InsertFrame`), so the armed miss path calls it with the
     // structure latch released instead of a `find` another core's insert
     // could be rehashing.
+    // `slot` is the caller's reservation, or empty for one taken here.
+    // `hold`, where given, is the released structure latch: taken again for
+    // the publish and left held once the frame is in the table, so the
+    // caller's own acts on it follow under the same hold.
+    class ReservedFrame;
     StatusOr<std::span<std::byte, kPageSize>> FaultIn(PageId page_id, bool mark_dirty,
-                                                      FetchHeat heat);
+                                                      FetchHeat heat, ReservedFrame&& slot,
+                                                      std::unique_lock<FrameTableLatch>* hold);
 
     // Whether the device holds nothing for `page_id` - not addressable, or
     // every byte zero: a page allocated in the map and never written. What
@@ -1664,7 +1670,6 @@ private:
     static PageLatchMode LatchModeFor(PinMode mode) noexcept {
         return mode == PinMode::kShared ? PageLatchMode::kShared : PageLatchMode::kExclusive;
     }
-    class ReservedFrame;
     // Publishes `slot`, which `ReserveFrame` handed this caller and the
     // caller has filled, as `page_id`'s frame. A page already resident wins
     // and `slot` goes back to the free list - except under a create.
@@ -1677,6 +1682,11 @@ private:
     StatusOr<std::span<std::byte, kPageSize>> InsertFrame(PageId page_id, ReservedFrame&& slot,
                                                           bool dirty, Inserting why,
                                                           bool warm = true, bool hinted = false);
+    // Its body, with the structure latch held.
+    StatusOr<std::span<std::byte, kPageSize>> InsertFrameLocked(PageId page_id,
+                                                                ReservedFrame&& slot, bool dirty,
+                                                                Inserting why, bool warm,
+                                                                bool hinted);
     // The two creations' common tail: the slot they reserved before
     // claiming an id, zeroed and published dirty, since a brand-new page
     // exists only in its frame until it is written back.

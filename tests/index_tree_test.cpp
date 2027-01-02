@@ -669,6 +669,27 @@ TEST(IndexTreeTest, AWriteDescentTakesItsLeafExclusiveInOneFetch) {
     ExpectAsEntryReachable(f);
 }
 
+TEST(IndexTreeTest, AnEntryBelowItsLeafsLastOneAsksNoSibling) {
+    // Every entry of a leaf sorts below its sibling's first, so the leaf's
+    // own last entry answers the coverage check.
+    Fixture f;
+    const PageId left = BuildFullLeftLeaf(f);
+    PageId right = kInvalidPageId;
+    {
+        auto ref = f.store.GetForRead(left);
+        ASSERT_TRUE(ref.ok());
+        right = IndexLeafView(ref.value().bytes()).right_sibling();
+    }
+    ASSERT_NE(right, kInvalidPageId);
+    DivideOnFetchStore store(f.store);
+    store.OnFetch(right, /*nth=*/1, [] {});
+
+    auto placed = IndexInsert(store, f.root, f.layout, Key(kKeyA), kTupleKeyNew, {}, /*owner_oid=*/0);
+    ASSERT_TRUE(placed.ok()) << placed.status().message();
+    EXPECT_EQ("", store.watched_modes()) << "the right sibling was fetched";
+    ExpectAsEntryReachable(f);
+}
+
 TEST(IndexTreeTest, ALeafDividedBeforeTheDescentReadsItIsNotWrittenPast) {
     // **The outrun.** The root is read and released before the leaf is
     // asked for, so B's divide can run before A has touched the leaf at all

@@ -840,6 +840,12 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::InsertFrame(
     // `Corruption` instead, which is defence and not the authority.
     AssertOrderBeforeFrames("InsertFrame");
     FramesGuard structure(structure_latch());
+    return InsertFrameLocked(page_id, std::move(reserved), dirty, why, warm, hinted);
+}
+
+StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::InsertFrameLocked(
+    PageId page_id, ReservedFrame&& reserved, bool dirty, Inserting why, bool warm,
+    bool hinted) {
     if (auto resident = frames_.find(page_id); resident != frames_.end()) {
         if (why == Inserting::kCreate) {
             ReturnSlotLocked(std::exchange(reserved.slot_, kNoSlot));
@@ -1216,7 +1222,8 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::Resolve(PageId page_i
         return HitLocked(it->second, mark_dirty, heat);
     }
     if (heat == FetchHeat::kResidentOnly) return Status::NotResident("");
-    return FaultIn(page_id, mark_dirty, heat);
+    return FaultIn(page_id, mark_dirty, heat, ReservedFrame(*this, kNoSlot),
+                   /*hold=*/nullptr);
 }
 
 std::span<std::byte, kPageSize> DevicePageStore::HitLocked(Frame& frame, bool mark_dirty,
@@ -1240,9 +1247,9 @@ void DevicePageStore::ClaimHintLocked(Frame& frame) noexcept {
     hinted_used_.Add();
 }
 
-StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FaultIn(PageId page_id,
-                                                                   bool mark_dirty,
-                                                                   FetchHeat heat) {
+StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FaultIn(
+    PageId page_id, bool mark_dirty, FetchHeat heat, ReservedFrame&& slot,
+    std::unique_lock<FrameTableLatch>* hold) {
     // The free map says this page exists and the device cannot address it:
     // the strongest form of "allocated but never written" (the all-zero
     // case below says when the map runs ahead of the bytes). NotFound for
@@ -1256,9 +1263,11 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FaultIn(PageId page_i
 
     // The slot first, the read into it (BE-R1): the fill in flight counts
     // against the budget from here, and a failed read gives it back.
-    auto reserved = ReserveFrame();
-    if (!reserved.ok()) return reserved.status();
-    ReservedFrame slot(*this, reserved.value());
+    if (slot.slot_ == kNoSlot) {
+        auto reserved = ReserveFrame();
+        if (!reserved.ok()) return reserved.status();
+        slot.slot_ = reserved.value();
+    }
     const std::span<std::byte, kPageSize> bytes = slot.bytes();
     // **A fetch that may be refused asks first without waiting** (DE-Q9,
     // `miss_refusal.hpp`): the walk's own leaf fetch by its access kind, a
@@ -1354,9 +1363,19 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FaultIn(PageId page_i
     if (log_ != nullptr && log_->enabled(LogLevel::kTrace)) {
         log_->Trace("pagestore", "read page=" + std::to_string(page_id) + " from device");
     }
-    return InsertFrame(page_id, std::move(slot), mark_dirty, Inserting::kFault,
-                       /*warm=*/heat == FetchHeat::kWarm || heat == FetchHeat::kHint,
-                       /*hinted=*/heat == FetchHeat::kHint);
+    const bool warm = heat == FetchHeat::kWarm || heat == FetchHeat::kHint;
+    const bool hinted = heat == FetchHeat::kHint;
+    if (hold == nullptr) {
+        return InsertFrame(page_id, std::move(slot), mark_dirty, Inserting::kFault, warm, hinted);
+    }
+    hold->lock();
+    try {
+        return InsertFrameLocked(page_id, std::move(slot), mark_dirty, Inserting::kFault, warm,
+                                 hinted);
+    } catch (...) {
+        hold->unlock();  // `slot` takes the latch to go back
+        throw;
+    }
 }
 
 void DevicePageStore::ReleaseScanSlot(PageId page_id) noexcept {
@@ -3203,6 +3222,16 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FetchAndPin(PageId pa
         }
 
         loading_.insert(page_id);
+        // **A slot already free is taken under this hold**, by the limit
+        // `ReserveFrame` tests; a pool at its limit, a slot array still
+        // growing and a no-refuse window's share are `ReserveFrame`'s.
+        // Nothing here throws: the id is published and unguarded until the
+        // scope below.
+        std::uint32_t ready = kNoSlot;
+        if (!free_slots_.empty() && !(t_fill.store == this && t_fill.window_depth > 0) &&
+            SlotsInUseLocked() + window_promised_.load(std::memory_order_relaxed) < capacity_) {
+            ready = TakeSlotLocked();
+        }
         {
             // Re-takes the latch, erases the id and broadcasts on every way
             // out of this scope - the `return` below, falling off the end,
@@ -3211,16 +3240,22 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FetchAndPin(PageId pa
             // already back; `LoadingGuard` leaves it held for exactly that.
             LoadingGuard published(hold, loading_, loading_done_, page_id);
             hold.unlock();
+            // After `published`, so a slot not used goes back before the
+            // latch is taken again.
+            ReservedFrame slot(*this, ready);
             if (after_fault_published_for_test_) after_fault_published_for_test_(page_id);
-            // The reservation (and its sweep, under holds of its own), the
-            // device read and the checksum verify, all outside this hold.
+            // A reservation that must sweep (under holds of its own), the
+            // device read and the checksum verify, all outside this hold;
+            // the publish takes it again, and the erase and the pin below
+            // are under that same hold.
             // **`FaultIn`, not `Resolve`**: absent under the latch above, and
             // `loading_` excludes every other loader, so no `find` - which
             // would run unlatched over a table another core may be
             // rehashing. A frame inserted meanwhile meets `InsertFrame`'s
             // lost-race arm.
             if (!IsAllocated(page_id)) return NotAllocated(page_id);
-            auto loaded = FaultIn(page_id, /*mark_dirty=*/!for_read, heat);
+            auto loaded =
+                FaultIn(page_id, /*mark_dirty=*/!for_read, heat, std::move(slot), &hold);
             if (!loaded.ok()) return loaded.status();
         }
 

@@ -1690,7 +1690,8 @@ the same kind.
 
 - **The write side checks coverage.** Once the leaf is held exclusive,
   `IndexInsert` asks whether the key still sorts below the right sibling's
-  first entry; if not, the descent **moves right** to that sibling (DK's
+  first entry - which a key below the leaf's own last entry does, with no
+  read of the sibling; if not, the descent **moves right** to that sibling (DK's
   D2: the failed check proved the key at or above its first entry, which
   no removal touches) and asks again under the new hold, up to
   `storage::kMaxLeafHops` hops, then starts over from the root, at most
