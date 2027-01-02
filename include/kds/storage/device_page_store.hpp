@@ -2048,19 +2048,19 @@ private:
     // Frames promised to open no-refuse windows and not yet spent. Raised
     // under a stripe or the whole latch, spent under the whole latch, and
     // given back at a window's end under none (`EndNoRefuseWindow`).
-    std::atomic<std::size_t> window_promised_{0};
+    alignas(64) std::atomic<std::size_t> window_promised_{0};
     // Atomic, as `pin_high_water_` and `dirty_gens_` are: a stripe holder
     // moves them beside the holders of other stripes. Moved by a debug build
     // alone, for the ceiling (`CountPin`).
     std::atomic<std::size_t> live_pins_{0};
     // The source of every `Frame::dirty_gen` (AT-S8 step 1b): each mark
     // takes the next value, whichever stripe its holder has.
-    std::atomic<std::uint32_t> dirty_gens_{0};
+    alignas(64) std::atomic<std::uint32_t> dirty_gens_{0};
     // `kPinCeiling` scaled by how many threads may pin this store at once
     // (`SetLatchArmed`). One operation's bound times the operations in
     // flight; unscaled it is the per-operation number and the assert below
     // fires on correct traffic the moment two threads pin together.
-    std::size_t pin_ceiling_ = kPinCeiling;
+    alignas(64) std::size_t pin_ceiling_ = kPinCeiling;
     // What open `PinAllowance`s add to it, under the structure latch.
     std::size_t pin_allowance_ = 0;
     std::atomic<std::size_t> pin_high_water_{0};

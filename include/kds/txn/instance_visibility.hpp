@@ -276,8 +276,10 @@ struct HeldBound {
 // so the sentinel and the type's own null agree.
 inline constexpr std::uint64_t kNoCommitLsn = 0;
 
-// What one core publishes about itself. Written by its owner, read by all.
-struct CoreVisibilitySlot {
+// What one core publishes about itself. Written by its owner, read by all -
+// so a slot has its lines to itself: every statement stores its own, and every
+// mint walks them all.
+struct alignas(64) CoreVisibilitySlot {
     // The oldest snapshot LSN live on this core - over its live
     // transactions' views and its leased readers - or `kUnboundedBound`
     // with none. The instance horizon is the minimum of these.
@@ -749,11 +751,9 @@ private:
     std::array<std::unique_ptr<CoreInFlightTable>, server::kMaxCores> in_flight_owned_{};
     std::array<std::atomic<const CoreInFlightTable*>, server::kMaxCores> in_flight_{};
 
-    // How many cores report an unresolved transaction, maintained by
-    // `PublishOldestUnresolved` alone: only the owning core writes a slot,
-    // so the transition it observes is its own and the count cannot race
-    // itself. `AnyUnresolved` is the reader.
-    std::atomic<std::uint32_t> cores_with_unresolved_{0};
+    // **The words below are laid out by who writes them how often**: every
+    // statement on every core reads the first group, and a commit writes the
+    // others, so they share no line.
 
     // Open DDL transactions across every core (`AnyDdlOpen`), and how many
     // have ever opened (`DdlGeneration`).
@@ -766,7 +766,18 @@ private:
     // Monotone: a core never detaches.
     std::atomic<std::uint32_t> slots_in_use_{0};
 
-    mutable Latch window_latch_storage_{LatchKind::kWindow};
+    // Read for every row whose writer is recent; moved by a pass alone.
+    std::atomic<std::uint64_t> floor_{0};
+    // `reclaim_skip_ids` (`HorizonReclaim`); 0 runs every pass.
+    std::atomic<std::uint64_t> horizon_reclaim_gap_{0};
+
+    // How many cores report an unresolved transaction, maintained by
+    // `PublishOldestUnresolved` alone: only the owning core writes a slot,
+    // so the transition it observes is its own and the count cannot race
+    // itself. `AnyUnresolved` is the reader.
+    alignas(64) std::atomic<std::uint32_t> cores_with_unresolved_{0};
+
+    alignas(64) mutable Latch window_latch_storage_{LatchKind::kWindow};
     // Armed above one core only (BP-H2; census in workorder-bp section 7).
     Latch* const window_latch_;
     std::unordered_map<std::uint64_t, std::uint64_t> window_;
@@ -777,15 +788,12 @@ private:
     // commit.
     std::size_t reclaim_at_ = kReclaimFloor;
 
-    std::atomic<std::uint64_t> floor_{0};
-    // `reclaim_skip_ids` (`HorizonReclaim`); 0 runs every pass.
-    std::atomic<std::uint64_t> horizon_reclaim_gap_{0};
     // `CommitCeiling()`. Monotone: a commit LSN is assigned from one
     // stream under one latch, so a later publication never carries an
     // earlier LSN - but the max is taken rather than assumed, because
     // "assigned in order" and "published in order" are the two things
     // AN-Q3 says not to conflate. Written under the window latch only.
-    std::atomic<std::uint64_t> commit_ceiling_{0};
+    alignas(64) std::atomic<std::uint64_t> commit_ceiling_{0};
 
     // Borrowed; null at `cores = 1` and before `SetWakeRegistry`.
     const sched::WakeRegistry* wake_ = nullptr;

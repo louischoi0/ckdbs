@@ -195,7 +195,7 @@ public:
     // WAL-AI-001's words, one a core (`wal::CheckpointAnchor`; the header's
     // bound section above). 0 until the core's first transaction ends.
     std::atomic<wal::Lsn>* TxnFloorSlot(std::uint32_t core) noexcept override {
-        return core < kMaxCores ? &txn_floor_[core] : nullptr;
+        return core < kMaxCores ? &txn_floor_[core].lsn : nullptr;
     }
     wal::Lsn CoresBound(std::uint32_t publishing_core) const override;
 
@@ -268,8 +268,12 @@ private:
     std::array<wal::CheckpointAnchorRecord, kMaxCores> per_core_{};
     std::uint64_t published_ = 0;
     // `W_c`, stored by core `c`'s `TransactionManager` alone (release), read
-    // by any core's run (acquire) in `CoresBound`.
-    std::array<std::atomic<wal::Lsn>, kMaxCores> txn_floor_{};
+    // by any core's run (acquire) in `CoresBound`. A line each: every commit
+    // and abort stores its core's.
+    struct alignas(64) FloorWord {
+        std::atomic<wal::Lsn> lsn{0};
+    };
+    std::array<FloorWord, kMaxCores> txn_floor_{};
     static_assert(kMaxCores == 64, "the published mask is one bit per core");
 };
 

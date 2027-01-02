@@ -77,7 +77,7 @@ LockTable::LockTable(std::uint32_t core_count, std::size_t max_locks_per_txn)
         wait_latch_ = std::make_unique<Latch>(LatchKind::kLockWaitFor);
         latches_.reserve(partitions_.size());
         for (std::size_t i = 0; i < partitions_.size(); ++i) {
-            latches_.push_back(std::make_unique<Latch>(LatchKind::kLockPartition));
+            latches_.push_back(std::make_unique<PartitionLatch>(LatchKind::kLockPartition));
             partitions_[i].latch = latches_.back().get();
         }
     }

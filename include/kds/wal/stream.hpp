@@ -558,10 +558,12 @@ private:
     std::vector<std::byte> ring_;
     std::vector<std::byte> flush_buf_;
     std::atomic<bool> flush_in_flight_{false};
-    std::atomic<std::size_t> ring_used_{0};
-
+    // Stored by every append; the watermarks and flags after them are what
+    // parked commits poll with no latch, so they are a line of their own.
+    alignas(64) std::atomic<std::size_t> ring_used_{0};
     std::atomic<Lsn> append_lsn_{0};
-    std::atomic<Lsn> flushed_lsn_{0};
+
+    alignas(64) std::atomic<Lsn> flushed_lsn_{0};
     std::atomic<Lsn> durable_lsn_{0};
     std::atomic<bool> sealed_{false};
     std::atomic<bool> stopped_{false};
@@ -572,11 +574,11 @@ private:
     // by `Sync` and the writer thread; nothing holding it takes the latch,
     // so the order is latch -> sync_mutex_ -> the device's `segments_mutex_`
     // (`FileLogDevice::Sync` copies its segment records).
-    Latch sync_mutex_{LatchKind::kWalSyncGate};
+    alignas(64) Latch sync_mutex_{LatchKind::kWalSyncGate};
 
     // `latch_` points at `latch_storage_` when shared and is null when not
     // (spin_latch.hpp: a null guard costs one branch and no atomic).
-    Latch latch_storage_{LatchKind::kWalStream};
+    alignas(64) Latch latch_storage_{LatchKind::kWalStream};
     Latch* latch_ = nullptr;
 
     // Preallocated so writing a segment header never allocates.
