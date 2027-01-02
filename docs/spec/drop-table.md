@@ -182,7 +182,12 @@ the relation - `FROM`, `JOIN`, subquery, or the target of an
 `INSERT`/`UPDATE`/`DELETE` - holds a read borrow in `IS` from the bind to
 the end of the statement, and every writer of the relation holds `IX` until
 its transaction decides. So a drop waits for a running statement on the
-relation and for an open writer of it, then runs whole. Background:
+relation and for an open writer of it, then runs whole. **Under the `X` the
+name is resolved again** and DT3's blockers asked again: a grant nobody
+contended re-runs nothing, so a rename finished since the first resolution
+would otherwise have the drop take the relation under its new name. A name
+gone is refused as an absent one is, a name now another relation's
+`TxnConflict`, retryable. Background:
 AO-S6e-b (2026-09) introduced the `X` and the scan borrow; AT-S1 moved the
 borrow to the bind (`workorder-at-m3-uniformity.md` AT-R1).
 

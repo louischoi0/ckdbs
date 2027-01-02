@@ -780,7 +780,10 @@ the text is written before the row and removed after it.
 `CREATE CABIN ON trade(sym)`, `CREATE CABIN ON trade (DATE(ts))`, `CREATE
 CABIN ON trade (state = 'closed' AND amount > 1000)` and the matching `DROP
 CABIN` are the user path; an expression or predicate form takes the
-relation `X` (AQ-Q13). The cabin optimizer's rows carry `origin = auto`,
+relation `X` (AQ-Q13) and compiles its key against the schema as it stands
+under that grant - compiled from an older memo, a key could name a column a
+`DROP COLUMN` had just taken, and the relation's every later fill would be
+refused on it. The cabin optimizer's rows carry `origin = auto`,
 the tag that marks a Cabin the engine may drop on its own judgement.
 **A column Cabin an enabled administrator's plan names is dropped by
 nobody** (CX-Q4 (a); `parser-v2.md` I12): `DROP CABIN ON t(c)` is refused

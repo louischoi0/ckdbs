@@ -134,5 +134,60 @@ TEST_F(LockingReadRigTest, AReadCommittedReadRefusedInItsWindowFailsItsTransacti
     ASSERT_TRUE(StartsWith(Run(1, s, "COMMIT"), "COMMIT"));
 }
 
+TEST_F(LockingReadRigTest, AHoldersRollbackBetweenTheTwoPassesLeavesItsRowUnclaimed) {
+    // H2: the collection pass meets row 2 as the undecided holder wrote it,
+    // v = 10, and the holder takes that back before the claiming pass. The
+    // row is v = 20 in every committed state, so it is no answer - to the
+    // read, to an UPDATE or to a DELETE. Row 1 matches throughout.
+    ASSERT_TRUE(StartsWith(D(0).Dispatch("CREATE TABLE z (id int64, w int64) BTREE").response,
+                           "CREATED"));
+    ASSERT_TRUE(StartsWith(D(0).Dispatch("INSERT INTO z VALUES (1, 10)").response, "INSERTED"));
+    struct Arm {
+        const char* sql;
+        const char* reply;
+    };
+    for (const Arm& arm :
+         {Arm{"SELECT id, v FROM t WHERE v IN (SELECT w FROM z) FOR UPDATE", "id,v\\n1,10"},
+          Arm{"UPDATE t SET v = v WHERE v IN (SELECT w FROM z)", "UPDATED 1"},
+          Arm{"DELETE FROM t WHERE v IN (SELECT w FROM z)", "DELETED 1"},
+          // Correlated, so judged a row at a time.
+          Arm{"SELECT id FROM t WHERE EXISTS (SELECT id FROM z WHERE z.w = t.v) FOR UPDATE",
+              "id\\n1"}}) {
+        Session holder;
+        ASSERT_TRUE(StartsWith(Run(0, holder, "BEGIN"), "BEGIN"));
+        ASSERT_EQ(Run(0, holder, "UPDATE t SET v = 10 WHERE id = 2"), "UPDATED 1");
+        bool landed = false;
+        D(1).SetAfterCollectForTest([&] {
+            landed = true;
+            EXPECT_TRUE(StartsWith(Run(0, holder, "ROLLBACK"), "ROLLBACK"));
+        });
+        Session s;
+        ASSERT_TRUE(StartsWith(Run(1, s, "BEGIN"), "BEGIN"));
+        EXPECT_EQ(Run(1, s, arm.sql), arm.reply) << arm.sql;
+        D(1).SetAfterCollectForTest(nullptr);
+        ASSERT_TRUE(landed) << arm.sql;
+        // Row 2 is claimed by nobody.
+        Session other;
+        EXPECT_EQ(Run(0, other, "UPDATE t SET v = v WHERE id = 2"), "UPDATED 1") << arm.sql;
+        ASSERT_TRUE(StartsWith(Run(1, s, "ROLLBACK"), "ROLLBACK"));
+    }
+}
+
+TEST_F(LockingReadRigTest, ACollectedRowThatMatchesInBothVersionsStaysATarget) {
+    // The other side: row 2's holder leaves the column the WHERE reads as it
+    // was, so the version its rollback restores matches too.
+    ASSERT_TRUE(StartsWith(D(0).Dispatch("CREATE TABLE z (id int64, w int64) BTREE").response,
+                           "CREATED"));
+    ASSERT_TRUE(StartsWith(D(0).Dispatch("INSERT INTO z VALUES (1, 20)").response, "INSERTED"));
+    Session holder;
+    ASSERT_TRUE(StartsWith(Run(0, holder, "BEGIN"), "BEGIN"));
+    ASSERT_EQ(Run(0, holder, "UPDATE t SET v = v WHERE id = 2"), "UPDATED 1");
+    D(1).SetAfterCollectForTest(
+        [&] { EXPECT_TRUE(StartsWith(Run(0, holder, "ROLLBACK"), "ROLLBACK")); });
+    EXPECT_EQ(D(1).Dispatch("DELETE FROM t WHERE v IN (SELECT w FROM z)").response, "DELETED 1");
+    D(1).SetAfterCollectForTest(nullptr);
+    EXPECT_EQ(D(0).Dispatch("SELECT id FROM t").response, "id\\n1\\n3");
+}
+
 }  // namespace
 }  // namespace kds::server

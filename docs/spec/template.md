@@ -209,7 +209,19 @@ durability - `READ WRITE` where the body holds a write or a `SELECT ... FOR
 UPDATE`, else `READ ONLY` (no id, no record; `txn.md` §1) - **runs each
 statement in order** with every `$name` replaced by its argument's literal,
 and **commits**. A body's `SELECT` is read whole before the commit, on the
-call's own stack: its walk is not handed on and does not yield.
+call's own stack: its walk is not handed on and does not yield, and **its
+rows leave after the commit** `[quiet-wrong]`, none at a slice boundary
+(`protocol.md` §7) - sent earlier they would be the call's own uncommitted
+rows, and a client slow to read them would stop a walk that cannot park.
+What the server holds meanwhile is bounded as any reply sent whole is:
+under a capped portal by `kMaxPortalHeldBytes`, under an uncapped one by no
+byte count, only by the statement's `LIMIT` and by `max_rows_touched`.
+
+**Each body statement settles the catalog memo as a client's statement
+does at its head** `[quiet-wrong]` (`catalog.md` CT2): a DDL another core
+committed since the call's last statement - a `REINDEX`, a child table
+declared on a parent the body deletes from - is in this statement's view,
+and is in what it binds.
 
 **A literal is placed between two spaces** (`[quiet-wrong]`): pasted bare,
 `v -$d` called with `-5` would read `v --5`, a comment that takes the

@@ -284,9 +284,9 @@ public:
     //   - **The opted count** (CF-S1c), at `opted_patterns` below.
     void SetInstanceWords(InstanceWords* words) noexcept { words_ = words; }
 
-    // **Asked at a task boundary and nowhere inside one**: a drop frees
-    // every `const TableAccess*` a running statement holds. `catalog.md`
-    // CT2-CT4 carry the rule, the nine sites, what an unasking task serves
+    // **Asked at a task boundary, and inside one only where the statement
+    // holds no `const TableAccess*`**: a drop frees every one. `catalog.md`
+    // CT2-CT4 carry the rule, its sites, what an unasking task serves
     // and why a drop of the memo is enough. `after_read` runs once the word
     // is read: a test seam (BF-R12), empty in production.
     void Revalidate(const std::function<void()>& after_read = {});

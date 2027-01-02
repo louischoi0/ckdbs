@@ -1720,27 +1720,30 @@ bool CommandDispatcher::RerunAdmitted(Session* session, sched::MonoTimeNs& deadl
 
 CommandDispatcher::StatementEpochScope::StatementEpochScope(CommandDispatcher& dispatcher)
     : d_(dispatcher) {
-    const bool outermost = d_.epoch_depth_++ == 0;
+    ++d_.epoch_depth_;
+    d_.SettleStatementHead();
+}
+
+void CommandDispatcher::SettleStatementHead() {
+    const bool outermost = epoch_depth_ == 1;
     // Published before the word is read (BF-R9): `kEntering` and a fence,
     // so a reclaimer either sees this statement or the statement sees the
     // drop's word.
     const auto seam = [this](EpochSeam at) {
-        if (d_.epoch_seam_for_test_ && d_.epoch_seam_at_ == at) d_.epoch_seam_for_test_();
+        if (epoch_seam_for_test_ && epoch_seam_at_ == at) epoch_seam_for_test_();
     };
-    if (outermost && d_.epochs_ != nullptr) d_.epochs_->Enter(d_.core_id_);
+    if (outermost && epochs_ != nullptr) epochs_->Enter(core_id_);
     // **The count before the word** (`ViewFor`): a closing DDL moves the word
     // and then uncounts, so a head that read the word before the move and the
     // count after the uncount would keep a cache filled while the DDL was
     // open and still take the fast path. Read first, a count of zero means
     // the word read below is past every move a closed DDL made.
-    d_.ddl_open_at_head_ = d_.txn_ != nullptr && d_.txn_->visibility().AnyDdlOpen();
-    d_.catalog_.Revalidate(d_.epoch_seam_for_test_
-                               ? std::function<void()>([&] { seam(EpochSeam::kAfterRead); })
-                               : std::function<void()>{});
+    ddl_open_at_head_ = txn_ != nullptr && txn_->visibility().AnyDdlOpen();
+    catalog_.Revalidate(epoch_seam_for_test_
+                            ? std::function<void()>([&] { seam(EpochSeam::kAfterRead); })
+                            : std::function<void()>{});
     seam(EpochSeam::kBeforePublish);
-    if (outermost && d_.epochs_ != nullptr) {
-        d_.epochs_->Publish(d_.core_id_, d_.catalog_.cache_built_at());
-    }
+    if (outermost && epochs_ != nullptr) epochs_->Publish(core_id_, catalog_.cache_built_at());
     seam(EpochSeam::kAfterPublish);
 }
 
@@ -5448,6 +5451,12 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
             paused.walk_pause = true;
             return paused;
         }
+        // **Each body statement takes the head a client's statement has**
+        // (`[quiet-wrong]`): a DDL another core committed since the last one
+        // would be in this statement's view and not in the memo it binds
+        // from - a `REINDEX`'s old tree read, a new child table unasked.
+        // No body statement is open here, so nothing points into the memo.
+        if (!catalog_.MemoIsCurrent()) SettleStatementHead();
         const exec::TemplateStatement& statement = run->def().statements[run->next];
         const std::string& text = run->bound[run->next];
         const bool select = statement.kind == exec::TemplateStatementKind::kSelect;
@@ -8101,16 +8110,28 @@ DispatchOutcome CommandDispatcher::HandleCabin(std::string_view line, Session& s
     // it reads the relation's Cabins until it decides, so a Cabin appears
     // only between writers, never under one that compiled without it.
     return InDdlStatement(session, [&](WriteScope& scope) -> DispatchOutcome {
-        const std::optional<catalog::Oid> relation =
-            ResolveNames(session, [&](const txn::ReadView* v) {
+        const auto resolve = [&] {
+            return ResolveNames(session, [&](const txn::ReadView* v) {
                 auto oid = catalog_.ResolveRelation(stmt.schema, stmt.table_name,
                                                     session.default_namespace(), 0, v);
                 return oid.ok() ? std::optional<catalog::Oid>(oid.value()) : std::nullopt;
             });
+        };
+        const std::optional<catalog::Oid> relation = resolve();
         if (relation.has_value()) {
             if (std::optional<Status> held = BorrowRelationForDdl(scope.txn, *relation);
                 held.has_value()) {
                 return Refused(*held);
+            }
+            // **The memo made current and the name asked again under the
+            // `X`**, as `RENAME` does both: an uncontended grant re-runs
+            // nothing, and the `DROP COLUMN` above, finished since the head,
+            // would leave this compile the schema in which its column lives.
+            catalog_.Revalidate();
+            if (resolve() != relation) {
+                return Refused(Status::TxnConflict(
+                    "relation '" + stmt.table_name +
+                    "' changed while the cabin's statement waited for it - retry"));
             }
         }
         return RunCabinDdl(stmt, session);
@@ -9026,6 +9047,20 @@ DispatchOutcome CommandDispatcher::HandleDropTable(std::string_view line,
         if (std::optional<Status> held = BorrowRelationForDdl(scope.txn, oid.value());
             held.has_value()) {
             return Refused(*held);
+        }
+        // **The name asked again under the `X`**, as the renames and the
+        // column DDL ask it (`HandleAlter`): a grant nobody contended re-runs
+        // nothing, and a rename another core finished since the resolution
+        // would have this drop take the relation under its new name.
+        catalog_.Revalidate();
+        auto settled = ResolveNames(session, [&](const txn::ReadView* v) {
+            return catalog_.ResolveRelation(stmt.schema, stmt.table_name,
+                                            session.default_namespace(), stmt.byte_offset, v);
+        });
+        if (!settled.ok()) return Refused(settled.status());
+        if (settled.value() != oid.value()) {
+            return Refused(Status::TxnConflict("relation '" + stmt.table_name +
+                                               "' changed while the drop waited for it - retry"));
         }
         if (auto refused = restricted(); refused.has_value()) return *refused;
 
@@ -10090,6 +10125,28 @@ Status CommandDispatcher::CheckForeignKeyOnWrite(const catalog::TableAccess& chi
 Status CommandDispatcher::CheckNoChildrenBeforeDelete(const catalog::TableAccess& parent,
                                                       std::uint64_t parent_tuple_key,
                                                       const WriteScope& scope) {
+    // **The children as they stand after the parent row's `X`**
+    // (`[quiet-wrong]`). `CREATE TABLE ... REFERENCES` takes the parent's
+    // `IS`, which this writer's `IX` admits, so a child can be declared and
+    // filled while the statement runs and `parent.fkeys_in` predates it. A
+    // child row of this parent was written under its `S`, so its writer
+    // decided before that `X` and its table's word moved before that: a word
+    // unmoved here is the proof that the memo's list is whole. Read from the
+    // rows and not by a refreshed memo, which would free `parent`.
+    std::vector<catalog::ForeignKeyRef> declared_since;
+    std::span<const catalog::ForeignKeyRef> children = parent.fkeys_in;
+    if (!catalog_.MemoIsCurrent()) {
+        auto fkeys = catalog_.ListForeignKeys();
+        if (!fkeys.ok()) return fkeys.status();
+        for (const catalog::SysFkeyRow& fk : fkeys.value()) {
+            if (fk.parent_rel_oid != parent.oid) continue;
+            declared_since.push_back(
+                catalog::ForeignKeyRef{fk.fk_id, fk.child_rel_oid, fk.child_column_no, fk.flags});
+        }
+        children = declared_since;
+    }
+    if (children.empty()) return Status::OK();
+
     // **Minted here, after the caller holds the parent row's `X`** - the
     // forward hoist's rule from the other side, and load-bearing for the
     // moved-row read (AY-Q8). A child that referenced this parent was
@@ -10110,7 +10167,7 @@ Status CommandDispatcher::CheckNoChildrenBeforeDelete(const catalog::TableAccess
     // RESTRICT (F2): the first child that still references this row refuses
     // the delete. No action of any kind is taken on the child - v1 never
     // writes to the other relation, which is what CASCADE would start.
-    for (const catalog::ForeignKeyRef& fk : parent.fkeys_in) {
+    for (const catalog::ForeignKeyRef& fk : children) {
         auto child = catalog_.InitTableAccess(fk.rel_oid);
         if (!child.ok()) return child.status();
 
@@ -11630,6 +11687,12 @@ public:
         };
     }
 
+    // **The sink's rows may leave at the slice boundaries** (CE-R1), for
+    // the same one driver and its same reason: a boundary that ships also
+    // waits for the socket. A body `SELECT` of a `CALL`, run inline, holds
+    // its rows to the call's commit (`template.md` §4).
+    void StreamAtBoundaries() noexcept { streams_ = true; }
+
     // The walk, yielding every `slice.pages_per_slice` pages, then the
     // sorted drain and the recording; the reply is written over `*out`.
     sched::Coro Execute(DispatchOutcome* out);
@@ -11703,6 +11766,7 @@ private:
     Status encode_error_ = Status::OK();
     exec::SlicePolicy slice_;
     std::uint64_t rows_emitted_ = 0;  // the rows the sink took (`rows_returned`)
+    bool streams_ = false;            // `StreamAtBoundaries`
     // DE-Q8: the leaf the walk is parked on, its park's deadline, and what
     // the walk parks on - set by `ParkAtReads`, empty for every run that
     // never parks.
@@ -11796,7 +11860,7 @@ sched::Coro SelectRun::Execute(DispatchOutcome* out) {
     // slice boundary. A sorted one emits only in `Finish`'s drain, after the
     // walk, and keeps the buffered reply. A sink with nowhere to send -
     // the newline protocol's, a capped portal's - leaves the boundary bare.
-    if (!scratch.sorter.active() && sink->ResumeWhen() != nullptr) {
+    if (streams_ && !scratch.sorter.active() && sink->ResumeWhen() != nullptr) {
         slice_.at_boundary = [this] { sink->AtSliceBoundary(); };
         slice_.resume_when = sink->ResumeWhen();
     }
@@ -11921,6 +11985,7 @@ sched::Coro CommandDispatcher::CompleteSelect(std::string_view line, DispatchOut
     // torn down until the statement ends (`TcpServer::CloseClient`).
     const std::shared_ptr<SelectRun> run = std::move(out->select_run);
     run->ParkAtReads();  // DE-Q8: this driver can park
+    run->StreamAtBoundaries();
     co_await run->Execute(out);
     LogStatement(line, *out, run->started_ns);
     co_return Status::OK();
@@ -12079,6 +12144,12 @@ StatusOr<parser::InsertStmt> CommandDispatcher::InsertSelectRows(const catalog::
     }
     auto snapshot = SnapshotFor(*scope.session);
     if (!snapshot.ok()) return snapshot.status();
+    // The source is read through the memo at this view, and `ta` points into
+    // the memo, so a word that moved before the view is a re-run.
+    if (!catalog_.MemoIsCurrent()) {
+        return CatalogMoved(ta.oid, txn::LockMode::kIntentionExclusive,
+                            "this statement's resolution and its source's snapshot");
+    }
     auto rs = RunLayerQuery(*written.select, written.select_text, *scope.session,
                             snapshot.value().snap, context);
     if (!rs.ok()) return rs.status();
@@ -13049,6 +13120,11 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
         }
     }
 
+    std::vector<const parser::Expr*> arm_subqueries;
+    for (const parser::Assignment& a : written.conflict_assignments) {
+        CollectSubqueries(a.expr.get(), &arm_subqueries);
+    }
+    const bool arm_reads = !arm_subqueries.empty();
     std::uint64_t inserted = 0;
     std::uint64_t updated = 0;
     InsertRowResult first{};
@@ -13154,6 +13230,15 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
             }
             auto snapshot = SnapshotFor(*scope.session);
             if (!snapshot.ok()) return refuse(snapshot.status(), k);
+            // As `InsertSelectRows`: the arm's subqueries are read through the
+            // memo at this view, and `ta` points into it. An arm with none
+            // reads the target alone, which the statement's `IX` keeps as bound.
+            if (arm_reads && !catalog_.MemoIsCurrent()) {
+                return refuse(CatalogMoved(oid, txn::LockMode::kIntentionExclusive,
+                                           "this statement's resolution and its conflict arm's "
+                                           "snapshot"),
+                              k);
+            }
             std::vector<exec::SubqueryResult> subqueries;
             // The statement's context, not one taken per row: two arms of
             // one statement stamp one `NOW()`.
@@ -16020,6 +16105,11 @@ DispatchOutcome CommandDispatcher::HandleSelect(std::string_view line, Session& 
     // `ErrorReply`, not a bare "ERR ": `SnapshotFor` can refuse, and the
     // wire's `retryable=1` is what a client's retry loop reads.
     if (!snapshot.ok()) return Refused(snapshot.status());
+    // A DDL committed between the head and the view (`SettleStatementHead`).
+    // Not under a pinned view: its statement holds what it bound.
+    if (pinned == nullptr && !catalog_.MemoIsCurrent() && !stale_memo_fast_path_for_test_) {
+        SettleStatementHead();
+    }
     run->snapshot.emplace(std::move(snapshot.value()));
     const txn::Snapshot& snap = run->snapshot->snap;
 
@@ -17502,6 +17592,8 @@ DispatchOutcome CommandDispatcher::RunWalkWrite(std::string_view line, Session& 
         // as long as `txn::kMaxRegisteredReaders` walks stay parked (`known-gaps.md`).
         if (!snapshot.ok()) return FinishWrite(session, scope, Refused(snapshot.status()), kind);
         snap = snapshot.value().snap;
+        // As `HandleSelect`: nothing is bound yet.
+        if (!catalog_.MemoIsCurrent()) SettleStatementHead();
     }
 
     DispatchOutcome out =
@@ -18715,7 +18807,7 @@ public:
 
     WriteWalk(CommandDispatcher& d, const WriteScope& scope, const catalog::TableAccess& ta,
               const txn::Snapshot& snapshot, const exec::Step& predicates,
-              std::shared_ptr<const std::unordered_set<std::uint64_t>> resumed_targets)
+              std::shared_ptr<const std::unordered_map<std::uint64_t, bool>> resumed_targets)
         : targets(std::move(resumed_targets)),
           d_(d),
           scope_(scope),
@@ -18790,8 +18882,18 @@ public:
         auto id = KeystoneIdOfPayload(payload_copy);
         if (!id.ok()) return id.status();
         Row row{id.value(), tuple.value().trx_id, tuple.value().undo_ptr};
-        // Not a collected target: nothing to decode.
-        if (targets != nullptr && !targets->contains(row.id)) return std::optional<Row>{};
+        // Not a collected target: nothing to decode. **Nor is one collected
+        // on a version this view does not see, once the view sees the
+        // page's** (`[quiet-wrong]`): that writer rolled back, and the
+        // version it uncovered is the one the collection pass tested and
+        // found not to match.
+        if (targets != nullptr) {
+            const auto target = targets->find(row.id);
+            if (target == targets->end() ||
+                (!target->second && seen == txn::Visibility::kVisible)) {
+                return std::optional<Row>{};
+            }
+        }
 
         // ---- An invisible writer's insert over a tombstone (IO-5) --------
         //
@@ -18827,27 +18929,34 @@ public:
             conjuncts_checked_ = true;
         }
         // A collected target matched in the collection pass, and its WHERE
-        // is not evaluated again.
+        // is not evaluated again: the one version `Claim` can admit is the
+        // view's, which that pass tested.
         if (targets != nullptr) return std::optional<Row>{row};
-        auto matched = MatchesWhere(row.id);
+        auto matched = MatchesWhere();
         if (!matched.ok()) return matched.status();
-        if (matched.value()) return std::optional<Row>{row};
+        const bool head_matched = matched.value();
+        const bool head_in_view = seen != txn::Visibility::kNeedsUndoWalk;
+        if (head_matched) {
+            if (collection_ != nullptr) SetAside(row.id, head_in_view, /*selects=*/true);
+            if (collection_ == nullptr || head_in_view) return std::optional<Row>{row};
+        }
 
         // ---- The head failed the WHERE: the snapshot's version (F4) ------
         //
         // Where `SnapshotVersionDecides` says so, the snapshot's version is
         // resolved and tested, and a match goes on to `Claim` (`txn.md` §5,
-        // "Which version selects a row").
+        // "Which version selects a row"). The collection pass sets it aside
+        // beside a head that passed too: that head may select the row by
+        // itself, and this version's answer then says whether the row stays
+        // a target if the head is taken back.
         //
         // **Read through the undo chain with the leaf held**, which
         // `ResolveThroughUndo`'s "span released" note does not forbid here:
         // the bytes are already copied out (R1), and the undo page is taken
         // shared after the leaf - the order this walk's own `AppendUndo`
         // takes it in, under the same hold.
-        if (seen != txn::Visibility::kNeedsUndoWalk ||
-            !SnapshotVersionDecides(tuple.value().trx_id)) {
-            return std::optional<Row>{};
-        }
+        const bool selects = !head_in_view && SnapshotVersionDecides(tuple.value().trx_id);
+        if (!head_matched && !selects) return std::optional<Row>{};
         if (snapshot_.undo == nullptr) {
             // The step VM's refusal, for the step VM's reason: guessing
             // either way invents a row or hides one.
@@ -18859,9 +18968,10 @@ public:
         if (!resolved.ok()) return resolved.status();
         if (resolved.value() != txn::Visibility::kVisible) return std::optional<Row>{};
         if (Status s = DecodeWhereColumns(); !s.ok()) return s;
-        matched = MatchesWhere(row.id);
+        matched = MatchesWhere();
         if (!matched.ok()) return matched.status();
         if (!matched.value()) return std::optional<Row>{};
+        if (collection_ != nullptr) SetAside(row.id, /*in_view=*/true, selects);
         row.through_undo = true;
         return std::optional<Row>{row};
     }
@@ -19603,7 +19713,7 @@ public:
     std::vector<exec::PendingSpill> frame_spills;
     // The collected targets (`WalkCursor::targets`): when set, a row is
     // written if its key is in them.
-    std::shared_ptr<const std::unordered_set<std::uint64_t>> targets;
+    std::shared_ptr<const std::unordered_map<std::uint64_t, bool>> targets;
     // AO-S3b: set when the row callback meets a row held by a writer that
     // has not decided and the wait is one this statement may make. The
     // callback cannot park - it runs under a page span, which AO-R2 forbids
@@ -19631,36 +19741,41 @@ private:
         return s;
     }
 
-    // Whether the version in `frame` passes the WHERE. One holding a subquery
-    // is asked only by the collection pass - no arm takes it, and the walk
-    // after the pass asks `targets` - and there a version that passes the
-    // rest is set aside and answered no.
-    StatusOr<bool> MatchesWhere(std::uint64_t id) {
-        auto matched = exec::EvaluateConjuncts(schemas_, predicates_, frame, first_leaf_);
-        if (predicates_.sub_chains.empty() || !matched.ok() || !matched.value()) return matched;
-        if (collection_ == nullptr) {
+    // Whether the version in `frame` passes the WHERE, or what of it reads no
+    // subquery. One holding a subquery is asked only by the collection pass -
+    // no arm takes it, and the walk after the pass asks `targets` - which
+    // sets the version aside for the rest.
+    StatusOr<bool> MatchesWhere() {
+        if (!predicates_.sub_chains.empty() && collection_ == nullptr) {
             return Status::Corruption("a WHERE holding a subquery was asked outside its "
                                       "collection pass");
         }
-        const auto slots = frame.SlotsFor(0);
-        collection_->waiting.push_back({id, {slots.begin(), slots.end()}});
-        return false;
+        return exec::EvaluateConjuncts(schemas_, predicates_, frame, first_leaf_);
     }
 
     // What one collection pass keeps (`CollectTargets`): the sub-chains'
-    // evaluator, and the versions of the leaf in hand that wait for it - two
-    // of one row where its snapshot's version is asked too (F4).
+    // evaluator, and the versions of the leaf in hand that wait for it. Two
+    // of one row, the page's first, where its snapshot's version is asked
+    // too: `in_view` is the version the statement's view sees, and `selects`
+    // says the version collects the row by itself (F4).
     struct Collection {
         struct Waiting {
             std::uint64_t id = 0;
+            bool in_view = false;
+            bool selects = false;
             std::vector<parser::AstValue> columns;
         };
         exec::StepSubChains sub_chains;
         std::vector<Waiting> waiting;
     };
 
+    void SetAside(std::uint64_t id, bool in_view, bool selects) {
+        const auto slots = frame.SlotsFor(0);
+        collection_->waiting.push_back({id, in_view, selects, {slots.begin(), slots.end()}});
+    }
+
     StatusOr<bool> Collect(Collection& collection) {
-        auto collected = std::make_shared<std::unordered_set<std::uint64_t>>();
+        auto collected = std::make_shared<std::unordered_map<std::uint64_t, bool>>();
         WalkCursor at;
         WalkSlice leaf{.leaves = 1};
         do {
@@ -19677,14 +19792,18 @@ private:
                 &at, /*bound=*/nullptr, &leaf);
             if (!pass.ok()) return pass;
             for (Collection::Waiting& version : collection.waiting) {
-                if (collected->contains(version.id)) continue;
+                // The view's version beside a page's that did not match is
+                // asked only where it selects the row; beside one that did,
+                // it settles the row's answer (`WalkCursor::targets`).
+                if (!version.selects && !collected->contains(version.id)) continue;
                 std::ranges::move(version.columns, frame.SlotsFor(0).begin());
                 auto matched = collection.sub_chains.Match(frame);
                 if (!matched.ok()) return matched.status();
-                if (matched.value()) collected->insert(version.id);
+                if (matched.value()) (*collected)[version.id] |= version.in_view;
             }
             collection.waiting.clear();
         } while (leaf.paused);
+        if (d_.after_collect_for_test_) d_.after_collect_for_test_();
         if (collected->empty()) return false;
         targets = std::move(collected);
         return true;
@@ -20328,10 +20447,8 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
             // A row a child references does not leave its key: RESTRICT, as
             // a parent DELETE's, under the row's `X`. A child whose writer
             // has not decided parks the statement (AY-Q8), nothing written.
-            if (!ta.fkeys_in.empty()) {
-                if (Status s = CheckNoChildrenBeforeDelete(ta, *old_key, scope); !s.ok()) {
-                    return Refused(s);
-                }
+            if (Status s = CheckNoChildrenBeforeDelete(ta, *old_key, scope); !s.ok()) {
+                return Refused(s);
             }
             moved = row;  // `row` stays the row as read, for the delete-mark's hooks
             for (std::size_t i = 0; i < compiled.size(); ++i) {
@@ -22185,6 +22302,20 @@ Status CommandDispatcher::RefuseLockCap(const Status& cap) {
     return cap;
 }
 
+Status CommandDispatcher::CatalogMoved(catalog::Oid relation, txn::LockMode intention,
+                                       std::string_view during) {
+    if (may_park_) {
+        auto flipped = std::make_shared<txn::LockWaitSlot>();
+        flipped->ready.store(true, std::memory_order_release);
+        TakeLockWait(lock_wait_,
+                     DispatchOutcome::LockWait{txn::LockKey::Relation(relation), /*holder=*/0,
+                                               std::move(flipped), true, intention});
+    }
+    return Status::TxnConflict("relation oid " + std::to_string(relation) +
+                               ": the catalog changed between " + std::string(during) +
+                               "; it runs again against the current schema");
+}
+
 StatusOr<bool> CommandDispatcher::BorrowChain(const WriteScope& scope,
                                              const txn::LockKey& unit,
                                              std::uint64_t* blocker, txn::LockMode mode) {
@@ -22247,17 +22378,8 @@ StatusOr<bool> CommandDispatcher::BorrowChain(const WriteScope& scope,
     // re-resolves - parked on a slot already flipped, so the re-run is
     // immediate. Conservative: any catalog write anywhere moves the word.
     if (first_intention && !catalog_.MemoIsCurrent()) {
-        if (may_park_) {
-            auto flipped = std::make_shared<txn::LockWaitSlot>();
-            flipped->ready.store(true, std::memory_order_release);
-            TakeLockWait(lock_wait_, DispatchOutcome::LockWait{relation, /*holder=*/0,
-                                                               std::move(flipped), true,
-                                                               intention});
-        }
-        return Status::TxnConflict("relation oid " + std::to_string(unit.rel_oid) +
-                                   ": the catalog changed between this statement's resolution "
-                                   "and its first write to the relation; it runs again against "
-                                   "the current schema");
+        return CatalogMoved(unit.rel_oid, intention,
+                            "this statement's resolution and its first write to the relation");
     }
     // A relation unit asks for the intention alone: it is a writer
     // declaring the relation it is about to write (`InsertParsed`), never a
@@ -26110,19 +26232,17 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
         // child is checked against, and before the mark - the same
         // check-before-write ordering INSERT uses, and here it also means a
         // refused delete leaves no undo record behind.
-        if (!ta.fkeys_in.empty()) {
-            if (Status s = CheckNoChildrenBeforeDelete(ta, id, scope); !s.ok()) {
-                // AY-Q8: a child row whose writer has not decided parks the
-                // walk here, as a held row does above - nothing of this row
-                // is written yet. The check recorded the writer; a held row
-                // above would have returned before reaching it.
-                if (blocking_writer_ != 0) {
-                    walk.parked_on_row = true;
-                    walk.blocked_verdict = s;
-                    return Status::OK();
-                }
-                return s;
+        if (Status s = CheckNoChildrenBeforeDelete(ta, id, scope); !s.ok()) {
+            // AY-Q8: a child row whose writer has not decided parks the
+            // walk here, as a held row does above - nothing of this row
+            // is written yet. The check recorded the writer; a held row
+            // above would have returned before reaching it.
+            if (blocking_writer_ != 0) {
+                walk.parked_on_row = true;
+                walk.blocked_verdict = s;
+                return Status::OK();
             }
+            return s;
         }
 
         // The departure, the undo record, the mark, its log record and the

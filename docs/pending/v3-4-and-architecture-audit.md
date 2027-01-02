@@ -210,6 +210,12 @@ Ordered by kind, then by the severity the last verifier gave. Every `path:line` 
 
 ### H2. A collected target is claimed without its WHERE being tested again, so a holder's rollback between the two passes makes a locking read return (and an UPDATE or DELETE write) a row that matches in no committed state
 
+**Fixed** with AUDIT_001's dispatcher group: the collection pass keeps, with
+each row, whether the statement's own version of it matched, and the
+claiming pass skips one that did not once its holder has rolled back
+(`docs/spec/txn.md` §5, "The collection pass"). What follows is as read at
+`fba5529f`.
+
 - **Kind**: quiet-wrong; severity high (the finder's: medium, confidence medium); round 2, `x-locking-read` (`x-locking-read#1`)
 - **Where**: `src/server/command_dispatcher.cpp:11571`; origin: The collection pass at 7e7bb45f (2026-10-14, before v3.3.0); kept unchanged through F4 (4f5b2e17) and F26's WriteWalk fold (3f8c499c) in 3.4.*; DC (v3.4.14) added the locking read as a third consumer at RunLockingRead :12699-12716. docs/spec/txn.md:901-910 (written with F4) states the residue as 'never a wrong answer'.
 - **Verification**: first verifier: **confirmed**; second verifier: **confirmed**

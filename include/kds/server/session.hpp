@@ -6,7 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_set>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -125,7 +125,10 @@ struct WalkCursor {
     // under no write hold, over the relation as it stood and never over the
     // statement's own writes. Carried so a resume writes exactly
     // these rows rather than re-evaluating over what it already wrote.
-    std::shared_ptr<const std::unordered_set<std::uint64_t>> targets;
+    // **Mapped to whether the version the statement's view sees matched**:
+    // false where only a version of a writer the view cannot see did, a row
+    // that is no target once that writer's rollback takes the version back.
+    std::shared_ptr<const std::unordered_map<std::uint64_t, bool>> targets;
     // **The tuple keys a write's key loop collected through an index**,
     // ascending, with what `ANALYZE` names the arm by: set where the loop
     // stopped at a slice boundary (DT), so the resume takes the loop up at

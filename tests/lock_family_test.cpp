@@ -2980,6 +2980,32 @@ TEST_F(MidWalkWaitTest, AResumedWriteOverItsOwnRelationWritesTheTargetsItCollect
     EXPECT_EQ(w.transaction()->trail().size(), 10u);
 }
 
+TEST_F(MidWalkWaitTest, AResumedWriteLeavesARowOnlyItsHoldersVersionMatched) {
+    // H2, with no race: the write has written rows, parks on row 7 - collected
+    // on the holder's v = 0, v = 5 in every committed state - and the holder
+    // rolls back. Row 7 is no target of the resume.
+    for (const auto& [sql, reply] :
+         {std::pair{"UPDATE tb SET v = 0 WHERE v IN (SELECT v FROM t WHERE id = 1)", "UPDATED 9"},
+          std::pair{"DELETE FROM tb WHERE v IN (SELECT v FROM t WHERE id = 1)", "DELETED 9"}}) {
+        ASSERT_EQ(Local("UPDATE tb SET v = 5 WHERE id = 7"), "UPDATED 1");
+        Session holder;
+        ASSERT_EQ(dispatcher_->Dispatch("BEGIN", &holder).response.rfind("BEGIN", 0), 0u);
+        ASSERT_EQ(dispatcher_->Dispatch("UPDATE tb SET v = 0 WHERE id = 7", &holder).response,
+                  "UPDATED 1");
+        Session w;
+        Started walk = Start(sql, w);
+        Pump();
+        ASSERT_FALSE(*walk.done) << "the walk did not park: " << walk.out->response;
+        ASSERT_TRUE(w.parked_write().has_value()) << "nothing was written before the park";
+
+        ASSERT_EQ(dispatcher_->Dispatch("ROLLBACK", &holder).response.rfind("ROLLBACK", 0), 0u);
+        Pump();
+        ASSERT_TRUE(*walk.done) << "the wait never ended";
+        EXPECT_EQ(walk.out->response, reply) << sql;
+        EXPECT_EQ(Local("SELECT id, v FROM tb WHERE id = 7"), "id,v\\n7,5") << sql;
+    }
+}
+
 TEST_F(MidWalkWaitTest, ThePointLookupArmStillReportsTheConflictItCannotWriteThrough) {
     // **The arm that does not walk at all.** A bare `WHERE id = k` on a
     // btree relation is answered by a descent, not by `VisitRelation` - so
