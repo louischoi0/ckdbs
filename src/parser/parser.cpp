@@ -5299,7 +5299,22 @@ StatusOr<std::shared_ptr<const Expr>> Parser::ParseExprQueryComparison(
             if (Status s = ExpectToken(TokenType::kRParen, "')' closing an IN list"); !s.ok()) {
                 return s;
             }
-            node = MakeCall(ExprOp::kInList, lhs->byte_offset, form.byte_offset, std::move(args));
+            if (args.size() == 2 && args[1]->kind == Expr::Kind::kSubquery &&
+                args[1]->op == ExprOp::kScalarSubquery) {
+                // `IN ((SELECT ...))`: the table subquery in parentheses of
+                // its own, never a list of the one value it returns
+                // `[quiet-wrong]`.
+                auto sub = std::make_shared<Expr>(*args[1]);
+                sub->op = ExprOp::kInSubquery;
+                sub->byte_offset = lhs->byte_offset;
+                sub->height = lhs->height + 1;
+                sub->size = AddSize(lhs->size, 1);
+                sub->lhs = std::move(lhs);
+                node = std::move(sub);
+            } else {
+                node = MakeCall(ExprOp::kInList, lhs->byte_offset, form.byte_offset,
+                                std::move(args));
+            }
         }
     } else if (form.type == TokenType::kKeyword && form.kw == Keyword::kBetween) {
         lexer_.Next();

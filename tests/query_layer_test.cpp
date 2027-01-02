@@ -640,6 +640,29 @@ TEST_F(QueryLayerTest, AUsingListOfThousandsOfColumnsIsAnswered) {
                {"z"});
 }
 
+// `IN ((SELECT ...))` is the table subquery, whatever its parentheses; a list
+// that holds more than it stays a list.
+TEST_F(QueryLayerTest, InOverAParenthesizedSubqueryIsTheTableSubquery) {
+    const std::string none = "SELECT cust_id FROM ord WHERE amount > 9000";
+    const std::string some = "SELECT cust_id FROM ord WHERE amount > 200";
+    for (const auto& [open, close] : {std::pair<std::string, std::string>{"(", ")"},
+                                      {"((", "))"},
+                                      {"(((", ")))"}}) {
+        ExpectRows("SELECT id FROM cust WHERE id NOT IN " + open + none + close,
+                   {"id", "1", "2", "3", "4", "5", "6"});
+        ExpectRows("SELECT id FROM cust WHERE id IN " + open + none + close, {"id"});
+        ExpectRows("SELECT id FROM cust WHERE id IN " + open + some + close,
+                   {"id", "1", "2", "4"});
+        ExpectRows("SELECT id FROM cust WHERE id NOT IN " + open + some + close,
+                   {"id", "3", "5", "6"});
+    }
+    ExpectRows("SELECT id FROM cust WHERE id IN ((SELECT MAX(tier) FROM cust), 5)",
+               {"id", "3", "5"});
+    ExpectRows("SELECT id FROM cust WHERE id IN ((SELECT MAX(tier) FROM cust) + 1)", {"id", "4"});
+    ExpectRefused("SELECT id FROM cust WHERE id IN ((SELECT cust_id FROM ord), 5)",
+                  "a subquery used as a value returned");
+}
+
 // A join descends one native call chain per relation, and a FROM list has no
 // cap: past what the thread's stack holds the statement is refused, never the
 // process lost. On a 1 MiB stack, so a length every build refuses compiles in time.
