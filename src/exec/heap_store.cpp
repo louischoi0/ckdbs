@@ -349,16 +349,19 @@ StatusOr<btree::Location> LocateRow(storage::PageStore& store,
 namespace {
 
 // The row on `page`, held exclusive as `ref`: a free slot of the page first,
-// then the page's free space. nullopt when neither holds it or the page's
+// where `may_have_free` says one can be there unlisted, then the page's free
+// space. nullopt when neither holds it or the page's
 // `min_key` is above the row's Keystone (invariant 3).
 StatusOr<std::optional<HeapPlacement>> PlaceOn(storage::PageRef& ref, PageId id,
-                                               std::uint64_t tuple_key,
+                                               bool may_have_free, std::uint64_t tuple_key,
                                                std::span<const std::byte> payload,
                                                std::uint64_t trx_id) {
     heap::PageView page(ref.bytes());
     if (page.min_key() > tuple_key) return std::optional<HeapPlacement>{};
     HeapPlacement out;
-    if (auto free = page.FindFreeSlot(payload.size()); free.has_value()) {
+    const std::optional<std::uint16_t> free =
+        may_have_free ? page.FindFreeSlot(payload.size()) : std::nullopt;
+    if (free.has_value()) {
         if (Status s = page.ReuseSlot(*free, payload, trx_id, /*undo_ptr=*/0); !s.ok()) return s;
         out.placed.slot = *free;
         out.reused = true;
@@ -425,7 +428,11 @@ StatusOr<HeapPlacement> HeapInsert(storage::PageStore& store, const catalog::Tab
         auto ref = fetch(id);
         if (!ref.ok()) return ref.status();
         const bool admits = heap::PageView(ref.value().bytes()).min_key() <= tuple_key;
-        auto on = PlaceOn(ref.value(), id, tuple_key, payload, trx_id);
+        // A filling page was created empty by this process, and the slot
+        // release lists every slot it frees (`TakeFree` above), so its slots
+        // are not searched: that pass grew with every row on the page.
+        auto on = PlaceOn(ref.value(), id, /*may_have_free=*/id != filling.current, tuple_key,
+                          payload, trx_id);
         if (!on.ok()) return on.status();
         if (on.value().has_value()) return std::move(*on.value());
         if (admits && id == filling.current) {
