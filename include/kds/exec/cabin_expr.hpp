@@ -115,13 +115,16 @@ StatusOr<CompiledCabinExpr> CompileCabinExpr(const parser::CabinStmt& stmt,
                                              const catalog::Schema& schema,
                                              catalog::Catalog* catalog = nullptr);
 
-// The stored text `CompileCabinExpr` would give an expression key whose
-// extension cannot be resolved (`DROP CABIN` of a Cabin keyed by an
-// unavailable extension, FP-R7): the call as written, lower-cased, over the
-// columns' positions. Nullopt for a key that is not a qualified call, or
-// whose columns do not resolve.
-std::optional<std::string> UnresolvedExtensionKeyText(const parser::CabinStmt& stmt,
-                                                      const catalog::Schema& schema);
+// Whether `stmt`'s key calls an extension's function, `ext.fn(...)`.
+bool NamesExtensionFunction(const parser::CabinStmt& stmt);
+
+// Whether `stored`, a `sys.cabin_exprs` text of `stmt`'s shape, is the key
+// `stmt` names, resolving no extension function: how `DROP CABIN` finds a
+// Cabin whose function is gone or no longer meets what a key needs (FP-R7).
+// Such a function's result type is unknown, so a literal compared with it
+// matches in the stored form of any type it can be written for.
+bool StoredKeyIs(const parser::CabinStmt& stmt, const catalog::Schema& schema,
+                 std::string_view stored);
 
 // `F` again from its stored text, against the relation's current schema.
 // `Corruption` for text this build did not write, or that names a column

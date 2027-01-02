@@ -167,19 +167,20 @@ StatusOr<std::optional<std::uint64_t>> FindExprCabin(catalog::Catalog& catalog,
     return std::optional<std::uint64_t>();
 }
 
-// The expression Cabin of `rel_oid` whose stored key text is `text`.
+// The Cabin of `rel_oid` whose stored key text is `stmt`'s key (`StoredKeyIs`).
 StatusOr<std::optional<std::uint64_t>> FindExprCabinByText(catalog::Catalog& catalog,
                                                            storage::PageStore& store,
                                                            catalog::Oid rel_oid,
-                                                           const std::string& text) {
+                                                           const parser::CabinStmt& stmt,
+                                                           const catalog::Schema& schema) {
     auto rows = catalog.ListCabins();
     if (!rows.ok()) return rows.status();
     auto texts = TextsOf(catalog, store, rel_oid);
     if (!texts.ok()) return texts.status();
     for (const catalog::SysCabinRow& row : rows.value()) {
-        if (row.rel_oid != rel_oid || row.shape != catalog::kCabinShapeExpression) continue;
+        if (row.rel_oid != rel_oid || row.shape != stmt.shape) continue;
         const DeclarationRow* stored = TextFor(texts.value(), row.cabin_id);
-        if (stored != nullptr && stored->source_text == text) {
+        if (stored != nullptr && StoredKeyIs(stmt, schema, stored->source_text)) {
             return std::optional<std::uint64_t>(row.cabin_id);
         }
     }
@@ -254,15 +255,15 @@ StatusOr<std::uint64_t> DropCabin(catalog::Catalog& catalog, storage::PageStore&
         StatusOr<std::optional<std::uint64_t>> found = std::optional<std::uint64_t>();
         if (f.ok()) {
             found = FindExprCabin(catalog, store, relation.value().rel_oid, f.value());
-        } else if (f.status().code() == StatusCode::kUnsupported) {
-            // A key naming an extension the instance cannot resolve (FP-R7):
-            // the Cabin stands, unserved, and its relation takes no write
-            // until it is dropped - so it is found by its stored text, which
-            // needs the columns and no function.
-            const std::optional<std::string> text =
-                UnresolvedExtensionKeyText(stmt, relation.value().access->schema);
-            if (!text.has_value()) return f.status();
-            found = FindExprCabinByText(catalog, store, relation.value().rel_oid, *text);
+        } else if (NamesExtensionFunction(stmt)) {
+            // A key whose extension function is gone, or is no longer what a
+            // key needs (FP-R7): the Cabin stands, unserved, and its relation
+            // takes no write until it is dropped - so it is found by its
+            // stored text, which needs the columns and no function. Whatever
+            // the compile refused, a key no stored text holds is its refusal.
+            found = FindExprCabinByText(catalog, store, relation.value().rel_oid, stmt,
+                                        relation.value().access->schema);
+            if (found.ok() && !found.value().has_value()) return f.status();
         } else {
             return f.status();
         }

@@ -607,6 +607,48 @@ struct TempDir {
         fs::remove_all(path, ec);
     }
     TempDir(const TempDir&) = delete;
+// 14-2 (a): a predicate Cabin is found by its stored text too, its literal in
+// whatever form the absent function's result type gave it.
+TEST_F(ExtensionCabinTest, APredicateCabinOfAnUnavailableModuleCanBeDropped) {
+    Ok("CREATE CABIN ON t (v > 0 AND bucket.thousand(v) = 1)");
+    Ok("CREATE CABIN ON t (bucket.thousand(v) = 2)");
+    auto hidden = ext::ScopedLinkedOverrideForTest::Hide("bucket");
+    Reopen();
+    ASSERT_EQ(CodeOfQuery("INSERT INTO t VALUES (3000)"), StatusCode::kUnsupported);
+    // Another literal, operator or conjunct is another key, and drops nothing.
+    for (const char* other :
+         {"bucket.thousand(v) = 1", "bucket.thousand(v) != 2", "bucket.thousand(v) = 3",
+          "bucket.thousand(id) = 2", "bucket.thousand(v) = 2 AND v > 0",
+          "bucket.thousand(v) = 2 AND bucket.thousand(v) = 1", "bucket.thousand(v)"}) {
+        EXPECT_EQ(CodeOfQuery(std::string("DROP CABIN ON t (") + other + ")"),
+                  StatusCode::kUnsupported)
+            << other;
+    }
+    for (const char* key :
+         {"Bucket.Thousand(v) = 1 AND v > 0 AND v > 0", "bucket.thousand(v) = 2"}) {
+        const std::string dropped = Run(std::string("DROP CABIN ON t (") + key + ")");
+        EXPECT_EQ(dropped.rfind("DROPPED CABIN on=t cabin_id=", 0), 0u) << dropped;
+    }
+    Ok("INSERT INTO t VALUES (3000)");
+}
+
+// 14-2 (b): the module stands and is created, its function is gone. The
+// compile's refusal is `InvalidArgument`, and the Cabin is droppable still.
+TEST_F(ExtensionCabinTest, ACabinWhoseFunctionIsGoneCanBeDropped) {
+    Ok("CREATE CABIN ON t (bucket.thousand(v))");
+    Ok("CREATE CABIN ON t (bucket.thousand(v) = 1)");
+    auto hidden = ext::ScopedLinkedOverrideForTest::Hide("bucket.thousand");
+    Reopen();
+    ASSERT_EQ(CodeOfQuery(kEq), StatusCode::kInvalidArgument);
+    ASSERT_EQ(CodeOfQuery("INSERT INTO t VALUES (3000)"), StatusCode::kUnsupported);
+    EXPECT_EQ(CodeOfQuery("DROP CABIN ON t (bucket.thousand(id, v))"),
+              StatusCode::kInvalidArgument);
+    Ok("DROP CABIN ON t (bucket.thousand(v))");
+    ASSERT_EQ(CodeOfQuery("INSERT INTO t VALUES (3000)"), StatusCode::kUnsupported);
+    Ok("DROP CABIN ON t (bucket.thousand(v) = 1)");
+    Ok("INSERT INTO t VALUES (3000)");
+}
+
     TempDir& operator=(const TempDir&) = delete;
 };
 

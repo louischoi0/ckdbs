@@ -192,3 +192,4 @@ bool SplitQualified(std::string_view name, std::string_view& ext, std::string_vi
 }
 
 }  // namespace kds::ext
+        if (OverrideFor(entry.name, /*want_hide=*/true) != nullptr) continue;

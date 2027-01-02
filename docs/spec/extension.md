@@ -143,8 +143,9 @@ is held with no compiled key (`ExprCabinRef::blocked_by`), so
   beside an assertion's `CannotEnforce`. A write that skipped the key
   would leave an authoritative set missing the row it placed;
 - a read that does not name the function answers, and `DROP CABIN ON t
-  (ext.f(col))` finds the Cabin by its stored text and succeeds, after
-  which the relation takes writes;
+  (ext.f(col))`, or `(ext.f(col) = <literal> AND ...)` for a predicate
+  Cabin, finds the Cabin by its stored text and succeeds, after which the
+  relation takes writes;
 - the module back at the next load, the Cabin is served again - with no
   write in between, because each was refused. The memo is read at a mount,
   not on a module's return in one process (a process cannot change its
