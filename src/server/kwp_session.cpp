@@ -336,7 +336,8 @@ StatusOr<std::shared_ptr<const parser::BoundStatement>> BindKept(
     text.append(sql.substr(copied));
     if (ends_in_string) return EndsInString();
     // The count agrees (above), so a refusal here is a compared value's fold
-    // (TMPL-AA-001-S3): answered by the text path, as the substituted text's
+    // (TMPL-AA-001-S3), or a value a `LIMIT`, an `OFFSET` or a `LIKE` does not
+    // take: answered by the text path, as the substituted text's
     // dispatch answers it - at execution, and for a `SELECT` by the query
     // layer behind the native refusal (EA-R1).
     auto bound = parser::Bind(kept, std::move(values), std::move(text));

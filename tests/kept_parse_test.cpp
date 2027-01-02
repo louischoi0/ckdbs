@@ -251,12 +251,12 @@ Verdict Compare(const std::string& sql) {
     }
     auto bound = Bind(std::make_shared<const KeptParse>(std::move(*kept)),
                       std::move(apart->values), sql);
-    if (!bound.ok()) {
-        out.failure = "bind refused: " + bound.status().message();
-        return out;
-    }
     Parser parser(sql);
     auto parsed = parser.Parse();
+    if (!bound.ok()) {  // the text answers it, which must refuse too
+        if (parsed.ok()) out.failure = "bind refused: " + bound.status().message();
+        return out;
+    }
     if (!parsed.ok()) {
         out.failure = "the text refuses what the kept parse binds: " + parsed.status().message();
         return out;
@@ -326,6 +326,13 @@ const char* const kExtra[] = {
     "SELECT v, COUNT(*) FROM t WHERE id > 0 GROUP BY v HAVING COUNT(*) > 3",
     "SELECT * FROM t WHERE d = '2026-01-31' AND ts < '2026-01-31 10:00:00'",
     "SELECT * FROM t WHERE id = 5 FOR UPDATE",
+    // AUDIT_001 23-5: a count and a pattern.
+    "SELECT * FROM t WHERE id > 5 ORDER BY id LIMIT 10",
+    "SELECT * FROM t WHERE id > 5 ORDER BY id LIMIT 10 OFFSET 3",
+    "SELECT * FROM t OFFSET 0",
+    "SELECT * FROM t LIMIT 18446744073709551615",
+    "SELECT * FROM t WHERE name NOT LIKE 'ab%' LIMIT 0",
+    "DELETE FROM t WHERE name LIKE 'ab%'",
     "SELECT * FROM t WHERE id = 18446744073709551615",
     "UPDATE t SET v = 5, w = 'x' WHERE id = 9",
     "UPDATE t SET v = v + 1.5, w = w || 'y' WHERE id = 9",
@@ -380,7 +387,10 @@ TEST(KeptParseTest, EachShapeOfTheExtraSetKeepsWhereTheHeaderSaysItDoes) {
                             "SELECT * FROM t WHERE v IN (SELECT w FROM u WHERE z = 4)",
                             "UPDATE t SET v = v + 1.5, w = w || 'y' WHERE id = 9",
                             "INSERT INTO t VALUES (1, 'a') ON CONFLICT (id) DO UPDATE SET v = 3, "
-                            "w = EXCLUDED.w"}) {
+                            "w = EXCLUDED.w",
+                            "SELECT * FROM t LIMIT 5",
+                            "SELECT * FROM t WHERE id > 5 ORDER BY id LIMIT 10 OFFSET 3",
+                            "SELECT * FROM t WHERE name LIKE 'ab%'"}) {
         EXPECT_TRUE(Compare(sql).kept) << sql;
     }
     // Not kept: a hole the walk does not reach - a RETURNING item, a SET
@@ -389,7 +399,6 @@ TEST(KeptParseTest, EachShapeOfTheExtraSetKeepsWhereTheHeaderSaysItDoes) {
     for (const char* sql : {"UPDATE t SET v = 1 WHERE id = 1 RETURNING v + 1",
                             "UPDATE t SET v = (SELECT MAX(w) FROM u WHERE k = 3) WHERE id = 1",
                             "INSERT INTO t SELECT * FROM u WHERE k = 1",
-                            "SELECT * FROM t LIMIT 5",
                             // A call's constant, wherever the call stands.
                             "SELECT id, l2_distance(v, '[1]') FROM t WHERE id = 5",
                             "SELECT id FROM t WHERE id = 5 ORDER BY l2_distance(v, '[1]')",
@@ -399,6 +408,30 @@ TEST(KeptParseTest, EachShapeOfTheExtraSetKeepsWhereTheHeaderSaysItDoes) {
                             "UPDATE t SET v = CASE -5 WHEN 1 THEN 10 ELSE 20 END WHERE id = 1"}) {
         EXPECT_FALSE(Compare(sql).kept) << sql;
     }
+}
+
+// What the grammar refuses after `LIMIT`, `OFFSET` and `LIKE` the bind refuses
+// too, and its text is then what answers (`BindKept`).
+TEST(KeptParseTest, ACountsAndAPatternsHoleTakeWhatTheGrammarTakes) {
+    const auto binds = [](const char* sql, const char* literal) {
+        auto kept = KeptParse::Of(sql);
+        EXPECT_TRUE(kept.has_value()) << sql;
+        auto value = HoleValueOfLiteral(literal);
+        EXPECT_TRUE(value.ok()) << literal;
+        if (!kept.has_value() || !value.ok()) return false;
+        return Bind(std::make_shared<const KeptParse>(std::move(*kept)), {value.value()}, "").ok();
+    };
+    for (const char* sql : {"SELECT * FROM t LIMIT ?", "SELECT * FROM t OFFSET ?"}) {
+        EXPECT_TRUE(binds(sql, "0")) << sql;
+        EXPECT_TRUE(binds(sql, "18446744073709551615")) << sql;
+        EXPECT_FALSE(binds(sql, "18446744073709551616")) << sql;
+        EXPECT_FALSE(binds(sql, "-1")) << sql;
+        EXPECT_FALSE(binds(sql, "1.5")) << sql;
+        EXPECT_FALSE(binds(sql, "'5'")) << sql;
+    }
+    EXPECT_TRUE(binds("SELECT * FROM t WHERE name LIKE ?", "'a%'"));
+    EXPECT_FALSE(binds("SELECT * FROM t WHERE name LIKE ?", "5"));
+    EXPECT_FALSE(binds("SELECT * FROM t WHERE name LIKE ?", "1.5"));
 }
 
 // A literal of the select list beside a hole of the WHERE: the bind's
