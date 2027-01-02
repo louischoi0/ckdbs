@@ -35,7 +35,7 @@
 //             time booked to no event, and an `assert` where
 //             `CoreWaitContext::strict_scopes` is set (the server's reactor
 //             threads set it; a unit test's synthetic coroutine, which parks
-//             on a bare `WaitFor`, does not).
+//             with no scope, does not).
 //   IDLE      a `WaitScope` on an `idle.*` event: not DB time.
 //
 // The hooks fire only on a poll that resumes the coroutine: a poll that asks

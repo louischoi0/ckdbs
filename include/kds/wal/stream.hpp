@@ -428,7 +428,8 @@ public:
 
     // Seals the current segment with a PAD marker and drains the ring, so
     // nothing more is ever written to it. The next Append rolls. Sealing an
-    // already-sealed stream is a no-op.
+    // already-sealed stream is a no-op. The tests' door to `SealLocked`: the
+    // server seals through a roll or `SealAndRoll`.
     Status Seal();
 
     // **Seals segment `segment_no` and creates the next in one hold**

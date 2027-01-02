@@ -23,7 +23,7 @@ namespace kds::storage {
 // Deepest root-to-leaf path a B+ tree descent will follow before declaring
 // the tree corrupt. With the internal node's 678-entry fanout, depth 4
 // already addresses more leaves than there are page ids, so this is a
-// cycle guard rather than a capacity limit - the same role kMaxChainPages
+// cycle guard rather than a capacity limit - the same role kMaxPageWalkLength
 // plays for the heap chain. **The index tree can reach it**, its fanout being
 // two at its widest entry, and refuses the growth (index_tree.cpp's
 // `SecureParents`). Lives here, not in btree.hpp, because the

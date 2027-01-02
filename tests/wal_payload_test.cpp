@@ -92,8 +92,7 @@ TEST(WalPayloadTest, PageInitRejectsAnUnknownPageType) {
 
     // Written by a newer build, or garbage: replaying it would format the
     // page as something this build does not understand. Sliced to the
-    // payload's exact size so the *type* check is what fires, not the
-    // length discrimination below.
+    // payload's exact size so the *type* check is what fires.
     const auto payload = std::span<const std::byte>(out).first(kPageInitPayloadSize);
     out[kPageInitPageTypeOffset] = static_cast<std::byte>(kMaxAssignedPageType + 1);
     EXPECT_EQ(DecodePageInit(payload).status().code(), StatusCode::kCorruption);
@@ -116,50 +115,17 @@ TEST(WalPayloadTest, PageInitCarriesTheOwnerOid) {
     EXPECT_EQ(decoded.value().owner_oid, 4001u);
 }
 
-TEST(WalPayloadTest, PageInitLegacyTwelveByteFormDecodesAsUnattributed) {
-    // A record written before page.md section 2a: min_key, page_type, three
-    // reserved bytes, nothing else. It must decode, and its owner is 0.
-    std::array<std::byte, kPageInitPayloadSizeLegacy> legacy{};
+TEST(WalPayloadTest, PageInitRefusesAPayloadShorterThanItsForm) {
+    // 16 bytes is what the pre-owner 12-byte form arrives as, padded to 8:
+    // a legal min_key and page type, and no owner. Refused, not read as
+    // owner 0. 8 bytes hold no page type at all.
+    std::array<std::byte, 16> short_form{};
     const std::uint64_t min_key = 77;
-    std::memcpy(legacy.data() + kPageInitMinKeyOffset, &min_key, sizeof(min_key));
-    legacy[kPageInitPageTypeOffset] = static_cast<std::byte>(PageType::kVarHeap);
-
-    auto decoded = DecodePageInit(legacy);
-    ASSERT_TRUE(decoded.ok()) << decoded.status().message();
-    EXPECT_EQ(decoded.value().min_key, 77u);
-    EXPECT_EQ(decoded.value().owner_oid, 0u);
-}
-
-TEST(WalPayloadTest, PageInitLegacyFormSurvivesTheEnvelopesPadding) {
-    // The case the both-lengths decode exists for, and the one an equality
-    // test silently refuses: DecodeRecord returns the record's 8-byte-aligned
-    // tail rather than the exact payload, so a pre-section-2a 12-byte payload
-    // arrives here as 16 bytes - twelve written and four of the encoder's
-    // zeroed padding. A replayed pre-owner WAL comes through this path.
-    const auto record =
-        ThroughEnvelope(RecordType::kPageInit,
-                        [](std::span<std::byte> out) -> StatusOr<std::size_t> {
-                            const std::uint64_t min_key = 77;
-                            std::memcpy(out.data() + kPageInitMinKeyOffset, &min_key,
-                                        sizeof(min_key));
-                            out[kPageInitPageTypeOffset] =
-                                static_cast<std::byte>(PageType::kVarHeap);
-                            return kPageInitPayloadSizeLegacy;
-                        });
-    const auto payload = PayloadOf(record);
-    ASSERT_EQ(payload.size(), 16u);  // never 12: the alignment is the point
-
-    auto decoded = DecodePageInit(payload);
-    ASSERT_TRUE(decoded.ok()) << decoded.status().message();
-    EXPECT_EQ(decoded.value().min_key, 77u);
-    EXPECT_EQ(decoded.value().owner_oid, 0u);
-}
-
-TEST(WalPayloadTest, PageInitRejectsAPayloadShorterThanTheLegacyForm) {
-    // Below the pre-section-2a floor there is no min_key to read at all:
-    // CRC-vouched bytes that are intact and wrong.
-    std::array<std::byte, 8> stub{};
-    EXPECT_EQ(DecodePageInit(stub).status().code(), StatusCode::kCorruption);
+    std::memcpy(short_form.data() + kPageInitMinKeyOffset, &min_key, sizeof(min_key));
+    short_form[kPageInitPageTypeOffset] = static_cast<std::byte>(PageType::kVarHeap);
+    EXPECT_EQ(DecodePageInit(short_form).status().code(), StatusCode::kCorruption);
+    EXPECT_EQ(DecodePageInit(std::span<const std::byte>(short_form).first(8)).status().code(),
+              StatusCode::kCorruption);
 }
 
 // ---- HEAP_INSERT / HEAP_OVERWRITE ---------------------------------------

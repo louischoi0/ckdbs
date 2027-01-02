@@ -189,30 +189,6 @@ bool ShapeTagOf(TokenType type, ShapeTag& out) noexcept {
 
 // ---- The accumulator: the one implementation of the rules above ---------
 
-void FingerprintAccumulator::Reset() noexcept {
-    shape_ = kFnvOffsetBasis;
-    args_ = kFnvOffsetBasis;
-    list_args_ = kFnvOffsetBasis;
-    list_literal_count_ = 0;
-    fetch_ = kFnvOffsetBasis;
-    literal_count_ = 0;
-    param_count_ = 0;
-    started_ = false;
-    valid_ = false;
-    complete_ = false;
-    insert_head_ = false;
-    first_group_closed_ = false;
-    select_head_ = false;
-    select_list_open_ = false;
-    select_item_due_ = false;
-    paren_depth_ = 0;
-    plan_ = 0;
-    plan_seen_ = false;
-    plan_held_ = 0;
-    plan_depth_ = 0;
-    top_depth_ = 0;
-}
-
 void FingerprintAccumulator::Feed(const Token& tok) noexcept {
     if (complete_) return;
 

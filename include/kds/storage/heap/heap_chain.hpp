@@ -66,13 +66,8 @@
 
 namespace kds::heap {
 
-// Bound on how many pages a walk will follow before declaring the chain
-// corrupt. The rule and the guard live in storage/visit.hpp
-// (kMaxPageWalkLength / CheckPageWalkBudget) - the heap chain named it
-// first, and every catalog- and heap-chain walk owes the same check; a leaf
-// chain owes `storage::PageChainGuard` instead (the audit's G19). The alias
-// keeps this header's public spelling.
-inline constexpr std::uint32_t kMaxChainPages = storage::kMaxPageWalkLength;
+// A walk is bounded by `storage::kMaxPageWalkLength`
+// (`CheckPageWalkBudget`, storage/visit.hpp).
 
 struct ChainInsertResult {
     PageId page_id;          // where the tuple actually landed
@@ -95,16 +90,6 @@ struct ChainInsertResult {
     // logging a growth has the new page's min_key without decoding it again.
     std::uint64_t id = 0;
 };
-
-// Follows the chain from `head` and returns its last page id (the page
-// whose next_page_id is kInvalidPageId). Fails with Corruption if the
-// chain exceeds kMaxChainPages, or with whatever the store reports for a
-// link that does not resolve.
-StatusOr<PageId> ChainTail(storage::PageStore& store, PageId head);
-
-// Number of pages in the chain, head included. Same failures as
-// ChainTail(); for `SHOW`-style reporting and tests, not a hot path.
-StatusOr<std::uint32_t> ChainLength(storage::PageStore& store, PageId head);
 
 // Inserts `payload` (whose leading Keystone word must carry `id`) into the
 // chain, extending it if the tail page is full. The tail is found by a walk

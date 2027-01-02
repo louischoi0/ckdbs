@@ -13,6 +13,7 @@
 #include "kds/storage/page_header.hpp"
 
 #include "act_on_fetch_store.hpp"
+#include "heap_chain_walk.hpp"
 
 // The heap as a chain of pages: growth at the tail, the invariants that
 // make tail-append correct, and the walk that reads it back.
@@ -78,13 +79,13 @@ TEST(HeapChainTest, AFreshChainIsOnePageAndItsOwnTail) {
     storage::InMemoryPageStore store(128);
     const PageId head = MakeHead(store);
 
-    auto tail = ChainTail(store, head);
+    auto tail = WalkChain(store, head);
     ASSERT_TRUE(tail.ok()) << tail.status().message();
-    EXPECT_EQ(tail.value(), head);
+    EXPECT_EQ(tail.value().tail, head);
 
-    auto len = ChainLength(store, head);
+    auto len = WalkChain(store, head);
     ASSERT_TRUE(len.ok()) << len.status().message();
-    EXPECT_EQ(len.value(), 1u);
+    EXPECT_EQ(len.value().pages, 1u);
 }
 
 TEST(HeapChainTest, InsertsStayOnOnePageUntilItFills) {
@@ -100,9 +101,9 @@ TEST(HeapChainTest, InsertsStayOnOnePageUntilItFills) {
         EXPECT_FALSE(p.grew_chain);
     }
 
-    auto len = ChainLength(store, head);
+    auto len = WalkChain(store, head);
     ASSERT_TRUE(len.ok()) << len.status().message();
-    EXPECT_EQ(len.value(), 1u);
+    EXPECT_EQ(len.value().pages, 1u);
 }
 
 TEST(HeapChainTest, AFullTailGrowsTheChainInsteadOfFailing) {
@@ -121,9 +122,9 @@ TEST(HeapChainTest, AFullTailGrowsTheChainInsteadOfFailing) {
     }
     EXPECT_GT(growths, 0u) << "40 KB of tuples must not fit in one 8 KB page";
 
-    auto len = ChainLength(store, head);
+    auto len = WalkChain(store, head);
     ASSERT_TRUE(len.ok()) << len.status().message();
-    EXPECT_EQ(len.value(), growths + 1);
+    EXPECT_EQ(len.value().pages, growths + 1);
 }
 
 TEST(HeapChainTest, EveryTupleIsReadableBackInIdOrder) {
@@ -249,10 +250,10 @@ TEST(HeapChainTest, TheOldTailIsLinkedToTheNewOneAndKeepsItsMinKey) {
     // Invariant 2: growth never rewrites an existing page's min_key.
     EXPECT_EQ(head_page.min_key(), 0u);
 
-    auto tail = ChainTail(store, head);
+    auto tail = WalkChain(store, head);
     ASSERT_TRUE(tail.ok()) << tail.status().message();
-    EXPECT_NE(tail.value(), head);
-    EXPECT_EQ(placed.back().page_id, tail.value());
+    EXPECT_NE(tail.value().tail, head);
+    EXPECT_EQ(placed.back().page_id, tail.value().tail);
 }
 
 TEST(HeapChainTest, DuplicateIdIsRefused) {
@@ -270,9 +271,9 @@ TEST(HeapChainTest, AnIdBelowTheTailsMinKeyIsRefused) {
     const PageId head = MakeHead(store);
     FillChain(store, head, 40, /*filler=*/1016);
 
-    auto tail = ChainTail(store, head);
+    auto tail = WalkChain(store, head);
     ASSERT_TRUE(tail.ok()) << tail.status().message();
-    auto tail_bytes = store.Get(tail.value());
+    auto tail_bytes = store.Get(tail.value().tail);
     ASSERT_TRUE(tail_bytes.ok()) << tail_bytes.status().message();
     const std::uint64_t tail_min_key = PageView(tail_bytes.value().bytes()).min_key();
     ASSERT_GT(tail_min_key, 1u) << "test needs a grown chain";
@@ -312,9 +313,9 @@ TEST(HeapChainTest, ACyclicChainIsReportedRatherThanLoopedOn) {
     PageView(head_bytes.value().bytes()).set_next_page_id(second_id);
     second_page.value().set_next_page_id(head);
 
-    auto tail = ChainTail(store, head);
-    EXPECT_FALSE(tail.ok());
-    EXPECT_EQ(tail.status().code(), StatusCode::kCorruption);
+    auto placed = ChainInsert(store, head, 1, MakeTuple(1, 56), /*trx_id=*/1, /*owner_oid=*/0);
+    EXPECT_FALSE(placed.ok());
+    EXPECT_EQ(placed.status().code(), StatusCode::kCorruption);
 }
 
 TEST(HeapChainTest, AVisitorsErrorStopsTheWalk) {

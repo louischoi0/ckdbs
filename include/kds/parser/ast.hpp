@@ -1564,9 +1564,6 @@ using Statement = std::variant<CreateTableStmt, InsertStmt, SelectStmt, UpdateSt
                                DeleteStmt, PurgeStmt, CabinStmt, IndexStmt, AssertionStmt,
                                TransitionStmt, AlterStmt, DropTableStmt, NamespaceStmt>;
 
-// Human-readable statement type name, for logging.
-const char* StatementTypeName(const Statement& stmt);
-
 // Human-readable operator, for logging.
 const char* CompareOpName(CompareOp op);
 

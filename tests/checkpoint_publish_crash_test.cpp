@@ -30,6 +30,8 @@
 
 #include "kds/exec/wal_row_log.hpp"
 
+#include "heap_chain_walk.hpp"
+
 // KG-534's crash cells (WAL-AF-002-S1, the order's R7: before the change).
 // Each cell runs one cadence run under `checkpoint_publish = needed` - the
 // filtered publish - with a page created inside it, crashes after the run's
@@ -320,9 +322,9 @@ TEST_P(HeapChainGrowthCrashTest, TheChainsNewPageHoldsItsRowsAfterTheMount) {
 
     auto mounted = CrashAndMount(anchor);
     ASSERT_TRUE(mounted.ok()) << mounted.status().message();
-    auto length = heap::ChainLength(*mounted.value(), head);
+    auto length = heap::WalkChain(*mounted.value(), head);
     ASSERT_TRUE(length.ok()) << length.status().message();
-    EXPECT_EQ(length.value(), 2u);
+    EXPECT_EQ(length.value().pages, 2u);
     std::vector<std::uint64_t> ids;
     std::vector<PageId> where;
     ASSERT_TRUE(heap::ChainVisit(*mounted.value(), head, PageAccess::kRead,

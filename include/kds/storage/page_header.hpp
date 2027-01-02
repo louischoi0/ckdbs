@@ -191,7 +191,6 @@ std::uint64_t GetOwnerOid(std::span<const std::byte, kPageSize> page);
 // the one place that seals it.
 std::uint64_t GetPageEpoch(std::span<const std::byte, kPageSize> page);
 void SetPageEpoch(std::span<std::byte, kPageSize> page, std::uint64_t epoch);
-void BumpPageEpoch(std::span<std::byte, kPageSize> page);  // +1, under the caller's exclusive access
 
 // ---- Checksums ----------------------------------------------------------
 

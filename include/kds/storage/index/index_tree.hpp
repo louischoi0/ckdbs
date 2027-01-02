@@ -248,18 +248,11 @@ StatusOr<std::uint64_t> IndexRemoveEntries(
 // all zeros, which no caller's is: it is above the walk's low bound.
 void PrecedingSortKey(std::span<std::byte> key);
 
-// Calls `fn` once per entry of every leaf from `first_leaf` rightwards -
-// which is key order. Signature and contract match heap::ChainVisit and
-// btree::BtreeVisit deliberately: `kStop` ends the walk with Status::OK()
-// and never fetches the leaves to its right, which is what lets a range end
-// at its high bound.
-Status IndexVisitFrom(
-    storage::PageStore& store, PageId first_leaf, const IndexLayout& layout,
-    storage::PageAccess access,
-    FunctionRef<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)> fn);
-
-// `IndexVisitFrom` over the entries at or above `low`, a whole sort key,
-// read shared: the descent's own leaf is entered at its position in it, so a
+// Calls `fn` once per entry at or above `low`, a whole sort key, in key order
+// and read shared. The contract matches heap::ChainVisit and btree::BtreeVisit
+// deliberately: `kStop` ends the walk with Status::OK() and never fetches the
+// leaves to its right, which is what lets a range end at its high bound. The
+// descent's own leaf is entered at `low`'s position in it, so a
 // probe costs neither the leaf's second fetch nor the entries before it.
 // Which leaf a stale descent lands on is `IndexSeekLeaf`'s argument.
 Status IndexVisitAtOrAbove(
@@ -267,7 +260,7 @@ Status IndexVisitAtOrAbove(
     std::span<const std::byte> low,
     FunctionRef<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)> fn);
 
-// IndexVisitFrom starting at the leftmost leaf.
+// The same over every entry, from the leftmost leaf, each held by `access`.
 Status IndexVisit(
     storage::PageStore& store, PageId root, const IndexLayout& layout,
     storage::PageAccess access,

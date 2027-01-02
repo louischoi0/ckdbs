@@ -7,6 +7,8 @@
 #include "kds/sched/wait_state.hpp"
 #include "kds/stats/optimizer_signals.hpp"
 
+#include "coro_wait_for.hpp"
+
 // CJ's WE07 (`instructions/v3.4.0/workorder-cj-wait-events-ash.md` §2.7): the
 // sampler on a logical clock, driven by the real scheduler's turn.
 

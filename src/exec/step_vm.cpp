@@ -82,9 +82,11 @@ private:
 };
 
 // Every page fetch the VM makes goes through here, so the guard sees all
-// of them.
+// of them. Debug builds only: tests alone read the mark.
 void NoteFetch() {
+#ifndef NDEBUG
     if (g_live_spans > 0) g_guard_tripped = true;
+#endif
 }
 
 // ---- Bounds --------------------------------------------------------------
@@ -2448,7 +2450,7 @@ private:
     // and no maintenance removes (index_tree.hpp), so a divide on another
     // core between two leaves neither skips an entry nor repeats one. Within
     // one pass a leaf that adds nothing to the batch is followed by its right
-    // sibling, as `IndexVisitFrom` follows it: every entry the view needs was
+    // sibling, as `IndexVisitAtOrAbove` follows it: every entry the view needs was
     // in the tree before the walk began, and one above the leaf's last was
     // already to its right when the leaf was read. It yields at the bottom of
     // its leaf loop, holding no page, counting every leaf it reads (CV-R4).

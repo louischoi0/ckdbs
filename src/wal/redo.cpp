@@ -52,9 +52,7 @@ Status ApplyPageInit(std::span<std::byte, kPageSize> page, const DecodedRecord& 
     // A heap page (and a btree leaf, which is one) needs its min_key set at
     // format time and never again - invariant 2. Every other class formats
     // through the common header alone.
-    // The owner rides the record (page.md §2a): a 12-byte pre-§2a record
-    // decodes as owner 0, so replaying old log leaves old pages exactly as
-    // unattributed as the build that wrote them did.
+    // The owner rides the record (page.md §2a).
     const std::uint64_t owner_oid = fields.value().owner_oid;
     if (type == PageType::kHeap || type == PageType::kBtreeLeaf || type == PageType::kHeapData) {
         auto view = heap::PageView::CreateEmptyAs(page, fields.value().min_key, type, owner_oid);

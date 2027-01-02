@@ -43,7 +43,6 @@ public:
         kCheckpoint,  // a checkpoint run is in flight
         kPool,        // the pool swept inline or refused a frame since the last look
     };
-    static constexpr std::size_t kReasons = 7;
     static const char* Name(Found found) noexcept;
 
     // `disk` and `wal` may be null: nothing is then in flight there.

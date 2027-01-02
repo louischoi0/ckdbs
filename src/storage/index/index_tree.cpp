@@ -804,15 +804,6 @@ Status VisitRightwards(
 
 }  // namespace
 
-Status IndexVisitFrom(
-    storage::PageStore& store, PageId first_leaf, const IndexLayout& layout,
-    storage::PageAccess access,
-    FunctionRef<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)> fn) {
-    auto leaf = IndexFetchLeaf(store, first_leaf, layout, access);
-    if (!leaf.ok()) return leaf.status();
-    return VisitRightwards(store, std::move(leaf.value()), layout, access, /*low=*/{}, fn);
-}
-
 Status IndexVisitAtOrAbove(
     storage::PageStore& store, PageId root, const IndexLayout& layout,
     std::span<const std::byte> low,
@@ -832,7 +823,9 @@ Status IndexVisit(
     FunctionRef<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)> fn) {
     auto first = LeftmostLeaf(store, root, layout);
     if (!first.ok()) return first.status();
-    return IndexVisitFrom(store, first.value(), layout, access, fn);
+    auto leaf = IndexFetchLeaf(store, first.value(), layout, access);
+    if (!leaf.ok()) return leaf.status();
+    return VisitRightwards(store, std::move(leaf.value()), layout, access, /*low=*/{}, fn);
 }
 
 StatusOr<std::uint16_t> IndexHeight(storage::PageStore& store, PageId root,

@@ -62,11 +62,9 @@ inline constexpr std::size_t kPageInitPageTypeOffset = 8;
 inline constexpr std::size_t kPageInitReservedOffset = 9;
 inline constexpr std::size_t kPageInitReserved2Offset = 12;
 inline constexpr std::size_t kPageInitOwnerOidOffset = 16;
-// 8+1+3+4+8 = 24 bytes on disk. DecodePageInit accepts the pre-§2a
-// 12-byte form (2026-08-13), reading owner 0; it is a floor, not an exact
-// length, since DecodeRecord returns the 8-byte-aligned tail.
+// 8+1+3+4+8 = 24 bytes on disk. A floor at the decode, not an exact length,
+// since DecodeRecord returns the 8-byte-aligned tail.
 inline constexpr std::size_t kPageInitPayloadSize = 24;
-inline constexpr std::size_t kPageInitPayloadSizeLegacy = 12;
 
 static_assert(offsetof(PageInitPayload, min_key) == kPageInitMinKeyOffset);
 static_assert(offsetof(PageInitPayload, page_type) == kPageInitPageTypeOffset);

@@ -1067,9 +1067,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::CabinsView() {
             labels.value().Namespace(row.rel_oid), labels.value().Name(row.rel_oid),
             column_label,
             Str(row.origin == catalog::kCabinOriginUser ? "user" : "auto"),
-            Str(row.status == catalog::kCabinStatusActive     ? "active"
-                : row.status == catalog::kCabinStatusBuilding ? "building"
-                                                              : "demoted")};
+            Str(row.status == catalog::kCabinStatusActive ? "active" : "unset")};
         if (cabins_ != nullptr) {
             const stats::CabinStore::CabinInfo info = cabins_->InfoFor(row.cabin_id);
             out.push_back(Int(info.values));

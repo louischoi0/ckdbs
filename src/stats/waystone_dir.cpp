@@ -124,21 +124,4 @@ StatusOr<PageId> LookupOrCreateWaystonePage(storage::PageStore& store, PageId ro
     return current;
 }
 
-StatusOr<PageId> GrowPatternDirectory(storage::PageStore& store, PageId root, int depth) {
-    if (Status s = CheckDepth(depth); !s.ok()) return s;
-    if (depth == kMaxPatternDirDepth) {
-        return Status::OutOfRange("waystone: directory is already at the maximum depth " +
-                                  std::to_string(kMaxPatternDirDepth) +
-                                  ", which addresses the whole 64-bit arg_hash");
-    }
-
-    auto created = CreateDirPage(store);
-    if (!created.ok()) return created.status();
-
-    auto bytes = store.Get(created.value());
-    if (!bytes.ok()) return bytes.status();
-    StoreChild(bytes.value().bytes(), 0, root);
-    return created.value();
-}
-
 }  // namespace kds::stats

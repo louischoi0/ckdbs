@@ -1697,11 +1697,9 @@ private:
     // page of it re-formatted and kept, the chain cut before the first link
     // that does not reach a heap page `owner` owns. `visit` sees each page
     // of the chain before it is re-formatted. Answers whether the chain was
-    // whole - false where it was cut or, under `heal_head`, its unreadable
-    // head made again empty; without `heal_head` such a head is refused.
+    // whole - false where it was cut or its unreadable head made again empty.
     // `name` is for the damage report.
     StatusOr<bool> DiscardUnloggedChain(PageId head, Oid owner, std::string_view name,
-                                        bool heal_head,
                                         const std::function<void(heap::PageView&)>& visit = {});
 
     storage::PageStore& store_;

@@ -205,18 +205,13 @@ TEST(PageHeaderTest, UnformattedPageTypeHasNoSupportedVersion) {
 
 // ---- Page epoch (docs/spec/heap-and-tuple.md §3.1a R4, workplan PX03)
 
-TEST(PageHeaderTest, PageEpochRoundTripsAndBumpsByOne) {
+TEST(PageHeaderTest, PageEpochRoundTrips) {
     Page page{};
     FormatPage(Mut(page), PageType::kHeap);
     EXPECT_EQ(GetPageEpoch(Const(page)), 0u);
 
     SetPageEpoch(Mut(page), 41);
     EXPECT_EQ(GetPageEpoch(Const(page)), 41u);
-
-    BumpPageEpoch(Mut(page));
-    EXPECT_EQ(GetPageEpoch(Const(page)), 42u);
-    BumpPageEpoch(Mut(page));
-    EXPECT_EQ(GetPageEpoch(Const(page)), 43u);
 }
 
 // The no-format-bump claim, tested rather than asserted: a page image laid
@@ -252,7 +247,7 @@ TEST(PageHeaderTest, TheEpochIsInsideTheChecksumSpan) {
     StampPageChecksum(Mut(page));
     ASSERT_TRUE(VerifyPageChecksum(Const(page)).ok());
 
-    BumpPageEpoch(Mut(page));
+    SetPageEpoch(Mut(page), GetPageEpoch(Const(page)) + 1);
     const Status stale = VerifyPageChecksum(Const(page));
     EXPECT_FALSE(stale.ok());
     EXPECT_EQ(stale.code(), StatusCode::kCorruption);

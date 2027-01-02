@@ -13,6 +13,8 @@
 #include "kds/sched/scheduler.hpp"
 #include "kds/sched/wait_state.hpp"
 
+#include "coro_wait_for.hpp"
+
 // CJ's G2 gate (`instructions/v3.4.0/workorder-cj-wait-events-ash.md`): the
 // sampled share against an injected one, determinism and volatility, on a
 // logical clock. The overhead row is the milestone-close measurement.

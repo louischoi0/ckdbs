@@ -22,7 +22,7 @@ Findings for the report:
    codec is built (specified-but-unbuilt).
 4. Per-transaction durability class: specified in protocol.md, unreachable
    from the text protocol — config key only (specified-but-unbuilt).
-5. Undocumented-by-spec code behavior: bare `CREATE TABLE <name>` (no column
-   list) legacy dispatcher path creating an empty-schema relation.
+5. (Closed) A bare `CREATE TABLE <name>` has no path of its own: the grammar
+   refuses it where the column list is due.
 6. `CABIN AUTO` parses and is stored but nothing consumes it.
 7. `IN (value list)` unbuilt (V08 half-open); reported as "expected a subquery".

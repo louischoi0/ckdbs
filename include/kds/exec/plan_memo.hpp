@@ -28,7 +28,7 @@
 //
 // One per core, owned by its dispatcher, touched by that core alone: no
 // latch. A fixed table, two ways a set, the least recently used way
-// replaced.
+// replaced; allocated at the first `Store`, since only `planned` stores.
 
 namespace kds::exec {
 
@@ -68,7 +68,7 @@ private:
     };
     static std::size_t SetOf(const PlanMemoKey& key) noexcept;
 
-    std::vector<Entry> entries_ = std::vector<Entry>(kSets * kWays);
+    std::vector<Entry> entries_;  // empty until the first `Store`
     std::uint64_t clock_ = 0;
     std::uint64_t hits_ = 0;
     std::uint64_t misses_ = 0;

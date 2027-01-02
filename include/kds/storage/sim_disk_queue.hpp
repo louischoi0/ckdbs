@@ -71,7 +71,7 @@ public:
         device_.WarmPage(request->page_id);
         completed_.fetch_add(1, std::memory_order_relaxed);
         Finish(*request);
-        if (wake_ != nullptr) wake_->Wake(request->core);
+        if (wake_ != nullptr) wake_->Kick(request->core);
         return true;
     }
 

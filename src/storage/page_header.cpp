@@ -139,10 +139,6 @@ void SetPageEpoch(std::span<std::byte, kPageSize> page, std::uint64_t epoch) {
     StoreField<std::uint64_t>(page, kPageEpochOffset, epoch);
 }
 
-void BumpPageEpoch(std::span<std::byte, kPageSize> page) {
-    SetPageEpoch(page, GetPageEpoch(page) + 1);
-}
-
 std::uint32_t ComputePageChecksum(std::span<const std::byte, kPageSize> page) {
     // The stored checksum cannot cover itself, so it is treated as zero.
     // Done as three CRC segments rather than by copying the page or

@@ -123,7 +123,6 @@ public:
     }
 
     std::uint64_t touched() const noexcept { return touched_; }
-    std::uint64_t limit() const noexcept { return limit_; }
     bool unlimited() const noexcept { return limit_ == kUnlimitedRowTouchBudget; }
 
 private:

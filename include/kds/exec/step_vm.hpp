@@ -543,8 +543,7 @@ private:
 };
 
 // Whether a debug-build page-span guard has fired during this process.
-// Exposed for the test that deliberately violates R1; production code has
-// no reason to read it.
+// Read by tests alone; never set where NDEBUG is defined.
 bool PageSpanGuardTripped() noexcept;
 void ResetPageSpanGuard() noexcept;
 

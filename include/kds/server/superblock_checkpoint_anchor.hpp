@@ -18,7 +18,7 @@
 // says it is correct only for a process that never restarts.
 //
 // It lives on the server side of the seam for the same reason
-// BufferPoolCheckpointTarget lives on the storage side: the checkpointer is
+// PageStoreCheckpointTarget lives on the storage side: the checkpointer is
 // WAL policy and must stay testable against a scripted anchor, while the
 // superblock has no reason to know what a checkpoint is. This class is the
 // only place the two names meet.

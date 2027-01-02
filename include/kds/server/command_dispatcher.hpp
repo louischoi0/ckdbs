@@ -776,14 +776,6 @@ public:
     //                             notnull=<yes|no> tuple_key=<yes|no>
     //                             autoincrement=<if-omitted|no>". DESC is
     //                            accepted as a synonym.
-    //   CREATE TABLE <name>   -> the bare, pre-parser form: a zero-column
-    //                            table. Now always "ERR ...", because
-    //                            every relation's first column is its
-    //                            mandatory Keystone tuple key
-    //                            (heap-and-tuple.md section 4) and a
-    //                            zero-column relation cannot have one.
-    //                            Kept only so the failure names the
-    //                            reason; use the column-list form.
     //   CREATE TABLE <name> (<col> <type> [, ...])
     //       [HEAP | BTREE] [EXPLICIT]
     //                         -> same CREATED/EXISTS response as above,
@@ -1493,7 +1485,6 @@ private:
     // Both take the session so a `CREATE TABLE` inside an explicit
     // transaction stamps its catalog rows with that transaction's id and
     // registers them for rollback (ddl-transactional.md DT3b).
-    DispatchOutcome HandleCreateTable(std::string_view args, Session& session);
     DispatchOutcome HandleCreateTableSql(std::string_view line, Session& session);
 
     // The duplicate-name check's answer, for **both** CREATE TABLE forms:

@@ -61,7 +61,7 @@
 // A suspended task is re-enqueued and polled again next iteration. For a
 // coroutine waiting on something that has not happened, that is a **poll
 // loop**: correct, bounded by the loop budget, and wasteful in proportion to
-// how long the wait is. `WaitFor` below therefore checks a flag before
+// how long the wait is. `WaitUntil` below therefore asks a predicate before
 // resuming, so the coroutine body is entered only when its condition holds -
 // the spin costs a predicate call per iteration, not a resume.
 //
@@ -177,8 +177,9 @@ public:
     struct promise_type {
         Status result = Status::OK();
 
-        // What this coroutine is waiting for, set by `WaitFor` as it
-        // suspends and cleared by whoever resumes it.
+        // What this coroutine is waiting for, set by `WaitUntil` as it
+        // suspends and cleared by whoever resumes it: a question worth
+        // re-asking - "is my commit durable yet".
         //
         // It lives on the promise rather than in the awaitable because the
         // *resumer* is the one that has to consult it: an awaitable's
@@ -186,20 +187,14 @@ public:
         // was false then is never re-examined - the coroutine would suspend
         // once and resume on the next poll regardless. `CoroTask::Poll()`
         // reads this instead, which is what makes a wait actually wait.
-        const bool* wait_flag = nullptr;
-
-        // The predicate form of the same thing (see WaitUntil below): a
-        // condition that is not a bool somebody sets, but a question worth
-        // re-asking - "is my commit durable yet". Pointed at rather than
-        // owned for the reason `wait_flag` is: the promise is polled from
-        // outside the coroutine, and the object it points at lives in the
-        // coroutine frame, which outlives every poll that can see it.
+        // Pointed at rather than owned: the object lives in the coroutine
+        // frame, which outlives every poll that can see it.
         const std::function<bool()>* wait_pred = nullptr;
 
         // The child this coroutine is co_awaiting, when it is (P4d-1). Set
         // by AwaitCoro as the parent suspends, cleared by await_resume when
         // the child's result is taken. It lives on the promise for
-        // wait_flag's reason: the *poller* consults it - CoroTask::Poll
+        // `wait_pred`'s reason: the *poller* consults it - CoroTask::Poll
         // walks this chain to find the deepest pending coroutine, which is
         // the one a resume must enter. Non-owning: the awaiter object in
         // the parent's frame owns the child frame, and outlives every poll
@@ -286,8 +281,6 @@ public:
     // is left in place and answers false.
     static bool ConsumeWaitIfSatisfied(std::coroutine_handle<promise_type> h) {
         auto& p = h.promise();
-        if (p.wait_flag != nullptr && !*p.wait_flag) return false;
-        p.wait_flag = nullptr;
         if (p.wait_pred != nullptr && !(*p.wait_pred)()) return false;
         p.wait_pred = nullptr;
         return true;
@@ -298,7 +291,7 @@ public:
     // and `false` comes back. The synchronous boundary drivers (P4d-2's
     // RunToCompletionAtWalkBoundary) run on this instead of a bare resume:
     // a synchronous caller cannot deliver what a wait waits for, and
-    // resuming past an unsatisfied `WaitFor` acts as though the reply had
+    // resuming past an unsatisfied wait acts as though the reply had
     // arrived.
     bool TryResumeDeepest() {
         if (handle_ == nullptr || handle_.done()) return true;
@@ -336,7 +329,7 @@ private:
 //
 // Poll-driven like everything here: suspending records the child on the
 // parent's promise, and CoroTask::Poll resumes the *deepest* pending
-// coroutine in that chain - so a grandchild parked on WaitFor costs the
+// coroutine in that chain - so a grandchild parked on a wait costs the
 // same one predicate check its flat equivalent would, and nothing resumes
 // a parent whose child still runs. There is deliberately no symmetric
 // transfer: the scheduler's unit is one Poll, and keeping every resume
@@ -480,7 +473,7 @@ public:
             ++resumes_;
             active.resume();
 
-            // Parked mid-body (WaitFor/Yield set a wait, or a plain yield):
+            // Parked mid-body (WaitUntil/Yield set a wait, or a plain yield):
             // this Poll is over. A finished child instead loops: the walk
             // now stops at its parent, which resumes in this same Poll.
             if (!active.done() && active.promise().active_child == nullptr) break;
@@ -525,7 +518,7 @@ private:
     bool ParkedOnAWait() const noexcept {
         if (handle_.done()) return false;
         const auto& p = Coro::DeepestPending(handle_).promise();
-        return p.wait_flag != nullptr || p.wait_pred != nullptr;
+        return p.wait_pred != nullptr;
     }
     // Starts true: a task that has never been polled is not a parked one,
     // and the idle policy must not read "never ran" as "nothing to do".
@@ -550,27 +543,13 @@ struct Yield {
     void await_resume() const noexcept {}
 };
 
-// `co_await WaitFor{&flag}` - suspend until `flag` becomes true.
-//
-// For a condition something on this reactor sets. **The flag must outlive
-// the wait**, which in practice means it lives in the state its setter
-// reaches - not on the coroutine's own stack frame before a `co_await` that
-// could outlive it. A condition another core changes is read by a
-// `WaitUntil` predicate instead, since a plain `bool` written from another
-// thread is a data race.
-//
-// It records the flag on the promise as it suspends, and `CoroTask::Poll()`
-// is what re-tests it (see `promise_type::wait_flag` for why it cannot be
-// `await_ready`'s job). A long wait therefore costs one predicate call per
-// reactor turn and never a resumed frame.
 // Parks until `pred()` answers true, re-tested once per poll.
 //
-// `WaitFor`'s sibling, and the difference is what the condition *is*. A flag
-// is set by whoever satisfies it, which suits a request whose reply arrives.
-// A predicate is asked, which suits a watermark that moves for reasons this
-// coroutine has no hook into - a commit waiting on `durable_lsn` is the
-// first of those: the sync that satisfies it covers every waiter at once and
-// knows about none of them.
+// `CoroTask::Poll()` re-tests it through the promise (`wait_pred`), so a long
+// wait costs one predicate call per reactor turn and never a resumed frame.
+// The waiter needs no hook into what it waits for: a commit waiting on
+// `durable_lsn` is satisfied by a sync that covers every waiter at once and
+// knows about none of them. **The predicate must outlive the wait.**
 //
 // The predicate must not fetch a page or touch anything a suspension is not
 // allowed to hold (see SuspendAuditFn); asking whether a number has moved is
@@ -583,23 +562,6 @@ struct WaitUntil {
     template <typename P>
     void await_suspend(std::coroutine_handle<P> h) const noexcept {
         h.promise().wait_pred = pred;
-    }
-
-    void await_resume() const noexcept {}
-};
-
-struct WaitFor {
-    const bool* flag = nullptr;
-
-    // Already true: no suspension at all, so a reply that arrived before
-    // the wait began costs nothing.
-    bool await_ready() const noexcept { return flag != nullptr && *flag; }
-
-    // Templated on the promise so it can reach `wait_flag`; a plain
-    // `coroutine_handle<>` has no promise to reach.
-    template <typename P>
-    void await_suspend(std::coroutine_handle<P> h) const noexcept {
-        h.promise().wait_flag = flag;
     }
 
     void await_resume() const noexcept {}

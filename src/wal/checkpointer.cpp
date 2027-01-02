@@ -272,10 +272,7 @@ StatusOr<std::shared_ptr<CheckpointTarget::StagedPages>> CheckpointTarget::Stage
     return std::shared_ptr<StagedPages>(std::make_shared<WrittenAtOnce>(wrote.value()));
 }
 
-Status Checkpointer::Start() { return Start(nullptr); }
-
-Status Checkpointer::Start(bool* busy) {
-    if (busy != nullptr) *busy = false;
+Status Checkpointer::Start() {
     if (in_progress_) {
         return Status::AlreadyExists("checkpointer: a checkpoint is already in progress");
     }
@@ -289,7 +286,7 @@ Status Checkpointer::Start(bool* busy) {
         while (!collection->Advance()) {
         }
     }
-    return BeginWith(collection->Table(), busy);
+    return BeginWith(collection->Table(), /*busy=*/nullptr);
 }
 
 Status Checkpointer::BeginWith(std::span<const CheckpointDirtyPage> dirty, bool* busy) {

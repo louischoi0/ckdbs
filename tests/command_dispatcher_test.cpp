@@ -589,14 +589,12 @@ TEST_F(CommandDispatcherTest, CreateTableCreatesNewTable) {
     EXPECT_EQ(found.Find("name", "id", "tuple_key"), "1");
 }
 
-// The bare, pre-parser form asks for a zero-column table, and every
-// relation's first column is its mandatory Keystone tuple key - so there is no
-// such table to create.
-TEST_F(CommandDispatcherTest, BareCreateTableIsRefusedForHavingNoTupleKey) {
+// No column list: the parser's refusal, at the byte the list is due.
+TEST_F(CommandDispatcherTest, CreateTableWithoutAColumnListIsRefusedAtItsByte) {
     CommandDispatcher d(boot_->superblock, boot_->catalog, store_);
     auto out = d.Dispatch("CREATE TABLE accounts");
     EXPECT_EQ(out.response.substr(0, 4), "ERR ");
-    EXPECT_NE(out.response.find("no columns"), std::string::npos) << out.response;
+    EXPECT_NE(out.response.find("byte 21"), std::string::npos) << out.response;
 }
 
 TEST_F(CommandDispatcherTest, CreateTableRejectsANonIntegerTupleKey) {
@@ -1404,7 +1402,6 @@ TEST_F(CommandDispatcherTest, ACreatesQualifierSelectsTheNamespaceAndIsNeverImpl
     // the qualifier absorbed rather than verified, and AF-6's rule broken
     // by the one arm that never reached the resolver.
     for (const char* absorbed : {"CREATE TABLE ordrs.acct (id int64)",
-                                 "CREATE TABLE ordrs.acct",  // the bare debug form too
                                  "CREATE TABLE sys.acct (id int64)"}) {
         auto out = d.Dispatch(absorbed);
         EXPECT_EQ(out.response.substr(0, 4), "ERR ") << absorbed << " -> " << out.response;
