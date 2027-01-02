@@ -293,7 +293,11 @@ segment in that test: it is a segment's space already in hand.
 record carries no time - a time names a checkpoint mark, B14a). The restore reads the archive's segments after the
 stop under the backup's lineage, cuts the log at the first record at or past
 the target (`LayOutRestore`), and recovers; a transaction open at the cut is
-a loser. `latest` reads every archived segment. **An archive that is not
+a loser. `latest` reads every archived segment. **An archived segment that does not
+read to its seal is refused**, `Corruption`, naming it, by every target whose
+point was not met before the damage `[quiet-wrong]`: an archive holds sealed
+segments only, so an end short of one is damage whatever its bytes read as,
+the last segment's included. **An archive that is not
 there is refused, never read as an empty one**: a named archive that does
 not exist is `NotFound`, one that cannot be read `IoError`, one that is not
 a directory `InvalidArgument`, each before anything is laid out - under

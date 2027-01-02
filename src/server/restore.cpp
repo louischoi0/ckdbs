@@ -746,14 +746,23 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
                                     });
         device.value().reset();
         const bool stopped_by_mark = marks.later_found;
-        if (!scanned.ok() && first_past == 0 && !stopped_by_mark) return scanned.status();
+        if (!scanned.ok() && first_past == 0 && !stopped_by_mark) {
+            return scanned.status().WithContext("restore");
+        }
         // **A damaged archived segment is refused, never a short history.**
         // A scan stops at a record that does not decode as at a log's end
         // (`log_scanner.hpp`), so without this a corrupt segment in the middle
         // would end the replay there and leave the segments after it in
         // place, read by no mount. Every archived segment is sealed, so an
-        // archive read whole ends cleanly.
-        if (!stopped_by_mark && first_past == 0 && scanned.value().stopped_early) {
+        // archive read whole ends at the last one's seal - its PAD, or a tail
+        // too short for one. Damage that reads as zeroes has no other sign.
+        const auto read_whole = [&](const wal::ScanOutcome& scan) {
+            if (scan.stopped_early || scan.last_segment != last_segment) return false;
+            return last_segment == manifest.stop_segment || scan.sealed ||
+                   (last_segment + 1) * manifest.segment_size - scan.end_lsn <
+                       wal::kRecordHeaderSize;
+        };
+        if (!stopped_by_mark && first_past == 0 && !read_whole(scanned.value())) {
             const wal::Lsn end = scanned.value().end_lsn;
             return Status::Corruption(
                 "restore: the log laid out from backup " + std::to_string(manifest.backup_id) +

@@ -1611,6 +1611,30 @@ TEST(PointInTimeTest, AnArchivedSegmentZeroedInTheMiddleIsRefusedForLatest) {
     ExpectNothingLaidOut(target);
 }
 
+// 18-3: the last archived segment. An archive holds sealed segments only, so
+// one that ends with no seal is damaged, though its end reads as zeroes.
+TEST(PointInTimeTest, TheLastArchivedSegmentZeroedIsRefusedNotRestoredToAnEarlierMark) {
+    ArchivedHistory h;
+    h.Build();
+    if (HasFatalFailure()) return;
+    h.ZeroFrom(2, h.FirstRecord(2, wal::RecordType::kCheckpointEnd, 0));
+    const std::string damaged = "segment " + std::to_string(h.stop_segment + 3);
+    for (const int which : {0, 1, 2}) {
+        SCOPED_TRACE(which == 0 ? "a time" : which == 1 ? "latest" : "an lsn past the damage");
+        TempDir target;
+        RestoreRequest request = h.To(target);
+        if (which == 0) request.target_time_us = h.after_mark[2];
+        if (which == 1) request.target_latest = true;
+        if (which == 2) {
+            request.target_lsn = (h.stop_segment + 4) * wal::kDefaultSegmentSize - 8;
+        }
+        const Status refused = LayOutRestore(request);
+        EXPECT_EQ(refused.code(), StatusCode::kCorruption) << refused.message();
+        EXPECT_NE(refused.message().find(damaged), std::string::npos) << refused.message();
+        ExpectNothingLaidOut(target);
+    }
+}
+
 // 18-2 at a mount: the log of a crash image damaged in a segment that a later
 // one follows. It opened, with every transaction past the damage gone.
 TEST(MountLogDamageTest, AnEarlierSegmentDamagedRefusesTheMount) {
