@@ -1050,7 +1050,7 @@ refuse one by name. Calling a function of a linked extension that is not
 created is refused `Unsupported`, naming `CREATE EXTENSION`; an unknown
 extension or function is `InvalidArgument`. Both statements are admin and
 autocommit only. `DROP EXTENSION` is refused while a view, plan, Cabin
-key, assertion or Transition names one of its functions. `SELECT * FROM
+key, assertion, Transition or template names one of its functions. `SELECT * FROM
 sys.extensions` and `sys.functions` list what is linked, created and
 callable (`docs/spec/extension.md`, `manual/extension/README.md`).
 An extension created in a server whose build no longer links its module, or

@@ -97,7 +97,7 @@ test; its `reason` is `sys.extensions.problem`.
   no `DROP TABLE` or `DROP VIEW` (`EnabledPlanNaming`). It comes back `enabled`
   when the module does (the plan row is untouched).
 - `DROP EXTENSION` of an unavailable extension is allowed, RESTRICT still
-  applying (a plan, view, assertion or Transition naming it holds it);
+  applying (a plan, view, assertion, Transition or template naming it holds it);
   `CREATE EXTENSION` over its row is `AlreadyExists` - drop it first.
 - A Cabin keyed by an unavailable extension's function is unserved and
   its relation takes no write (§4b).
@@ -168,7 +168,8 @@ does.
 - `DROP EXTENSION`: not created is `InvalidArgument`; **RESTRICT**: refused
   `InvalidArgument` while a view body (`sys.views`), a plan's statement
   (`sys.plans`), a Cabin's key text (`sys.cabin_exprs`), an assertion's or a
-  Transition's declaration holds a token equal to the extension's name
+  Transition's declaration or a template's body (`sys.templates`) holds a
+  token equal to the extension's name
   (case-insensitively) followed by `.`, an identifier and `(`; else the row
   is removed.
 

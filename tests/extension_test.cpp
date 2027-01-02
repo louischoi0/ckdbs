@@ -304,6 +304,19 @@ TEST_F(ExtensionDispatchTest, AMissingModuleIsUnavailableAndRefusedByName) {
         EXPECT_EQ(Do("SELECT id FROM t WHERE id = 2").response.rfind("ERR", 0), std::string::npos);
         const std::string state = Run("SELECT name, state, problem FROM sys.extensions");
         EXPECT_NE(state.find("unavailable"), std::string::npos) << state;
+// A template's statements compile at every call, so a drop under one would
+// leave a `CALL` that is refused half way through its body.
+TEST_F(ExtensionDispatchTest, DropIsRestrictedByATemplatesBody) {
+    Ok("CREATE EXTENSION bucket");
+    Ok("CREATE TEMPLATE zero (b int64) AS DELETE FROM t WHERE bucket.thousand(v) = $b; END");
+    const DispatchOutcome refused = Do("DROP EXTENSION bucket");
+    EXPECT_EQ(refused.status.code(), StatusCode::kInvalidArgument) << refused.response;
+    EXPECT_NE(refused.response.find("template 'zero'"), std::string::npos) << refused.response;
+    Ok("CALL zero(1)");
+    Ok("DROP TEMPLATE zero");
+    Ok("DROP EXTENSION bucket");
+}
+
         EXPECT_NE(state.find("no linked module"), std::string::npos) << state;
         // A row stands: create says so, drop is still RESTRICTed by the view.
         EXPECT_EQ(CodeOf("CREATE EXTENSION bucket"), StatusCode::kAlreadyExists);
