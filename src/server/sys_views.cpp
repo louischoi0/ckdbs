@@ -1284,9 +1284,12 @@ StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
             }
         }
         if (problem.empty() && row.binding.has_value()) {
-            if (const auto gone = FirstGoneRelation(row.binding->oids)) {
+            auto gone = FirstGoneRelation(row.binding->oids);
+            if (!gone.ok()) {
+                problem = "its relations could not be read: " + gone.status().message();
+            } else if (gone.value().has_value()) {
                 problem = "a relation or view it was bound to is gone (oid " +
-                          std::to_string(*gone) + ")";
+                          std::to_string(*gone.value()) + ")";
             }
         }
         view.rows.push_back(

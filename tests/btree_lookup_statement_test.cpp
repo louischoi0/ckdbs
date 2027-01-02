@@ -162,6 +162,26 @@ TEST_F(BtreeLookupStatementTest, APageTheBindCannotReadIsNotAnAbsentRelation) {
     EXPECT_EQ(Run("SELECT id FROM p WHERE id = 10"), "id\\n10");
 }
 
+// The same of a template's relations, asked by their oids: the template is
+// whole, and is not to be dropped and made again.
+TEST_F(BtreeLookupStatementTest, APageACallCannotReadDoesNotMakeItsTemplateInvalid) {
+    ASSERT_EQ(Run("CREATE TEMPLATE r (k int64) AS SELECT id FROM p WHERE id = $k; END")
+                  .rfind("CREATED", 0),
+              0u);
+    auto oid = boot_->catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, "p");
+    ASSERT_TRUE(oid.ok()) << oid.status().message();
+    auto access = boot_->catalog.InitTableAccess(oid.value());
+    ASSERT_TRUE(access.ok()) << access.status().message();
+    const PageId anchor = access.value()->anchor_page_id;
+    ASSERT_EQ(Run("CREATE TABLE other (id int64) BTREE").rfind("CREATED", 0), 0u);  // drops the memo
+    store_.FailFetch(anchor, 1, Status::ResourceExhausted("buffer pool full"));
+    const std::string got = Run("CALL r(10)");
+    ASSERT_TRUE(store_.refused());
+    EXPECT_NE(got.find("buffer pool full"), std::string::npos) << got;
+    EXPECT_EQ(got.find("invalid"), std::string::npos) << got;
+    EXPECT_EQ(Run("CALL r(10)").rfind("id\\n10\\n", 0), 0u);
+}
+
 // 03-4: a descent other cores' divides outran is asked again, not read as a
 // row that is gone - which would stop the log.
 TEST_F(BtreeLookupStatementTest, ARollbackAsksAgainForARowADivideOutran) {

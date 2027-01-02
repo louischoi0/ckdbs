@@ -2079,7 +2079,7 @@ private:
     DispatchOutcome HandleAlterTemplate(std::string_view line, Session& session);
     // The first of `oids` that is neither a relation nor a view of the
     // catalog as it stands, or nullopt.
-    std::optional<catalog::Oid> FirstGoneRelation(std::span<const catalog::Oid> oids);
+    StatusOr<std::optional<catalog::Oid>> FirstGoneRelation(std::span<const catalog::Oid> oids);
     // `LOCK ADVISORY` (`txn.md` §5a): a key an application names, held by the
     // session's transaction to its decide.
     DispatchOutcome HandleAdvisoryLock(std::string_view line, Session& session);

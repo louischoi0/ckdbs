@@ -59,15 +59,16 @@ protected:
 // session's core as having no owner kept every other session on it.
 TEST_F(SchedulerTimerTest, AWindowCountsTheStatementsStillRunningFromTheLast) {
     WakerTable wakers(2);
-    ASSERT_TRUE(scheduler_.AttachWakerTable(&wakers, /*core_id=*/1).ok());
+    Scheduler scheduler(clock_, io_);  // ends before its wake table
+    ASSERT_TRUE(scheduler.AttachWakerTable(&wakers, /*core_id=*/1).ok());
     CoreLoad::Slot& load = CoreLoad::Of(1);
     load.running.store(1);
     load.active_now.store(1);  // as the dispatch counted it
     MonoTimeNs now = 0;
     // An iteration as long as a window: its timer moves the clock.
     const auto window = [&] {
-        scheduler_.SubmitAt(now, [&] { clock_.SetNow(now += CoreLoad::kWindowNs); });
-        scheduler_.RunOnce();
+        scheduler.SubmitAt(now, [&] { clock_.SetNow(now += CoreLoad::kWindowNs); });
+        scheduler.RunOnce();
         ASSERT_EQ(load.window_end_ns.load(), now);
     };
     window();

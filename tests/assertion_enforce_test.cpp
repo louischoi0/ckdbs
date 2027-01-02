@@ -71,7 +71,8 @@ protected:
 
 // An UPDATE decodes and maintains only what its SET list reaches, so a relation
 // whose index, Cabin and assertion read different columns has each hook run
-// alone, the other two's columns left undecoded (AUDIT_001 13-2).
+// alone, the other two's columns left undecoded (AUDIT_001 13-2). What is pinned
+// is every hook's answer after each; that the other two were not called is not.
 TEST_F(AssertionEnforceTest, AnUpdateReachesOnlyTheHookWhoseColumnItSets) {
     stats::CabinStore cabins{stats::CabinLimits{}};
     dispatcher_.emplace(boot_->superblock, boot_->catalog, store_, /*log=*/nullptr,
@@ -95,9 +96,14 @@ TEST_F(AssertionEnforceTest, AnUpdateReachesOnlyTheHookWhoseColumnItSets) {
         const std::string read = "SELECT id, a, b, g, v, s FROM " + t + " WHERE ";
         const std::string head = "id,a,b,g,v,s\\n";
         const std::string row2 = "2,10,20,7,40,y", row3 = "3,11,21,8,40,z";
-        // Both values of the Cabin observed, so a write it must witness shows.
+        // Both values of the Cabin observed and served, so a write it must
+        // witness shows.
         EXPECT_EQ(Run(read + "b = 20"), head + "1,10,20,7,40,x\\n" + row2);
         EXPECT_EQ(Run(read + "b = 21"), head + row3);
+        for (const char* served : {"b = 20", "b = 21"}) {
+            const std::string out = Run("ANALYZE " + read + served);
+            EXPECT_NE(out.find("cabin_hits=1"), std::string::npos) << out;
+        }
 
         // The index's column alone.
         EXPECT_EQ(Run("UPDATE " + t + " SET a = 11 WHERE id = 1"), "UPDATED 1");

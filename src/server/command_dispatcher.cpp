@@ -4825,7 +4825,9 @@ Status CommandDispatcher::CompileTemplateBody(const exec::TemplateDef& def, Sess
     }
     // Asked under the hold: a relation dropped between its compile and the
     // hold is one no drop will find this row for.
-    if (FirstGoneRelation(binding->oids).has_value()) {
+    auto gone = FirstGoneRelation(binding->oids);
+    if (!gone.ok()) return gone.status();
+    if (gone.value().has_value()) {
         return Status::TxnConflict(
             "a relation the template's body names was dropped while the template was "
             "made; retry (byte 0)");
@@ -4844,11 +4846,13 @@ StatusOr<exec::TemplateDef> CommandDispatcher::TemplateBodyOf(const exec::Templa
     // crash or an older rule left - is refused by name before anything of
     // the body is bound to another relation of that name.
     if (row.binding.has_value()) {
-        if (const auto gone = FirstGoneRelation(row.binding->oids)) {
+        auto gone = FirstGoneRelation(row.binding->oids);
+        if (!gone.ok()) return gone.status();
+        if (gone.value().has_value()) {
             return Status::Unsupported(
                 "template '" + row.name +
                 "' is invalid: a relation or view it was bound to is gone (oid " +
-                std::to_string(*gone) + ") - DROP TEMPLATE and create it again" + at_name);
+                std::to_string(*gone.value()) + ") - DROP TEMPLATE and create it again" + at_name);
         }
     }
     auto parsed = exec::ParseTemplate(row.source);
@@ -23711,14 +23715,20 @@ Status CommandDispatcher::HoldPlanRelations(const exec::CapturedKey& key,
     return Status::OK();
 }
 
-std::optional<catalog::Oid> CommandDispatcher::FirstGoneRelation(
+StatusOr<std::optional<catalog::Oid>> CommandDispatcher::FirstGoneRelation(
     std::span<const catalog::Oid> oids) {
     // The relation first: its access is the catalog's memo, and a view's
     // read is a scan.
     for (const catalog::Oid oid : oids) {
-        if (!catalog_.InitTableAccess(oid).ok() && !catalog_.GetView(oid).ok()) return oid;
+        auto access = catalog_.InitTableAccess(oid);
+        if (access.ok()) continue;
+        if (access.status().code() != StatusCode::kNotFound) return access.status();
+        auto view = catalog_.GetView(oid);
+        if (view.ok()) continue;
+        if (view.status().code() != StatusCode::kNotFound) return view.status();
+        return std::optional<catalog::Oid>(oid);
     }
-    return std::nullopt;
+    return std::optional<catalog::Oid>();
 }
 
 StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
