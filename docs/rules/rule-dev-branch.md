@@ -18,6 +18,11 @@ push prohibition, and have dev merged and pushed at every milestone's close
 `fa-what-still-stops-a-core`, recorded in English): *"Where a worktree has work confirmed stage by stage, try the merge and push to dev at every stage, and if a conflict arises have this step skipped for that stage. If the merge goes through at once, commit to dev and push directly, with no additional test hook (where the stage verified the code's validity)."* Rule 2b
 below, and rule 3's exception for it.
 
+**Amended 2027-01-02** (operator, given in Korean and rendered here): *"For
+work whose merge into dev is complete, its build files and its (temporary)
+bench files are all to be deleted, once it is all done, by the session that
+did it."* Rule 9 below.
+
 ## What this file changes and what it does not
 
 It changes **where workflow mode lands its work and who may push it**. It does
@@ -112,6 +117,34 @@ That scope is CLA's reading of the sentence, recorded as a reading.
    has moved (an interactive session's push, a claude.ai documentation push).
    Workflow mode does not notice that `main` moved, and does not try to
    reconcile it.
+9. **Merged work leaves no build and no temporary bench file behind**
+   (operator, 2027-01-02, the amendment above). Once a milestone, or other
+   work that lands on `dev`, is complete and its last merge is on
+   `origin/dev`, the session that made that merge deletes them as its last
+   step, before it reports the work closed. What follows is CLA's reading, `[design]`:
+   - **When**: after the close's push, not after each stage's (rule 2b): the
+     next stage builds on the same tree. First `git fetch origin`, then
+     `git merge-base --is-ancestor HEAD origin/dev` passes and `git status
+     --short` is empty. Work that is stopped, not merged or waiting for the
+     operator keeps its files.
+   - **Deleted**: every build tree of the work's own worktree (`build`,
+     `build-release`, any other), and under `$HOME/bench-runs/<work>/` the
+     build trees, the copied source trees, the data files and the log
+     directories (`*.db`, `wal-*.log`, `pool-*.body`), a review's and a
+     smoke run's included.
+   - **Kept**: the worktree and its branch; results, raw output, run logs,
+     scripts and rules; the server binaries a results file names by sha256;
+     and any file a `known-gaps.md` entry, a `bugs/` file or an open order
+     names as evidence. Raw output a results file rests on is in
+     `bench/<version>/archive/` before anything is deleted.
+   - **Only its own**: another work's directory, a base volume other work
+     reads, and a file a running process holds are left alone. Nothing is
+     deleted by a pattern over `$HOME/bench-runs` as a whole: list the files
+     first, then delete from inside the work's own directory by relative
+     path (the runner's gate refuses a recursive delete of an absolute one).
+   - **Reported**: the close's reply names what was deleted, what was kept
+     as evidence, and the free space before and after (`df -h`). A deletion
+     that was refused or skipped is named there with its reason.
 
 ## Commands
 
@@ -136,6 +169,11 @@ scripts/test.sh                      # if the merge brought anything in
 git switch dev && git merge --ff-only origin/dev
 git merge --no-ff wf-<letter>
 git push origin dev
+
+# after that push, the session's last step (rule 9), in the work's worktree
+git fetch origin && git merge-base --is-ancestor HEAD origin/dev && git status --short   # merged, and nothing printed
+rm -rf build build-release
+cd "$HOME/bench-runs/<work>" && find . -xdev -type f \( -name '*.db' -o -name 'wal-*.log*' -o -name 'pool-*.body' \)   # read the list, then again with -delete
 
 # operator only
 git switch main && git merge --no-ff origin/dev && git push origin main

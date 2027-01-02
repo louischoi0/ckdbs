@@ -206,6 +206,10 @@ The operator's words and dates behind each rule: `git show e71412f32:CLAUDE.md`.
   copied source trees and a run's data file and WAL go under the worktree
   or `$HOME/bench-runs/<work>/` (`bench/README.md` rule 2). The suite's own
   temporary directories stay where `TMPDIR` puts them.
+  **Once the work is complete and merged into `dev`, the session that merged
+  it deletes its build trees and temporary bench files** (data files, logs of
+  the engine, source copies), keeping results and evidence
+  (`docs/rules/rule-dev-branch.md` rule 9).
 - **A close reads its suite green, or names what is not**: a failure that
   also fails at the base commit is not thereby a pass — it is named in the
   milestone's order with its record and makes the close narrow; "a known flake" is
