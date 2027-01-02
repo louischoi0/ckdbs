@@ -9,6 +9,7 @@
 #include <cctype>
 #include <charconv>
 #include <limits>
+#include <set>
 #include <utility>
 
 namespace kds::parser {
@@ -3914,32 +3915,31 @@ Status Parser::ParseJoins(SelectStmt& stmt) {
 }
 
 Status Parser::CheckDistinctBindings(const SelectStmt& stmt) const {
-    // O(n^2) over a FROM list that the depth cap keeps tiny, and it
-    // preserves written order in the error message - which a set would
-    // not, and which is what makes the message point at the *second*
-    // occurrence rather than an arbitrary one.
-    std::vector<const RelationRef*> rels;
-    rels.push_back(&stmt.from);
-    for (const JoinClause& j : stmt.joins) rels.push_back(&j.relation);
-
-    for (std::size_t i = 1; i < rels.size(); ++i) {
-        for (std::size_t j = 0; j < i; ++j) {
-            if (!IEquals(rels[i]->binding(), rels[j]->binding())) continue;
-            // Unsupported, not InvalidArgument: the statement is
-            // well-formed and has a meaning in standard SQL. And
-            // Unsupported rather than NotImplemented, because "give each
-            // occurrence a distinct alias" is the answer on every later
-            // release too - there is nothing here to build. This engine
-            // declines to guess which occurrence a predicate meant, and
-            // says so with the position of the second one. Adding
-            // distinct aliases is the fix, and it is also what makes a
-            // self-join expressible instead of accidental.
-            return Status::Unsupported(
-                "relation '" + rels[i]->binding() + "' at byte " +
-                std::to_string(rels[i]->byte_offset) +
-                " is named twice in the FROM list; give each occurrence a distinct alias "
-                "(`AS a`, `AS b`) so a predicate can say which one it means");
-        }
+    if (stmt.joins.empty()) return Status::OK();
+    // Filled in written order, so the message points at the *second*
+    // occurrence rather than an arbitrary one. A set and not every pair: a
+    // FROM list has no cap. Folded as `IEquals` compares.
+    const auto folded = [](std::string name) {
+        for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return name;
+    };
+    std::set<std::string> seen{folded(stmt.from.binding())};
+    for (const JoinClause& join : stmt.joins) {
+        const RelationRef& rel = join.relation;
+        if (seen.insert(folded(rel.binding())).second) continue;
+        // Unsupported, not InvalidArgument: the statement is
+        // well-formed and has a meaning in standard SQL. And
+        // Unsupported rather than NotImplemented, because "give each
+        // occurrence a distinct alias" is the answer on every later
+        // release too - there is nothing here to build. This engine
+        // declines to guess which occurrence a predicate meant, and
+        // says so with the position of the second one. Adding
+        // distinct aliases is the fix, and it is also what makes a
+        // self-join expressible instead of accidental.
+        return Status::Unsupported(
+            "relation '" + rel.binding() + "' at byte " + std::to_string(rel.byte_offset) +
+            " is named twice in the FROM list; give each occurrence a distinct alias "
+            "(`AS a`, `AS b`) so a predicate can say which one it means");
     }
     return Status::OK();
 }

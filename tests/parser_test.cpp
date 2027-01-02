@@ -1,6 +1,7 @@
 #include "kds/parser/parser.hpp"
 
 #include <cstddef>
+#include <ctime>
 #include <string>
 #include <string_view>
 
@@ -785,6 +786,31 @@ TEST(ParserTest, AConditionPastTheGroupCapIsRefusedBeforeTheRestIsRead) {
     // `NOT IN` is an AND of inequalities, flattened into ordinary conjuncts:
     // the cap is not its.
     EXPECT_TRUE(Parse(list("NOT IN", 5000) + ")").ok());
+}
+
+// A FROM list has no cap, so the duplicate check must not compare every pair:
+// pairwise, this list is 8e8 comparisons. The bound is on the thread's own CPU
+// time and far above what the parse takes.
+TEST(ParserTest, AThousandsLongFromListIsCheckedForDuplicatesInTime) {
+    std::string sql = "SELECT r0.id FROM t AS r0";
+    for (int i = 1; i < 40000; ++i) {
+        const std::string at = std::to_string(i);
+        sql += " JOIN t AS r" + at + " ON r0.id = r" + at + ".id";
+    }
+    const auto cpu_seconds = [] {
+        std::timespec now{};
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now);
+        return static_cast<double>(now.tv_sec) + static_cast<double>(now.tv_nsec) / 1e9;
+    };
+    const double begin = cpu_seconds();
+    EXPECT_TRUE(Parse(sql).ok());
+    EXPECT_LT(cpu_seconds() - begin, 10.0);
+    // The second occurrence is the one named, ignoring case.
+    const Status twice = Parse(sql + " JOIN t AS R7 ON r0.id = R7.id").status();
+    EXPECT_EQ(twice.code(), StatusCode::kUnsupported);
+    EXPECT_NE(twice.message().find("relation 'R7' at byte " + std::to_string(sql.size() + 6)),
+              std::string::npos)
+        << twice.message();
 }
 }  // namespace
 }  // namespace kds::parser
