@@ -85,7 +85,8 @@ there a moved word is a `TxnConflict` and a re-run, nothing being written.
 after a relation unit's grant - or, for a rename, where the session's
 transaction already holds it** - `HandleTransition`, `HandleAssertion`,
 `HandleAlter`'s renames (the BV S2 review's B2; `alter.md` AL4a) and column
-forms, and `HandleDropTable`: a DDL another core published and
+forms, `HandleDropTable`, and `HandleCabin`'s expression and predicate
+forms: a DDL another core published and
 released between the statement's boundary and an uncontended grant would
 otherwise be missing from what the statement reads under the `X`. Each is
 safe because nothing of the statement holds a `TableAccess` before its

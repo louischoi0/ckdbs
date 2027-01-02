@@ -8110,16 +8110,28 @@ DispatchOutcome CommandDispatcher::HandleCabin(std::string_view line, Session& s
     // it reads the relation's Cabins until it decides, so a Cabin appears
     // only between writers, never under one that compiled without it.
     return InDdlStatement(session, [&](WriteScope& scope) -> DispatchOutcome {
-        const std::optional<catalog::Oid> relation =
-            ResolveNames(session, [&](const txn::ReadView* v) {
+        const auto resolve = [&] {
+            return ResolveNames(session, [&](const txn::ReadView* v) {
                 auto oid = catalog_.ResolveRelation(stmt.schema, stmt.table_name,
                                                     session.default_namespace(), 0, v);
                 return oid.ok() ? std::optional<catalog::Oid>(oid.value()) : std::nullopt;
             });
+        };
+        const std::optional<catalog::Oid> relation = resolve();
         if (relation.has_value()) {
             if (std::optional<Status> held = BorrowRelationForDdl(scope.txn, *relation);
                 held.has_value()) {
                 return Refused(*held);
+            }
+            // **The memo made current and the name asked again under the
+            // `X`**, as `RENAME` does both: an uncontended grant re-runs
+            // nothing, and the `DROP COLUMN` above, finished since the head,
+            // would leave this compile the schema in which its column lives.
+            catalog_.Revalidate();
+            if (resolve() != relation) {
+                return Refused(Status::TxnConflict(
+                    "relation '" + stmt.table_name +
+                    "' changed while the cabin's statement waited for it - retry"));
             }
         }
         return RunCabinDdl(stmt, session.default_namespace());

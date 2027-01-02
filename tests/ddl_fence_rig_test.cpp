@@ -1129,5 +1129,21 @@ TEST_F(StaleFactRigTest, ADropTableOfANameThatMovedBeforeItsGrantIsRefused) {
     EXPECT_EQ(d0().Dispatch("SELECT id FROM p_old").response, "id");
 }
 
+TEST_F(StaleFactRigTest, AnExpressionCabinCompilesAgainstTheSchemaUnderItsGrant) {
+    // 02-4: the `DROP COLUMN` finishes between the create's head and its
+    // uncontended `X`. Under the stale memo the key's text named the dropped
+    // column and every later fill of the relation was `Corruption`.
+    Ok(d0(), "CREATE TABLE t (id int64, sym varchar, amount int64) BTREE");
+    Ok(d0(), "INSERT INTO t VALUES (1, 'a', 5)");
+    Ok(d0(), "SELECT amount FROM t");
+    AfterHead({"ALTER TABLE t DROP COLUMN amount"});
+    const std::string created = d0().Dispatch("CREATE CABIN ON t (amount > 1)").response;
+    d0().SetEpochSeamForTest(CommandDispatcher::EpochSeam::kAfterPublish, nullptr);
+    ASSERT_TRUE(landed_);
+    EXPECT_EQ(created.rfind("ERR", 0), 0u) << created;
+    EXPECT_EQ(d0().Dispatch("SELECT id, sym FROM t").response, "id,sym\\n1,a");
+    EXPECT_EQ(d1().Dispatch("SELECT id, sym FROM t").response, "id,sym\\n1,a");
+}
+
 }  // namespace
 }  // namespace kds::server
