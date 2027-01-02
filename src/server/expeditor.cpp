@@ -1099,14 +1099,17 @@ namespace {
 //   - a published anchor in page 0, which the first mount's completion
 //     checkpoint writes and every later one keeps;
 //   - a `page_lsn`, on any page: the bootstrap logs nothing (wal.md §4.1).
-// One page is read on a volume whose map is there.
+// A file cut off before page 1 reads the same to the store, so it is asked
+// the same. One page is read on a volume whose map is there.
 Status RefuseLostFreeMap(storage::PageDevice& device, const std::string& file) {
     const std::uint32_t pages = device.page_capacity();
-    if (pages <= storage::kFreeMapPageId) return Status::OK();
+    if (pages == 0) return Status::OK();
     std::array<std::byte, kPageSize> page{};
-    if (Status s = device.ReadPage(storage::kFreeMapPageId, page); !s.ok()) return s;
-    if (storage::RawPageType(page) != static_cast<std::uint8_t>(PageType::kInvalid)) {
-        return Status::OK();
+    if (pages > storage::kFreeMapPageId) {
+        if (Status s = device.ReadPage(storage::kFreeMapPageId, page); !s.ok()) return s;
+        if (storage::RawPageType(page) != static_cast<std::uint8_t>(PageType::kInvalid)) {
+            return Status::OK();
+        }
     }
     const auto refused = [&](const std::string& holds) {
         return Status::Corruption("the free map (page 1) of '" + file +

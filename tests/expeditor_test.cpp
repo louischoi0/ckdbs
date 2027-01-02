@@ -321,6 +321,14 @@ TEST_F(ExpeditorTest, AVolumeWhoseFreeMapReadsZeroIsRefusedAndNotRebuilt) {
                     whole.substr(kSuperBlockPageId * kPageSize, kPageSize));
         }
 
+        // The file cut off after page 0: no page 1 to read at all.
+        std::filesystem::resize_file(config.data_file, kPageSize);
+        EXPECT_EQ(Expeditor::Open(config, /*now_unix_seconds=*/2000).status().code(),
+                  StatusCode::kCorruption);
+        EXPECT_TRUE(FileBytes(config.data_file) == whole.substr(0, kPageSize))
+            << "the refused start wrote";
+        std::ofstream(config.data_file, std::ios::binary | std::ios::trunc) << damaged;
+
         // The map put back, the volume is whole.
         PutPage(config.data_file, storage::kFreeMapPageId, map);
         auto again = Expeditor::Open(config, /*now_unix_seconds=*/3000);
