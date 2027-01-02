@@ -123,7 +123,7 @@ struct WalkCursor {
     // **The rows a write collected before its first write**, by tuple key:
     // set when its WHERE holds a subquery, so the WHERE is evaluated once,
     // under no write hold, over the relation as it stood and never over the
-    // statement's own writes. Carried so a resume writes exactly
+    // statement's own writes. Carried so a resume writes none but
     // these rows rather than re-evaluating over what it already wrote.
     // **Mapped to whether the version the statement's view sees matched**:
     // false where only a version of a writer the view cannot see did, a row

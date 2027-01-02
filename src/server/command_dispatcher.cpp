@@ -19711,8 +19711,9 @@ public:
     exec::ChainFrame frame;
     std::vector<std::byte> payload_copy;
     std::vector<exec::PendingSpill> frame_spills;
-    // The collected targets (`WalkCursor::targets`): when set, a row is
-    // written if its key is in them.
+    // The collected targets (`WalkCursor::targets`): when set, only
+    // a row whose key is in them is written, and `Judge` says which of
+    // those is passed over.
     std::shared_ptr<const std::unordered_map<std::uint64_t, bool>> targets;
     // AO-S3b: set when the row callback meets a row held by a writer that
     // has not decided and the wait is one this statement may make. The
