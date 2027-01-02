@@ -1113,6 +1113,18 @@ TEST(IncrementalBackupTest, AChainOfThreeRestoresToTheLastStopAndARogueChainIsRe
     rogue.incremental_dirs = {inc2.string()};
     EXPECT_EQ(LayOutRestore(rogue).code(), StatusCode::kInvalidArgument);
     EXPECT_FALSE(fs::exists(bad.path / "kds.db"));
+
+    // AUDIT_001 08-10: every link's build, before a file of any is read - the
+    // base's, which a chain never asked, ahead of a damaged member's bytes.
+    fs::resize_file(inc1 / kBackupPageListName, 4);
+    BackupManifest older = ReadManifest(full.string()).value();
+    older.superblock_version = kSuperBlockVersion - 1;
+    ASSERT_TRUE(WriteManifest(full.string(), older).ok());
+    rogue.backup_dir = full.string();
+    rogue.incremental_dirs = {inc1.string(), inc2.string()};
+    const Status s = LayOutRestore(rogue);
+    EXPECT_EQ(s.code(), StatusCode::kUnsupported) << s.message();
+    EXPECT_FALSE(fs::exists(bad.path / "kds.db"));
 }
 
 // ED-S4 (ED-R5, ED-Q5 (b)): a backup decrypted with a wrong key, or

@@ -493,12 +493,10 @@ StatusOr<PageId> CommandDispatcher::CurrentRootOf(const catalog::SysTableRow& ro
     // relation that predates its anchor is rooted at its descriptor page.
     if (row.anchor_page_id == kInvalidPageId) return row.desc_page_id;
     auto anchor = page_store_.GetForRead(row.anchor_page_id);
-    if (anchor.ok() &&
-        storage::ValidatePageHeader(anchor.value().bytes(), PageType::kAnchor).ok()) {
+    // An anchor not read names no root: the descriptor page would be a guess.
+    if (!anchor.ok()) return anchor.status();
+    if (storage::ValidatePageHeader(anchor.value().bytes(), PageType::kAnchor).ok()) {
         return storage::AnchorClusteredRoot(anchor.value().bytes());
-    }
-    if (!anchor.ok() && anchor.status().code() == StatusCode::kCorruption) {
-        return anchor.status();
     }
     return row.desc_page_id;
 }

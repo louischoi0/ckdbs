@@ -22,6 +22,7 @@
 #include "kds/storage/device_page_store.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
 #include "kds/storage/memory_page_device.hpp"
+#include "act_on_fetch_store.hpp"
 #include "view_text.hpp"
 #include "pattern_rows.hpp"
 
@@ -299,6 +300,47 @@ TEST_F(CommandDispatcherTest, TheTablesViewReportsTheHeaderTheOldFindTableDid) {
     EXPECT_EQ(shown.Find("name", "tables", "root_page_id"),
               std::to_string(catalog::kCatalogPageTables));
     EXPECT_EQ(shown.Find("name", "tables", "clustered_type"), "CHAIN");
+}
+
+TEST_F(CommandDispatcherTest, ARelationWhoseAnchorCannotBeReadHasNoRootToShow) {
+    // AUDIT_001 08-9: the descriptor page was answered as the root.
+    testing_race::ActOnFetchStore store(store_);
+    CommandDispatcher d(boot_->superblock, boot_->catalog, store);
+    ASSERT_EQ(d.Dispatch("CREATE TABLE acct (id int64, v int64)").response.substr(0, 7),
+              "CREATED");
+    auto tables = boot_->catalog.ListTables();
+    ASSERT_TRUE(tables.ok());
+    PageId anchor = kInvalidPageId;
+    for (const auto& row : tables.value()) {
+        if (catalog::NameView(row.name) == "acct") {
+            auto table = boot_->catalog.GetSysTableRow(row.oid);
+            ASSERT_TRUE(table.ok());
+            anchor = table.value().anchor_page_id;
+        }
+    }
+    ASSERT_NE(anchor, kInvalidPageId);
+    store.FailFetch(anchor, 1);
+    const DispatchOutcome out =
+        d.Dispatch("SELECT name, root_page_id FROM sys.tables WHERE name = 'acct'");
+    EXPECT_TRUE(store.refused());
+    EXPECT_EQ(out.status.code(), StatusCode::kIoError) << out.response;
+}
+
+TEST_F(CommandDispatcherTest, MetaCountsTheLogLinesItsSinkDidNotTake) {
+    // AUDIT_001 16-4: the count existed and nothing read it.
+    class FullSink final : public LogSink {
+        Status Write(std::string_view) override { return Status::IoError("no space"); }
+    };
+    FullSink sink;
+    ManualWallClock clock;
+    Logger log(&sink, clock);
+    CommandDispatcher d(boot_->superblock, boot_->catalog, store_, &log);
+    log.Error("test", "a dropped line");
+    const auto shown = testing_view::ReadViewText(
+        d.Dispatch("SELECT field, value FROM sys.meta WHERE section = 'log'").response);
+    EXPECT_EQ(shown.Find("field", "log_write_failures", "value"),
+              std::to_string(log.write_failures()));
+    EXPECT_GE(log.write_failures(), 1u);
 }
 
 TEST_F(CommandDispatcherTest, DescribeListsColumnsAndMarksTheTupleKey) {
