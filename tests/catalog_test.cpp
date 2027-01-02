@@ -294,6 +294,51 @@ TEST_F(CatalogTest, CreateTableInsertsObjectTableAndColumnRows) {
     EXPECT_TRUE(id_found->notnull);
 }
 
+// A create and a drop of many columns walk `sys.columns` from the page the
+// last one's row landed on (AUDIT_001 15-7): over a chain of several pages each
+// relation keeps every column of its own, and a drop takes those and no other.
+TEST_F(CatalogTest, WideRelationsOverSeveralCatalogPagesKeepAndDropTheirOwnColumns) {
+    ASSERT_TRUE(catalog_.Bootstrap().ok());
+    const auto wide = [] {
+        Schema schema = MinimalTupleKeySchema();
+        for (std::uint32_t i = 1; i < 120; ++i) {
+            SysColumnRow col = schema.columns.front();
+            col.pos = i;
+            SetName(col.name, ("c" + std::to_string(i)).c_str());
+            schema.columns.push_back(col);
+        }
+        return schema;
+    }();
+    std::vector<Oid> oids;
+    for (const char* name : {"w0", "w1", "w2"}) {
+        auto oid = catalog_.CreateTable(kNamespacePublic, name, wide);
+        ASSERT_TRUE(oid.ok()) << oid.status().message();
+        oids.push_back(oid.value());
+    }
+    std::uint32_t pages = 0;
+    for (PageId at = kCatalogPageColumns; at != kInvalidPageId; ++pages) {
+        auto bytes = store_.GetForRead(at);
+        ASSERT_TRUE(bytes.ok());
+        at = heap::PageView(bytes.value().bytes()).next_page_id();
+    }
+    ASSERT_GE(pages, 4u) << "the relations share too few pages to test the walk";
+    std::vector<std::uint64_t> dropped_cabins;
+    ASSERT_TRUE(catalog_.DropTable(oids[1], dropped_cabins).ok());
+    for (const Oid oid : {oids[0], oids[2]}) {
+        auto schema = catalog_.BuildSchemaFromColumns(oid);
+        ASSERT_TRUE(schema.ok()) << schema.status().message();
+        ASSERT_EQ(schema.value().columns.size(), 120u);
+        for (std::uint32_t i = 1; i < 120; ++i) {
+            EXPECT_EQ(NameView(schema.value().columns[i].name), "c" + std::to_string(i));
+        }
+    }
+    EXPECT_EQ(catalog_.BuildSchemaFromColumns(oids[1]).status().code(), StatusCode::kNotFound);
+    auto row = catalog_.GetSysTableRow(oids[2]);
+    ASSERT_TRUE(row.ok());
+    EXPECT_EQ(row.value().oid, oids[2]);
+    EXPECT_EQ(catalog_.GetSysTableRow(oids[1]).status().code(), StatusCode::kNotFound);
+}
+
 TEST_F(CatalogTest, CreateTableRejectsARelationWithNoColumns) {
     ASSERT_TRUE(catalog_.Bootstrap().ok());
 

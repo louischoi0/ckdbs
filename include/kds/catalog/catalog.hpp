@@ -1574,7 +1574,8 @@ private:
                             std::uint32_t type_val, std::uint32_t len, bool notnull,
                             std::uint8_t cabin_policy = kCabinPolicyUnset,
                             std::uint64_t trx_id = kBootstrapXid,
-                            CatalogRowRef* where = nullptr, std::uint8_t flags = 0);
+                            CatalogRowRef* where = nullptr, std::uint8_t flags = 0,
+                            PageId from = kInvalidPageId);  // `InsertRow`'s
     Status InsertTypeRow(Oid oid, std::string_view name, std::uint32_t type_val,
                           std::uint32_t len);
 
