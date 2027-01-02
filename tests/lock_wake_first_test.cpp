@@ -92,6 +92,53 @@ TEST(LockWakeFirstTest, CompatibleWaitersAreWokenTogetherAndAnExclusiveOneIsSkip
     EXPECT_EQ(table->EntryCount(), 0u);
 }
 
+TEST(LockWakeFirstTest, AWaiterLeftAsleepFollowsTheUnitToItsNewHolder) {
+    // AUDIT_001 19-1: 10 and 20 wait behind 1; 10 is woken and granted, 20
+    // sleeps. 20's edge must come to name 10, or 10 -> 20 closes a cycle the
+    // graph does not show.
+    HotRow row;
+    std::uint64_t a_drawn = 1, b_drawn = 1, c_drawn = 1;
+    ASSERT_FALSE(row.table->NoteWaitFor(10, 1));
+    ASSERT_FALSE(row.table->NoteWaitFor(20, 1));
+    EXPECT_FALSE(BlockerMoved(*row.b.wake.slot, 1));
+    row.table->Release(1, row.holder);
+    EXPECT_FALSE(BlockerMoved(*row.b.wake.slot, 1)) << "a claim is no holder";
+    row.table->ClearWaitFor(10);
+    ASSERT_TRUE(Ask(*row.table, 10, row.key, LockMode::kUpdate, row.a_hold, &row.a.wake).granted);
+    EXPECT_FALSE(row.table->FollowBlocker(10, *row.a.wake.slot, &a_drawn));
+    // 10 parks on something 20 holds before 20 polls: 20's poll closes it.
+    ASSERT_FALSE(row.table->NoteWaitFor(10, 20));
+    ASSERT_TRUE(BlockerMoved(*row.b.wake.slot, b_drawn));
+    EXPECT_TRUE(row.table->FollowBlocker(20, *row.b.wake.slot, &b_drawn));
+    EXPECT_EQ(b_drawn, 10u);
+    row.table->ClearWaitFor(10);
+    row.table->ClearWaitFor(20);
+    // A waiter outside the graph takes the name and draws nothing.
+    EXPECT_FALSE(row.table->FollowBlocker(0, *row.c.wake.slot, &c_drawn));
+    EXPECT_EQ(c_drawn, 10u);
+    EXPECT_EQ(row.table->WaitEdgeCount(), 0u);
+}
+
+TEST(LockWakeFirstTest, AWaiterBehindSeveralSharedHoldersFollowsTheOneThatIsLeft) {
+    auto table = MakeFirstTable();
+    const LockKey key = LockKey::Tuple(kRel, 8);
+    LockHoldings s1h, s2h, xh;
+    ASSERT_TRUE(Ask(*table, 1, key, LockMode::kShared, s1h).granted);
+    ASSERT_TRUE(Ask(*table, 2, key, LockMode::kShared, s2h).granted);
+    const Asked x = Ask(*table, 20, key, LockMode::kExclusive, xh);
+    ASSERT_FALSE(x.granted);
+    std::uint64_t drawn = 1;
+    ASSERT_FALSE(BlockerMoved(*x.wake.slot, drawn));
+    table->Release(1, s1h);
+    EXPECT_FALSE(Woken(x));
+    ASSERT_TRUE(BlockerMoved(*x.wake.slot, drawn));
+    EXPECT_FALSE(table->FollowBlocker(20, *x.wake.slot, &drawn));
+    EXPECT_EQ(drawn, 2u);
+    table->Release(2, s2h);
+    EXPECT_TRUE(Woken(x));
+    table->ClearWaitFor(20);
+}
+
 TEST(LockWakeFirstTest, AGrantedReRunPassesTheWakeAtItsReleaseNotAtTheDrop) {
     // R7, the grant: the woken waiter's re-run (a new id) is granted; its
     // old registration's drop selects again, and the next waiter is held off

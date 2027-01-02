@@ -255,7 +255,7 @@ StatusOr<AcquireResult> LockTable::AcquireInner(std::uint64_t txn, const LockKey
                         // whose reactor will poll the slot (AU-S2) - or,
                         // under `kFirst`, the woken registration `carried`
                         // names, re-armed in its place (TXN-AA-001-S2).
-                        queued = &RegisterWake(*entry, txn, mode, carried, &rearmed);
+                        queued = &RegisterWake(*entry, txn, mode, h.txn, carried, &rearmed);
                     } else if (first_wake()) {
                         rearmed = LockWaitReady(queued->slot);
                     }
@@ -277,6 +277,7 @@ StatusOr<AcquireResult> LockTable::AcquireInner(std::uint64_t txn, const LockKey
                     // for, which is the lost wakeup AO-R8's fault net would
                     // otherwise be the only exit from.
                     queued->slot->ready.store(false, std::memory_order_release);
+                    queued->slot->blocker.store(h.txn, std::memory_order_relaxed);
                     queued->mode = mode;
                     // And the core, so a re-ask parks where it will be
                     // polled rather than where it first asked.
@@ -323,7 +324,11 @@ StatusOr<AcquireResult> LockTable::AcquireInner(std::uint64_t txn, const LockKey
         entry->waiters.erase(std::remove_if(entry->waiters.begin(), entry->waiters.end(),
                                             [&](const Tenant& w) { return w.txn == txn; }),
                              entry->waiters.end());
-        if (granted_woken) WakeAdmissible(*entry, kicks.cores);
+        if (granted_woken) {
+            WakeAdmissible(*entry, kicks.cores);
+        } else if (first_wake()) {
+            NameBlockers(*entry);  // a grant past waiters left unwoken
+        }
     }
 
     holdings.held_.push_back(LockHoldings::Held{key, mode});
@@ -411,6 +416,21 @@ bool LockTable::NoteWaitFor(std::uint64_t waiter, std::uint64_t holder) {
     wait_edges_.emplace_back(waiter, holder);
     wait_edge_count_.fetch_add(1, std::memory_order_release);
     return false;
+}
+
+bool LockTable::FollowBlocker(std::uint64_t waiter, const LockWaitSlot& slot,
+                              std::uint64_t* drawn) {
+    const std::uint64_t blocker = slot.blocker.load(std::memory_order_relaxed);
+    if (blocker == *drawn) return false;
+    *drawn = blocker;
+    if (waiter == 0) return false;
+    // A read holder never waits, so no edge names one (`NoteWaitFor`'s
+    // callers), and the edge to the blocker that went says nothing now.
+    if (IsReadHolder(blocker)) {
+        ClearWaitFor(waiter);
+        return false;
+    }
+    return NoteWaitFor(waiter, blocker);
 }
 
 void LockTable::ClearWaitFor(std::uint64_t waiter) {
@@ -530,7 +550,7 @@ std::vector<std::uint64_t> LockTable::IntentionWriters(const LockKey& relation,
     // began after the build - an `IX` holder outside `among` - must not hold
     // its wake off, or the drain waits for the net on a busy relation. `IS`
     // meets only an `X`. Under `kEvery` a waiter's mode is read by nothing.
-    Tenant& registered = RegisterWake(*entry, self, LockMode::kIntentionShared);
+    Tenant& registered = RegisterWake(*entry, self, LockMode::kIntentionShared, writers.front());
     wake->key = relation;
     wake->slot = registered.slot;
     return writers;
@@ -655,7 +675,7 @@ bool LockTable::FenceCoversKey(catalog::Oid rel, std::uint64_t tuple_key, std::u
                     if (holder != nullptr) *holder = h.txn;
                     if (wake != nullptr) {
                         bool rearmed = false;
-                        *wake = LockWake{e.key, RegisterWake(e, txn, want, wake, &rearmed).slot};
+                        *wake = LockWake{e.key, RegisterWake(e, txn, want, h.txn, wake, &rearmed).slot};
                         if (rearmed) WakeAdmissible(e, kicks.cores);
                     }
                     return true;
@@ -667,7 +687,8 @@ bool LockTable::FenceCoversKey(catalog::Oid rel, std::uint64_t tuple_key, std::u
 }
 
 LockTable::Tenant& LockTable::RegisterWake(Entry& e, std::uint64_t txn, LockMode mode,
-                                           const LockWake* carried, bool* rearmed) {
+                                           std::uint64_t blocker, const LockWake* carried,
+                                           bool* rearmed) {
     // Under the caller's latch, the one that observed the refusing holder,
     // and on the core that asked, whose reactor polls the slot (AU-S2). A
     // wake and not a queue position: `DropWake` by the slot, or the
@@ -684,6 +705,7 @@ LockTable::Tenant& LockTable::RegisterWake(Entry& e, std::uint64_t txn, LockMode
             if (w.slot != carried->slot) continue;
             if (rearmed != nullptr) *rearmed = LockWaitReady(w.slot);
             w.slot->ready.store(false, std::memory_order_release);
+            w.slot->blocker.store(blocker, std::memory_order_relaxed);
             w.txn = txn;
             w.mode = mode;
             w.core = CurrentCore();
@@ -691,7 +713,22 @@ LockTable::Tenant& LockTable::RegisterWake(Entry& e, std::uint64_t txn, LockMode
         }
     }
     e.waiters.push_back(Tenant{txn, mode, std::make_shared<LockWaitSlot>(), CurrentCore()});
+    e.waiters.back().slot->blocker.store(blocker, std::memory_order_relaxed);
     return e.waiters.back();
+}
+
+void LockTable::NameBlockers(Entry& e) {
+    for (Tenant& w : e.waiters) {
+        if (w.slot == nullptr || LockWaitReady(w.slot)) continue;
+        const std::uint64_t named = w.slot->blocker.load(std::memory_order_relaxed);
+        std::uint64_t now = 0;
+        for (const Tenant& h : e.holders) {
+            if (h.txn == w.txn || Compatible(h.mode, w.mode)) continue;
+            if (now == 0 || h.txn == named) now = h.txn;
+        }
+        // Kept while it still holds, so a waiter behind several draws once.
+        if (now != 0 && now != named) w.slot->blocker.store(now, std::memory_order_relaxed);
+    }
 }
 
 void LockTable::WakeAdmissible(Entry& e, std::vector<std::uint32_t>& kick) {
@@ -726,6 +763,7 @@ void LockTable::WakeAdmissible(Entry& e, std::vector<std::uint32_t>& kick) {
         if (w.slot == nullptr || LockWaitReady(w.slot)) continue;
         if (admitted(w)) FlipSlot(w, kick);
     }
+    NameBlockers(e);
 }
 
 bool LockTable::ConflictingOverlap(const LockKey& fence, LockMode mode, std::uint64_t txn,
@@ -780,7 +818,7 @@ bool LockTable::ConflictingOverlap(const LockKey& fence, LockMode mode, std::uin
                     if (holder != nullptr) *holder = h.txn;
                     if (wake != nullptr) {
                         bool rearmed = false;
-                        *wake = LockWake{e.key, RegisterWake(e, txn, mode, wake, &rearmed).slot};
+                        *wake = LockWake{e.key, RegisterWake(e, txn, mode, h.txn, wake, &rearmed).slot};
                         if (rearmed) WakeAdmissible(e, kicks.cores);
                     }
                     return true;

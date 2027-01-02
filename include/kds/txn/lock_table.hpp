@@ -497,8 +497,15 @@ inline constexpr std::uint64_t kLockWaitFaultNetNs = 1ull * 1000 * 1000 * 1000;
 //
 // One bit and not a grant: the wake says "the unit changed, ask again",
 // which is what keeps the re-check mandatory rather than optional.
+//
+// `blocker` names a transaction holding the unit against the waiter: the
+// holder that refused it, then, where a holder comes or goes past a waiter
+// left unwoken (`kFirst`), the one it waits behind now. Written under the
+// unit's partition latch, read by the waiter's own polls
+// (`LockTable::FollowBlocker`).
 struct LockWaitSlot {
     std::atomic<bool> ready{false};
+    std::atomic<std::uint64_t> blocker{0};
 };
 
 // A wake registration: the slot to park on and the unit it is registered
@@ -567,6 +574,12 @@ inline bool LockWaitReady(const std::shared_ptr<LockWaitSlot>& slot) noexcept {
     // is the hang this stage already had to fix once; a crash at the bug is
     // the better failure.
     return slot->ready.load(std::memory_order_acquire);
+}
+
+// Whether the unit is held against the waiter by another transaction than
+// `drawn`, the one its wait-for edge names. One load, as `LockWaitReady`.
+inline bool BlockerMoved(const LockWaitSlot& slot, std::uint64_t drawn) noexcept {
+    return slot.blocker.load(std::memory_order_relaxed) != drawn;
 }
 
 // The per-transaction half of the borrow: the bounded list AO-R6 puts on
@@ -790,6 +803,16 @@ public:
     // Idempotent per waiter: a transaction is one thread of control and
     // waits for one thing at a time, so a second call replaces the first.
     bool NoteWaitFor(std::uint64_t waiter, std::uint64_t holder);
+
+    // **Keeps a parked waiter's edge on the transaction it waits behind
+    // now**: where `slot` names another blocker than `*drawn`
+    // (`BlockerMoved`, which the park's predicate polls), `*drawn` takes the
+    // name and - for a waiter in the graph, `waiter` non-zero - the edge is
+    // drawn again, under `NoteWaitFor`'s test and answer. A cycle a handover
+    // closes is so found by whichever of its waiters draws last, at that
+    // waiter's next poll (no kick is sent: on a sleeping core, at its
+    // block's expiry).
+    bool FollowBlocker(std::uint64_t waiter, const LockWaitSlot& slot, std::uint64_t* drawn);
 
     // Drops `waiter`'s edge. Called when the wait ends, however it ends -
     // granted, refused, or the transaction decided.
@@ -1017,7 +1040,8 @@ private:
     // `mode` and the asking core in place, keeping its place, and its slot
     // is cleared; `rearmed` (when given) is set when that slot had been
     // flipped, so the caller re-selects (`WakeAdmissible`).
-    Tenant& RegisterWake(Entry& e, std::uint64_t txn, LockMode mode,
+    // `blocker` is the holder that refused `txn`, for the slot.
+    Tenant& RegisterWake(Entry& e, std::uint64_t txn, LockMode mode, std::uint64_t blocker,
                          const LockWake* carried = nullptr, bool* rearmed = nullptr);
 
     // **`kFirst`'s selection** (TXN-AA-001-S2), under `e`'s partition
@@ -1027,6 +1051,12 @@ private:
     // waiter admits. The kicks go in `kick`, sent after the latch is
     // released. `e` may be left idle: the caller erases it.
     void WakeAdmissible(Entry& e, std::vector<std::uint32_t>& kick);
+    // Names, in each unwoken waiter's slot whose named blocker no longer
+    // holds `e` against it, a holder that does (`LockWaitSlot::blocker`).
+    // One held off by a woken waiter's claim alone keeps the old name: a
+    // claim ends before its transaction parks elsewhere, so it can be no
+    // part of a cycle. Under `e`'s partition latch.
+    static void NameBlockers(Entry& e);
 
     // Kicks the cores it collected when it goes out of scope - declared
     // before a `LatchGuard`, so after the latch is released (AR0-6-R1).

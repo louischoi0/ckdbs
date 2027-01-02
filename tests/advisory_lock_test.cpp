@@ -415,6 +415,81 @@ TEST_F(AdvisoryWaitTest, UnderWakeFirstAWaiterThatEndsPassesItsTurnOn) {
     EXPECT_EQ(second.out->response, "LOCK ADVISORY");
 }
 
+// AUDIT_001 19-1: a release under `lock_wake = first` leaves the second waiter
+// asleep behind the first, and a cycle through the first is found at once - no
+// clock moves in these cells, so the fault net and the bound cannot answer.
+TEST_F(AdvisoryWaitTest, UnderWakeFirstAHandoverClosesACycleThroughAKey) {
+    locks_->SetWakePolicy(txn::LockWakePolicy::kFirst);
+    Begin(c);
+    ExpectGranted(c, "LOCK ADVISORY 7, 43");
+    Started first = Parked("LOCK ADVISORY 7, 42", b);
+    Started second = Parked("LOCK ADVISORY 7, 42", c);
+    End(a, "COMMIT");
+    Pump();
+    ASSERT_TRUE(*first.done);
+    ASSERT_FALSE(*second.done);
+    Started closes = Start("LOCK ADVISORY 7, 43", b);
+    Pump();
+    ASSERT_TRUE(*closes.done || *second.done) << "the cycle was left to the bound";
+    const Started& victim = *closes.done ? closes : second;
+    EXPECT_EQ(victim.out->status.code(), StatusCode::kTxnConflict);
+    EXPECT_NE(victim.out->response.find("deadlock: this transaction waited for"),
+              std::string::npos)
+        << victim.out->response;
+    End(*closes.done ? b : c, "ROLLBACK");
+    Pump();
+    EXPECT_TRUE(*closes.done && *second.done);
+}
+
+TEST_F(AdvisoryWaitTest, UnderWakeFirstAHandoverClosesACycleThroughARow) {
+    locks_->SetWakePolicy(txn::LockWakePolicy::kFirst);
+    ASSERT_EQ(Local("INSERT INTO t VALUES (1, 0), (2, 0)").rfind("INSERTED", 0), 0u);
+    Begin(c);
+    ASSERT_EQ(In(a, "UPDATE t SET v = 1 WHERE id = 1").response, "UPDATED 1");
+    ASSERT_EQ(In(c, "UPDATE t SET v = 1 WHERE id = 2").response, "UPDATED 1");
+    Started first = Parked("UPDATE t SET v = 2 WHERE id = 1", b);
+    Started second = Parked("UPDATE t SET v = 3 WHERE id = 1", c);
+    End(a, "COMMIT");
+    Pump();
+    ASSERT_TRUE(*first.done);
+    ASSERT_EQ(first.out->response, "UPDATED 1");
+    ASSERT_FALSE(*second.done) << second.out->response;
+    Started closes = Start("UPDATE t SET v = 4 WHERE id = 2", b);
+    Pump();
+    ASSERT_TRUE(*closes.done || *second.done) << "the cycle was left to the fault net";
+    const Started& victim = *closes.done ? closes : second;
+    EXPECT_NE(victim.out->response.find("deadlock: this transaction waited for"),
+              std::string::npos)
+        << victim.out->response;
+    End(*closes.done ? b : c, "ROLLBACK");
+    Pump();
+    EXPECT_TRUE(*closes.done && *second.done);
+}
+
+TEST_F(AdvisoryWaitTest, ARelationWaiterFollowsTheWriterThatCameAfterItsBlocker) {
+    locks_->SetWakePolicy(txn::LockWakePolicy::kFirst);
+    ASSERT_EQ(Local("CREATE TABLE u (id int64 PRIMARY KEY, v int64)").rfind("CREATED", 0), 0u);
+    ASSERT_EQ(Local("INSERT INTO u VALUES (1, 0)").rfind("INSERTED", 0), 0u);
+    Begin(c);
+    ASSERT_EQ(In(a, "INSERT INTO t VALUES (1, 0)").response.rfind("INSERTED", 0), 0u);
+    ASSERT_EQ(In(b, "UPDATE u SET v = 1 WHERE id = 1").response, "UPDATED 1");
+    Started drop = Parked("DROP TABLE t", b);
+    ASSERT_EQ(In(c, "INSERT INTO t VALUES (2, 0)").response.rfind("INSERTED", 0), 0u);
+    End(a, "COMMIT");
+    Pump();
+    ASSERT_FALSE(*drop.done) << drop.out->response;
+    Started closes = Start("UPDATE u SET v = 2 WHERE id = 1", c);
+    Pump();
+    ASSERT_TRUE(*closes.done) << "the cycle was left to the fault net";
+    EXPECT_NE(closes.out->response.find("deadlock: this transaction waited for"),
+              std::string::npos)
+        << closes.out->response;
+    End(c, "ROLLBACK");
+    Pump();
+    ASSERT_TRUE(*drop.done);
+    EXPECT_EQ(drop.out->response.rfind("DROPPED", 0), 0u) << drop.out->response;
+}
+
 TEST_F(AdvisoryWaitTest, TheViewShowsWhoHoldsAKeyAndHowManyWait) {
     // Q11: the class and the id with their signs, one row a holder and mode.
     ExpectGranted(a, "LOCK ADVISORY -1, -9223372036854775808 SHARED");
