@@ -1144,10 +1144,19 @@ StatusOr<std::shared_ptr<const Expr>> Parser::ParseExprPrimary() {
             if (inner.type == TokenType::kIdent && IEquals(inner.text, "SELECT")) {
                 // A scalar subquery (BJ-S7). It runs as a SELECT of its own, so
                 // it is parsed as an outermost block (an aggregate is allowed);
-                // what it nests is counted from here.
+                // what it nests is counted from here. In a comparison it is a
+                // block of its own one's, and counted so.
+                std::uint32_t select_depth = 0;
+                if (comparison_depth_.has_value()) {
+                    if (Status s = CheckSubqueryDepth(*comparison_depth_, tok.byte_offset);
+                        !s.ok()) {
+                        return s;
+                    }
+                    select_depth = *comparison_depth_ + 1;
+                }
                 std::uint32_t close_at = 0;
                 const bool was_inside = std::exchange(inside_value_subquery_, true);
-                auto sub = ParseSubqueryAfterOpen(0, &close_at);
+                auto sub = ParseSubqueryAfterOpen(select_depth, &close_at);
                 inside_value_subquery_ = was_inside;
                 if (!sub.ok()) return sub.status();
                 auto node = std::make_shared<Expr>();
@@ -1315,7 +1324,7 @@ StatusOr<BoolExpr> Parser::ParseOneCondition(std::uint32_t depth) {
         if (!call.ok()) return call.status();
         cond.col = ColumnName{};
         cond.lhs_fn = std::move(call.value());
-        auto fn = ParseFunctionComparison(std::move(cond));
+        auto fn = ParseFunctionComparison(std::move(cond), depth);
         if (!fn.ok()) return fn.status();
         return Leaf(std::move(fn.value()), at);
     }
@@ -1433,7 +1442,7 @@ StatusOr<BoolExpr> Parser::ParseOneCondition(std::uint32_t depth) {
     // One token of lookahead separates the two: a value literal is never
     // an identifier, and an identifier is never a value.
     cond.kind = PredicateKind::kCompareValue;
-    if (Status s = ParseComparisonRhs(cond); !s.ok()) return s;
+    if (Status s = ParseComparisonRhs(cond, depth); !s.ok()) return s;
     return Leaf(std::move(cond), at);
 }
 
@@ -1487,7 +1496,7 @@ StatusOr<std::shared_ptr<const Expr>> Parser::ParseTimeExpression(const Token& h
 // is never an identifier, and an identifier is never a value. An
 // identifier with `(` after it is a call (raft-marks-2026-10-02.md §5:
 // `ts < NOW()`), and makes the whole condition a function comparison.
-Status Parser::ParseComparisonRhs(Condition& cond) {
+Status Parser::ParseComparisonRhs(Condition& cond, std::uint32_t depth) {
     if (lexer_.Peek().type == TokenType::kIdent) {
         const Token head = lexer_.Peek();
         auto rhs = ParseColumnName();
@@ -1504,7 +1513,9 @@ Status Parser::ParseComparisonRhs(Condition& cond) {
                               after.Peek().type == TokenType::kDoubleColon);
             }
             if (expression) {
+                const auto enclosing = std::exchange(comparison_depth_, depth);
                 auto value = ParseTimeExpression(head);
+                comparison_depth_ = enclosing;
                 if (!value.ok()) return value.status();
                 cond.kind = PredicateKind::kCompareFunction;
                 cond.kind_expr = std::move(value.value());
@@ -1727,7 +1738,7 @@ StatusOr<FunctionCall> Parser::ParseFunctionCall(ColumnName head) {
     }
 }
 
-StatusOr<Condition> Parser::ParseFunctionComparison(Condition cond) {
+StatusOr<Condition> Parser::ParseFunctionComparison(Condition cond, std::uint32_t depth) {
     cond.kind = PredicateKind::kCompareFunction;
 
     // A comparison and nothing else. `IN`, `NOT IN` and `BETWEEN` against a
@@ -1752,7 +1763,7 @@ StatusOr<Condition> Parser::ParseFunctionComparison(Condition cond) {
         return Status::NotImplemented("a function call compared with a subquery (byte " +
                                       std::to_string(next.byte_offset) + ")");
     }
-    if (Status s = ParseComparisonRhs(cond); !s.ok()) return s;
+    if (Status s = ParseComparisonRhs(cond, depth); !s.ok()) return s;
     return cond;
 }
 

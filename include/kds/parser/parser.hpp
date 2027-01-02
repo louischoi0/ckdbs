@@ -312,13 +312,14 @@ private:
     // The time arithmetic a comparison's right side opens with `NOW` or
     // `CAST`, its head read and its `(` next (`Condition::rhs_expr()`).
     StatusOr<std::shared_ptr<const Expr>> ParseTimeExpression(const Token& head);
-    // The rest of a comparison whose left side is a call.
-    StatusOr<Condition> ParseFunctionComparison(Condition cond);
+    // The rest of a comparison whose left side is a call. `depth` is its
+    // block's, as for every condition.
+    StatusOr<Condition> ParseFunctionComparison(Condition cond, std::uint32_t depth);
     // `IS [NOT] NULL`, if it is next: true and `op` set, false if not.
     StatusOr<bool> ParseIsNull(CompareOp& op);
     // A comparison's right side, after its operator: a column, a call (which
     // makes the condition a kCompareFunction), or a value.
-    Status ParseComparisonRhs(Condition& cond);
+    Status ParseComparisonRhs(Condition& cond, std::uint32_t depth);
     // **A compared value, perhaps written as integer arithmetic**
     // (TMPL-AA-001-S3, `parser-v2.md` I10a): a value, then any of `+ - * /
     // %` and its operand, with parentheses and a unary minus inside it.
@@ -428,6 +429,10 @@ private:
     // The parentheses and `NOT`s around the WHERE node being parsed, across
     // the whole statement - every subquery's WHERE included (BU-Q2).
     std::uint32_t bool_nest_ = 0;
+    // While a comparison's time arithmetic is read (`ParseTimeExpression`),
+    // the depth of the block it stands in: a subquery the value grammar reads
+    // there is that block's, under `kMaxSubqueryDepth`. Unset in a SET value.
+    std::optional<std::uint32_t> comparison_depth_;
     // Set while a SELECT that is a value inside another statement is parsed:
     // a `;` is that statement's end, not a way to end the subquery early.
     bool inside_value_subquery_ = false;
