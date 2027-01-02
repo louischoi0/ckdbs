@@ -190,6 +190,9 @@ TEST_F(DeStoreTest, AnArmedMissThatWouldWaitIsRefusedNotedAndHoldsNoFrame) {
     Build(/*pages=*/8, /*capacity=*/64);
     device_->SetNoWait(NoWait::kUntilWarmed);
     const std::size_t resident_before = store_->resident_pages();
+    // A miss is a page read into a frame: neither a refused fetch nor a
+    // creation is one (AUDIT_001 20-9).
+    const std::uint64_t misses_before = store_->pool_counters().misses;
 
     // Not armed: a blocking read, as before DE.
     ASSERT_TRUE(store_->GetForRead(ids_[0]).ok());
@@ -203,6 +206,7 @@ TEST_F(DeStoreTest, AnArmedMissThatWouldWaitIsRefusedNotedAndHoldsNoFrame) {
     EXPECT_TRUE(MissRefusalNoted());
     EXPECT_EQ(MissRefusalPage(), ids_[1]);
     EXPECT_EQ(store_->pool_counters().would_wait, 1u);
+    EXPECT_EQ(store_->pool_counters().misses, misses_before + 1);
     EXPECT_EQ(store_->resident_pages(), resident_before + 1);
     // The slot reserved for the refused read went back: every slot the pool
     // holds is a resident page's or free.
@@ -225,6 +229,7 @@ TEST_F(DeStoreTest, AnArmedMissThatWouldWaitIsRefusedNotedAndHoldsNoFrame) {
     auto admitted = store_->GetForRead(ids_[1]);
     ASSERT_TRUE(admitted.ok()) << admitted.status().message();
     EXPECT_EQ(store_->resident_pages(), resident_before + 2);
+    EXPECT_EQ(store_->pool_counters().misses, misses_before + 2);
 
     // A write fetch under the arm is refused the same way: the arm is the
     // thread's, and what may be armed is the dispatcher's to decide.
@@ -234,6 +239,8 @@ TEST_F(DeStoreTest, AnArmedMissThatWouldWaitIsRefusedNotedAndHoldsNoFrame) {
 
     DisarmMissRefusal();
     ASSERT_TRUE(store_->Get(ids_[3]).ok());
+    ASSERT_TRUE(store_->CreateNew().ok());
+    EXPECT_EQ(store_->pool_counters().misses, misses_before + 3);
 }
 
 TEST_F(DeStoreTest, TheWalksAccessKindIsRefusedWithoutTheArmAndLeavesNoNote) {

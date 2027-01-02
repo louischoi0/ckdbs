@@ -952,7 +952,6 @@ void RequireNoPinsHeld(const char* site) noexcept {
 
 StatusOr<std::uint32_t> DevicePageStore::ReserveFrame() {
     AssertOrderBeforeFrames("ReserveFrame");
-    misses_.Add();
     const bool in_window = t_fill.store == this && t_fill.window_depth > 0;
     // MG06's on-demand trigger (EV5), in BE-R2's bounded form: a fill at the
     // limit reclaims a batch before it takes a slot, so the next
@@ -1302,6 +1301,7 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FaultIn(PageId page_i
                 if (Status s = device_.ReadPage(page_id, bytes); !s.ok()) return s;
             }
         }
+        misses_.Add();
         // The fetch a park was taken for: the park is the event, this copy
         // is not a second one (DE-R9).
         if (page_id == ParkedReadPage()) wait.Abandon();
