@@ -244,7 +244,7 @@ Nothing else about the key refuses it but a hidden-Keystone heap's issue mark: a
 **The admission.** `Catalog::AdmitExplicitRowId(oid, id, above_mark)` refuses an id outside the space `OutOfRange` before the catalog page is touched, for a caller that did not judge its literal already. Then:
 
 - **At or above the mark**: the mark moves to `id + 1`, persisted before the caller places anything. This runs before the descent, under no page hold (BD-R6).
-- **Below the mark**: the mark is left where it is and nothing is refused — advance or nothing (BD-R7) — but where the caller passes `above_mark`, which the insert path does for a hidden-Keystone heap alone: there the key is refused `OutOfRange` (§3.1b, DN-Q14 (a)).
+- **Below the mark**: the mark is left where it is and nothing is refused — advance or nothing (BD-R7); each core keeps the highest mark it has read of a relation and answers an id below it with no page read, the mark only ever rising — but where the caller passes `above_mark`, which the insert path does for a hidden-Keystone heap alone: there the key is refused `OutOfRange` (§3.1b, DN-Q14 (a)).
 
 **Admitting before the descent is safe**: every placed id is below the mark, so a key at or above it cannot be a duplicate, and two statements naming one key serialise on its row unit.
 
