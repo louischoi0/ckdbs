@@ -405,7 +405,7 @@ writer id — so `reserved1` stays reserved.
 "which pages are this transaction's". **The purge does not read it**: a
 reclaimed page is re-linked without the link that pointed at it being
 rewritten, so the on-disk chain is historical once reuse starts, a device
-walk can revisit a reused page, and `UndoLog::PageCount()` counts the
+walk can revisit a reused page, and `UndoLog::LivePages()` counts the
 in-memory chain instead.
 
 ### 3.3 Undo record
@@ -713,7 +713,7 @@ own_trx_id         0 for a read-only view
 visibility         the instance read view the floor and the window are read
                    through (txn/instance_visibility.hpp)
 sees_everything    Everything()'s mechanism: every writer visible, nothing consulted
-in_flight_at_mint  another transaction was live on the minting core (cabin.md §6a)
+in_flight_at_mint  another transaction was live, on any core of the instance (cabin.md §6a)
 ```
 
 A copyable POD with no heap allocation — the reactor body allocates nothing in
