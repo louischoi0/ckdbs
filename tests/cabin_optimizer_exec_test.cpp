@@ -398,6 +398,18 @@ TEST(CabinOptimizerExecTest, TheControllerLeavesACabinAnOpenDropTableMarked) {
     EXPECT_EQ(controller.pages_committed(), 3u);
     EXPECT_TRUE(CabinExists(db, cabin_id));
 
+    // A budget swap whose DROP is held off builds nothing in its place.
+    stats::ActionItem swap = drop;
+    swap.reason = stats::ActionReason::kBudgetSwap;
+    stats::ActionItem create;
+    create.action = stats::CabinAction::kCreate;
+    create.reason = stats::ActionReason::kSustainedBenefit;
+    create.rel_oid = oid;
+    create.col_pos = 2;
+    ASSERT_TRUE(executor.Apply({swap, create}, kAlwaysOn).ok());
+    EXPECT_EQ(executor.counters().builds_deferred, 1u);
+    EXPECT_EQ(executor.counters().creates, 0u);
+
     const std::string ended = run("ROLLBACK");
     EXPECT_EQ(ended.substr(0, 8), "ROLLBACK") << ended;
     EXPECT_TRUE(CabinExists(db, cabin_id));
