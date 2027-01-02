@@ -60,6 +60,10 @@ struct Descent {
 // above every one the parent holds below it (index_page.hpp: no two entries
 // share a sort key).
 //
+// **A key below the leaf's own last entry needs no sibling**: every entry
+// here sorts below the sibling's first one. What pays the page read is a key
+// at or above a mid-chain leaf's last entry.
+//
 // The caller holds this leaf; the sibling is taken shared and released
 // here. The order is leaf-then-right-neighbour, which is a walk's order,
 // and nothing in this file holds a page and asks for the one to its left
@@ -70,6 +74,11 @@ StatusOr<bool> LeafStillCoversKey(storage::PageStore& store, const IndexLeafView
                                   std::span<const std::byte> sort_key) {
     const PageId right = leaf.right_sibling();
     if (right == kInvalidPageId) return true;  // the rightmost leaf holds every key above it
+    if (const std::uint16_t n = leaf.entry_count(); n != 0) {
+        auto last = leaf.Entry(static_cast<std::uint16_t>(n - 1));
+        if (!last.ok()) return last.status();
+        if (std::memcmp(sort_key.data(), last.value().data(), sort_key.size()) < 0) return true;
+    }
     auto bytes = store.GetForRead(right);
     if (!bytes.ok()) return bytes.status();
     if (Status s = RequireType(bytes.value().bytes(), right, PageType::kIndexLeaf); !s.ok()) {
@@ -418,8 +427,9 @@ StatusOr<IndexInsertResult> IndexInsert(storage::PageStore& store, PageId root,
 
     // The whole entry on the stack: bounded by kMaxIndexEntryWidth, which
     // CheckIndexLayout has already established.
-    // It is also its own sort key (index_page.hpp).
-    std::array<std::byte, kMaxIndexEntryWidth> entry_buf{};
+    // It is also its own sort key (index_page.hpp). Uninitialized: the key,
+    // the rowid and the covered bytes below write every byte of `entry`.
+    std::array<std::byte, kMaxIndexEntryWidth> entry_buf;
     const std::size_t sort_key_len = layout.sort_key_width();
     std::span<std::byte> entry(entry_buf.data(), sort_key_len);
     if (Status s = EncodeIndexSortKey(layout, key, tuple_key, entry); !s.ok()) return s;
