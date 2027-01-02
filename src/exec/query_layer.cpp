@@ -737,6 +737,10 @@ StatusOr<std::optional<std::size_t>> OutputColumn(const Expr& e,
                                                   std::size_t visible, Same&& same) {
     std::optional<std::size_t> index;
     if (e.kind == Expr::Kind::kLiteral && e.literal.type == ValueType::kInt && !e.bare_numeric) {
+        if (parser::IntLiteralWrapped(e.literal)) {
+            return Status::OutOfRange("ORDER BY position " + e.literal.raw_int_text +
+                                      " is outside int64" + At(e.byte_offset));
+        }
         const std::int64_t k = e.literal.int_val;
         if (k < 1 || static_cast<std::size_t>(k) > visible) {
             return Status::InvalidArgument("ORDER BY position " + std::to_string(k) +

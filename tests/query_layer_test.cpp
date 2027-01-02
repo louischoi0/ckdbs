@@ -663,6 +663,14 @@ TEST_F(QueryLayerTest, InOverAParenthesizedSubqueryIsTheTableSubquery) {
                   "a subquery used as a value returned");
 }
 
+TEST_F(QueryLayerTest, AnOrderByPositionPastInt64IsRefusedNotWrapped) {
+    // 2^64 + 1, which wraps to position 1.
+    ExpectRefused("SELECT id, name FROM cust ORDER BY 18446744073709551617",
+                  "outside int64 (byte 35)");
+    ExpectRefused("SELECT id FROM cust UNION SELECT 9 ORDER BY 18446744073709551617",
+                  "outside int64 (byte 44)");
+}
+
 // A join descends one native call chain per relation, and a FROM list has no
 // cap: past what the thread's stack holds the statement is refused, never the
 // process lost. On a 1 MiB stack, so a length every build refuses compiles in time.
