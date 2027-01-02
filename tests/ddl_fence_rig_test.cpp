@@ -1107,5 +1107,27 @@ TEST_F(StaleFactRigTest, AnInsertsSourceIsNotReadThroughAMemoOlderThanItsView) {
     Ok(d0(), "ROLLBACK", &s);
 }
 
+TEST_F(StaleFactRigTest, ADropTableOfANameThatMovedBeforeItsGrantIsRefused) {
+    // 02-3: the rename lands between the drop's RESTRICT ask and its `X`.
+    ParentRows();
+    d0().SetBeforeDropExclusiveForTest(OnCore1({"ALTER TABLE p RENAME TO p_old"}));
+    const DispatchOutcome out = d0().Dispatch("DROP TABLE p");
+    ASSERT_TRUE(landed_);
+    EXPECT_EQ(out.response.rfind("ERR", 0), 0u)
+        << "dropped a relation no longer named 'p': " << out.response;
+    EXPECT_EQ(d0().Dispatch("SELECT id FROM p_old").response, "id\\n1\\n7");
+    // The name on another relation: refused retryably, neither dropped.
+    landed_ = false;
+    d0().SetBeforeDropExclusiveForTest(
+        OnCore1({"ALTER TABLE p_old RENAME TO p_older",
+                 "CREATE TABLE p_old (id int64 PRIMARY KEY) BTREE"}));
+    const DispatchOutcome moved = d0().Dispatch("DROP TABLE p_old");
+    d0().SetBeforeDropExclusiveForTest(nullptr);
+    ASSERT_TRUE(landed_);
+    EXPECT_EQ(moved.status.code(), StatusCode::kTxnConflict) << moved.response;
+    EXPECT_EQ(d0().Dispatch("SELECT id FROM p_older").response, "id\\n1\\n7");
+    EXPECT_EQ(d0().Dispatch("SELECT id FROM p_old").response, "id");
+}
+
 }  // namespace
 }  // namespace kds::server

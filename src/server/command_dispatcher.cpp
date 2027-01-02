@@ -9030,6 +9030,20 @@ DispatchOutcome CommandDispatcher::HandleDropTable(std::string_view line,
             held.has_value()) {
             return Refused(*held);
         }
+        // **The name asked again under the `X`**, as the renames and the
+        // column DDL ask it (`HandleAlter`): a grant nobody contended re-runs
+        // nothing, and a rename another core finished since the resolution
+        // would have this drop take the relation under its new name.
+        catalog_.Revalidate();
+        auto settled = ResolveNames(session, [&](const txn::ReadView* v) {
+            return catalog_.ResolveRelation(stmt.schema, stmt.table_name,
+                                            session.default_namespace(), stmt.byte_offset, v);
+        });
+        if (!settled.ok()) return Refused(settled.status());
+        if (settled.value() != oid.value()) {
+            return Refused(Status::TxnConflict("relation '" + stmt.table_name +
+                                               "' changed while the drop waited for it - retry"));
+        }
         if (auto refused = restricted(); refused.has_value()) return *refused;
 
         std::vector<std::uint64_t> dropped_cabins;
