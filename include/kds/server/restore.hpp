@@ -34,6 +34,10 @@ struct DataFileCheck {
     // ED-S2 (B9b): pages that failed their checksum and were passed because
     // the backup's log rebuilds each whole, ascending.
     std::vector<PageId> torn_pages;
+    // The highest `page_lsn` a whole page of a logged class carries, and that
+    // page: what says a data file is newer than a log's end.
+    std::uint64_t newest_page_lsn = 0;
+    PageId newest_page = 0;
 };
 // Read-only: a backup on read-only media is checked, never written.
 // `whole_in_log` (ED-S2, B9b): the page ids a whole-page record of the
@@ -42,6 +46,14 @@ struct DataFileCheck {
 // `torn_pages`; a map page never passes - the maps are unlogged.
 Status VerifyDataFilePages(const std::string& data_file, DataFileCheck* out = nullptr,
                            const std::vector<PageId>* whole_in_log = nullptr);
+
+// That `data_file`, whose walk gave `pages`, is one the backup's log recovers
+// to its stop (backup.md B9c): the manifest's volume, no older than the
+// backup's start, and with no page stamped at or past the stop.
+// `--verify-backup`'s; the layout asks the same, with the target's end of the
+// log for the stop.
+Status CheckDataFileIsTheBackups(const std::string& data_file, const BackupManifest& manifest,
+                                 const DataFileCheck& pages);
 
 // ED-R2: after the restore's mount, every page the layout passed torn must
 // read whole from `data_file`; one that does not is `Corruption`, naming it.
@@ -141,7 +153,7 @@ Status MarkRestoreOwedOn(storage::PageDevice& device, const RestoreWindow& windo
 Status PrepareRestoredVolume(storage::PageDevice& device, const RestoreWindow& window,
                              std::uint64_t* lineage = nullptr,
                              const std::vector<PageId>* whole_in_log = nullptr,
-                             std::vector<PageId>* torn_pages = nullptr);
+                             DataFileCheck* pages = nullptr);
 
 // The backup's log, checked record by record: its segments decode - every
 // record's CRC32C - from its start LSN to at least its stop LSN (BR-R8).

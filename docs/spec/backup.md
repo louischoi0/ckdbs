@@ -169,6 +169,21 @@ That last check runs after the completion checkpoint cleared the restore's
 owed mark, so a later plain start of that volume would open it; the page
 is still refused at its first read by its checksum, never served.
 
+**B9c - A data file from outside the backup's window is refused**
+`[quiet-wrong]` guard (`restore.hpp`). Path D's file is the operator's to
+name, and the page checks above pass another day's: every page of it is whole.
+**Too old**: page 0's redo start below the backup's start. START pinned the
+durable redo start, which never moves back, so the file was written before
+START, and a page changed between the two has no record in the backup's log.
+A file with the same redo start is accepted, whenever it was taken: recovery
+from there replays what it lacks. **Too new**: a whole page of a logged
+class whose `page_lsn` is at or past the end of the log restored - the stop,
+a target's cut, or the archive's end - since recovery undoes nothing past
+that end. Both are `InvalidArgument`, naming the file, from the layout, which
+is taken back, and from `--verify-backup`, which asks with the stop. What
+neither shows is a newer file in which no logged page was written after the
+end.
+
 **B10 - One backup at a time.** An open backup is ended by `BACKUP ABORT`,
 by an hour idle with nothing running (`[provisional]`), or by a restart;
 none writes BACKUP_END, so none is a backup.

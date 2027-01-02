@@ -118,6 +118,10 @@ from the page image the log holds for it.
 window's segments into the backup after the snapshot, so a separate WAL
 volume needs no second snapshot and no ordering.
 
+**The snapshot is the one taken between START and STOP.** One from before
+START's redo start, or with a page written after the point restored to, is
+refused by the restore, and by `--verify-backup` with `--restore-data`.
+
 ## 4. The WAL archive
 
 Set one of these in `kds.conf`:
@@ -356,6 +360,7 @@ in the archive written since.
 | `backup N: wal/wal-0-K.log is ... the manifest says ...` | a file was changed or damaged | use another backup; the restore wrote nothing |
 | `backup N: segment K (lsn ...) is not in the backup` | a segment is missing | use another backup |
 | `data file: N of M written page(s) fail their checksum (page ...)` | a torn page (a snapshot that did not freeze the filesystem) or damage | take the backup again; for path D use a freezing snapshot |
+| `...: the data file was taken before backup N started` / `after the point restored to` | `--restore-data` names a snapshot from another day | name the snapshot taken between this backup's START and STOP; for a later one, a target past the LSN the message gives also works |
 | `backup N: its log decodes only to lsn ...` | a damaged segment the manifest's checksum did not catch | use another backup |
 | `restore: ... already holds data` | the target is not empty | an empty target |
 | `<data_file>.restoring is the data file of a restore that did not finish` | the restore was interrupted | run the restore again |

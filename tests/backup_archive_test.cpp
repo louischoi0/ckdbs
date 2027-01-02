@@ -1886,5 +1886,91 @@ TEST(BaseBackupTest, ARestoreCutInItsDataCopyIsNotStartedAsAFreshVolume) {
     }
 }
 
+// ---- AUDIT_001 08-2: a snapshot from outside the backup's window ----------------
+
+// A path D backup restored over a snapshot older than its start, newer than
+// its stop, and the two a snapshot is taken at. The older one's pages lack
+// changes no record of the backup's log holds; the newer one's carry changes
+// redo does not undo. `u` shows both: nothing inside the window touches it.
+TEST(PageChecksumTest, ASnapshotFromOutsideTheWindowIsRefusedInBothDirections) {
+    TempDir live, archive, backups, snapshots;
+    const fs::path dir = backups.path / "d";
+    const fs::path old = snapshots.path / "old.db", at_start = snapshots.path / "start.db",
+                   inside = snapshots.path / "inside.db", late = snapshots.path / "late.db";
+    wal::Lsn past_late = 0;
+    {
+        auto opened = Mount(live.path, archive.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        Ok(db, "CREATE TABLE t (id int64, v int64)");
+        Ok(db, "CREATE TABLE u (id int64, v int64)");
+        Insert(db, "t", 1, 20);
+        Insert(db, "u", 1, 5);
+        CleanCheckpoint(db);
+        fs::copy_file(live.path / "kds.db", old);
+        Insert(db, "t", 21, 40);
+        Insert(db, "u", 6, 10);
+        CleanCheckpoint(db);
+        // Before START, over the same redo start: recovery from that start
+        // replays all it lacks, so it is a snapshot the backup restores.
+        fs::copy_file(live.path / "kds.db", at_start);
+        ASSERT_TRUE(StartsWith(Reply(db, "BACKUP START 'd'"), "OK "));
+        Insert(db, "t", 41, 50);
+        ASSERT_TRUE(db.store().Sync().ok());
+        fs::copy_file(live.path / "kds.db", inside);
+        ASSERT_TRUE(StartsWith(Reply(db, "BACKUP STOP TO '" + dir.string() + "'"), "OK "));
+        db.backup().WaitIdle();
+        Insert(db, "u", 11, 15);
+        ASSERT_TRUE(db.store().Sync().ok());
+        fs::copy_file(live.path / "kds.db", late);
+        ASSERT_TRUE(db.Sync().ok());
+        past_late = db.wal().durable_lsn();
+        Insert(db, "t", 61, 61);
+        SealAndArchive(db, backups.path / "seal");
+    }
+    const auto restore = [&](const fs::path& snapshot, const TempDir& target, wal::Lsn lsn) {
+        RestoreRequest r{dir.string(), (target.path / "kds.db").string(),
+                         (target.path / "wal").string(), snapshot.string()};
+        r.archive_dir = archive.path.string();
+        r.target_lsn = lsn;
+        return LayOutRestore(r);
+    };
+    const auto expect_rows = [](const TempDir& target, std::uint64_t last_u) {
+        auto restored = Mount(target.path);
+        ASSERT_TRUE(restored.ok()) << restored.status().message();
+        CurrentCoreGuard as(0);
+        EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t"), Range(1, 50));
+        EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM u"), Range(1, last_u));
+    };
+    for (const bool older : {true, false}) {
+        SCOPED_TRACE(older ? "older than the start" : "newer than the stop");
+        const fs::path& snapshot = older ? old : late;
+        TempDir target;
+        const Status s = restore(snapshot, target, 0);
+        EXPECT_EQ(s.code(), StatusCode::kInvalidArgument) << s.message();
+        EXPECT_NE(s.message().find(older ? "taken before" : "taken after"), std::string::npos)
+            << s.message();
+        EXPECT_NE(s.message().find(snapshot.string()), std::string::npos) << s.message();
+        if (s.ok()) {
+            expect_rows(target, 10);  // what the accepted snapshot serves
+        } else {
+            ExpectNothingLaidOut(target);
+        }
+    }
+    for (const fs::path& good : {at_start, inside}) {
+        SCOPED_TRACE(good);
+        TempDir target;
+        const Status s = restore(good, target, 0);
+        ASSERT_TRUE(s.ok()) << s.message();
+        expect_rows(target, 10);
+    }
+    // The newer one is inside the history a target past it replays.
+    TempDir target;
+    const Status s = restore(late, target, past_late);
+    ASSERT_TRUE(s.ok()) << s.message();
+    expect_rows(target, 15);
+}
+
 }  // namespace
 }  // namespace kds::server

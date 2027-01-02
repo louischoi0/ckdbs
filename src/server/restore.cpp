@@ -183,6 +183,11 @@ Status WalkDataFile(storage::PageDevice& device, bool forget, DataFileCheck* out
             const bool healable = whole_in_log != nullptr &&
                                   std::binary_search(whole_in_log->begin(), whole_in_log->end(), id);
             (healable ? check.torn_pages : failed).push_back(id);
+        } else if (const wal::Lsn lsn = storage::GetPageLsn(page);
+                   lsn > check.newest_page_lsn &&
+                   storage::IsLoggedPageType(storage::RawPageType(page))) {
+            check.newest_page_lsn = lsn;
+            check.newest_page = id;
         }
         return Status::OK();
     };
@@ -257,11 +262,8 @@ Status WalkDataFile(storage::PageDevice& device, bool forget, DataFileCheck* out
 
 // restore.hpp's first half of "what a restored volume cannot trust".
 Status ForgetUnwrittenPages(storage::PageDevice& device, const std::vector<PageId>* whole_in_log,
-                            std::vector<PageId>* torn_pages) {
-    DataFileCheck check;
-    if (Status s = WalkDataFile(device, /*forget=*/true, &check, whole_in_log); !s.ok()) return s;
-    if (torn_pages != nullptr) *torn_pages = std::move(check.torn_pages);
-    return Status::OK();
+                            DataFileCheck* pages) {
+    return WalkDataFile(device, /*forget=*/true, pages, whole_in_log);
 }
 
 // A data file read and nothing else: `O_RDONLY`, so a backup on read-only
@@ -410,8 +412,14 @@ namespace {
 // another volume's would be laid out whole and then refused at its first
 // mount, by a message about the log's directory. Neither identity is
 // printed.
-Status CheckDataFileIsTheBackupsVolume(storage::PageDevice& device,
-                                       const BackupManifest& manifest) {
+//
+// **And no older than the backup's start** `[quiet-wrong]`: a page changed
+// between an older snapshot and the start keeps its old rows under a valid
+// checksum, with no record in the backup's log to say so. The file's own redo
+// start tells: START took the durable one, which never moves back, so a file
+// with a lower one was written before it, and one with the same is whole
+// under a recovery from there, whenever it was taken.
+Status CheckPageZeroIsTheBackups(storage::PageDevice& device, const BackupManifest& manifest) {
     alignas(8) std::array<std::byte, kPageSize> page{};
     const std::span<std::byte, kPageSize> bytes(page);
     if (Status s = device.ReadPage(kSuperBlockPageId, bytes); !s.ok()) return s;
@@ -423,10 +431,42 @@ Status CheckDataFileIsTheBackupsVolume(storage::PageDevice& device,
             "is not the `volume` backup " + std::to_string(manifest.backup_id) +
             "'s manifest names, so the backup's log is not this data file's");
     }
+    const wal::Lsn redo_start = decoded.value().wal_anchor(0).redo_start_lsn;
+    if (redo_start < manifest.start_lsn) {
+        return Status::InvalidArgument(
+            "the data file was taken before backup " + std::to_string(manifest.backup_id) +
+            " started: its redo start is lsn " + std::to_string(redo_start) +
+            ", below the backup's start lsn " + std::to_string(manifest.start_lsn) +
+            ", and the backup's log does not hold the changes between them; name the snapshot "
+            "taken between BACKUP START and BACKUP STOP");
+    }
     return Status::OK();
 }
 
+// The other direction `[quiet-wrong]`: recovery undoes nothing that no record
+// below `end` - where the log restored ends - describes, so a page stamped at
+// or past it would carry changes from after the point restored to.
+Status CheckNoPageIsPast(const DataFileCheck& pages, wal::Lsn end) {
+    if (pages.newest_page_lsn < end) return Status::OK();
+    return Status::InvalidArgument(
+        "the data file was taken after the point restored to: page " +
+        std::to_string(pages.newest_page) + " carries lsn " +
+        std::to_string(pages.newest_page_lsn) + ", and the log restored ends at lsn " +
+        std::to_string(end) +
+        "; name the snapshot taken between BACKUP START and BACKUP STOP, or a target past that "
+        "page's lsn");
+}
+
 }  // namespace
+
+Status CheckDataFileIsTheBackups(const std::string& data_file, const BackupManifest& manifest,
+                                 const DataFileCheck& pages) {
+    auto device = ReadOnlyPageFile::Open(data_file);
+    if (!device.ok()) return device.status();
+    Status s = CheckPageZeroIsTheBackups(*device.value(), manifest);
+    if (s.ok()) s = CheckNoPageIsPast(pages, manifest.stop_lsn);
+    return s.WithMessage(data_file + ": " + s.message());
+}
 
 Status RefuseUnfinishedRestore(const std::string& data_file) {
     std::error_code ec;
@@ -445,9 +485,9 @@ Status RefuseUnfinishedRestore(const std::string& data_file) {
 
 Status PrepareRestoredVolume(storage::PageDevice& device, const RestoreWindow& window,
                              std::uint64_t* lineage, const std::vector<PageId>* whole_in_log,
-                             std::vector<PageId>* torn_pages) {
+                             DataFileCheck* pages) {
     if (Status s = MarkRestoreOwedOn(device, window, lineage); !s.ok()) return s;
-    return ForgetUnwrittenPages(device, whole_in_log, torn_pages);
+    return ForgetUnwrittenPages(device, whole_in_log, pages);
 }
 
 namespace {
@@ -611,7 +651,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     if (Status s = VerifyBackupLog(log_dir, manifest, &whole_in_log); !s.ok()) {
         return s;
     }
-    std::vector<PageId> torn_pages;
+    DataFileCheck pages;
 
     // The data file: the backup's own (B), or the snapshot's (D).
     const bool has_data = std::any_of(base.manifest.files.begin(), base.manifest.files.end(),
@@ -770,11 +810,11 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     {
         auto device = storage::FilePageDevice::Open(preparing);
         if (!device.ok()) return device.status();
-        Status s = CheckDataFileIsTheBackupsVolume(*device.value(), manifest);
+        Status s = CheckPageZeroIsTheBackups(*device.value(), manifest);
         if (s.ok()) {
             s = PrepareRestoredVolume(
                 *device.value(), {manifest.start_lsn, manifest.stop_lsn, manifest.backup_id},
-                &lineage, &whole_in_log, &torn_pages);
+                &lineage, &whole_in_log, &pages);
         }
         if (!s.ok()) {
             // Named for the file the operator gave, not the temporary one.
@@ -801,6 +841,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
 
     std::uint64_t last_segment = manifest.stop_segment;
     wal::Lsn cut = 0;
+    wal::Lsn log_end = manifest.stop_lsn;
     std::uint64_t mark_time_us = 0;
     std::string time_notice;
     if (to_target) {
@@ -920,6 +961,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
                     std::to_string(last_segment + 1) + " is missing from " + request.archive_dir);
             }
         }
+        log_end = first_past != 0 ? first_past : scanned.value().end_lsn;
         if (first_past != 0) {
             cut = first_past;
             if (Status s = CutLogAt(request.wal_dir, cut, manifest.segment_size, last_segment);
@@ -927,6 +969,10 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
                 return s;
             }
         }
+    }
+
+    if (Status s = CheckNoPageIsPast(pages, log_end); !s.ok()) {
+        return s.WithMessage("restore: " + data_from + ": " + s.message());
     }
 
     // The last step: from here on there is a volume.
@@ -947,7 +993,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
         out->cut_lsn = cut;
         out->mark_time_us = mark_time_us;
         out->time_notice = std::move(time_notice);
-        out->torn_pages = std::move(torn_pages);
+        out->torn_pages = std::move(pages.torn_pages);
         out->last_segment = last_segment;
         out->lineage_id = lineage;
     }

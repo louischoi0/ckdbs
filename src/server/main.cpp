@@ -562,6 +562,9 @@ int main(int argc, char** argv) {
         }
         if (s.ok() && !data_file.empty()) {
             s = kds::server::VerifyDataFilePages(data_file, &pages, &whole_in_log);
+            if (s.ok()) {
+                s = kds::server::CheckDataFileIsTheBackups(data_file, manifest.value(), pages);
+            }
         }
         if (!s.ok()) {
             std::cerr << "backup not valid: " << s.message() << "\n";
