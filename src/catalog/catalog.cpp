@@ -1763,7 +1763,7 @@ StatusOr<Oid> Catalog::FindTableOidByName(Oid namespace_oid, std::string_view na
         }
     }
     // An absent name is not remembered. Two callers depend on that:
-    // HandleCreateTable / HandleCreateTableSql look a name up *expecting*
+    // HandleCreateTableSql looks a name up *expecting*
     // NotFound before creating it, and a second Catalog over the same store
     // can create a table this instance never saw. A remembered absence
     // makes both answers wrong, where a repeated scan is only slow.
@@ -3992,9 +3992,7 @@ StatusOr<std::uint64_t> Catalog::CreateCabin(Oid rel_oid, std::uint16_t col_pos,
     row.column_no = col_pos;
     row.shape = kCabinShapeColumn;
     row.origin = origin;
-    // Active immediately. kCabinStatusBuilding exists for a phase-2
-    // background build and has no writer while the only way to fill a Cabin
-    // is a statement that was going to scan anyway.
+    // Active immediately: a Cabin is filled by the statements that scan.
     row.status = kCabinStatusActive;
 
     if (Status s = InsertCabinRow(row, trx_id, where); !s.ok()) return s;
@@ -4550,7 +4548,7 @@ StatusOr<std::vector<ViewDef>> Catalog::ViewsReading(Oid rel_oid) {
 }
 
 StatusOr<bool> Catalog::DiscardUnloggedChain(
-    PageId head, Oid owner, std::string_view name, bool heal_head,
+    PageId head, Oid owner, std::string_view name,
     const std::function<void(heap::PageView&)>& visit) {
     // Every page of the chain re-formatted in place, its link and its owner
     // kept, so the rows are gone and the pages stay the chain's for
@@ -4615,10 +4613,6 @@ StatusOr<bool> Catalog::DiscardUnloggedChain(
     // The walk stopped at a page that is not the chain's, or at one it had
     // already visited.
     if (previous == kInvalidPageId) {
-        if (!heal_head) {
-            return Status::Corruption("catalog: " + std::string(name) +
-                                      "' head page is unreadable");
-        }
         // The head itself: a readable page of the wrong type is re-formatted
         // where it is, one that fails its checksum is created over
         // (`CreateOverTorn`, redo's heal); it is the fixed root, bootstrap's
@@ -4656,7 +4650,7 @@ StatusOr<std::vector<SysStatisticsRow>> Catalog::TakeStatisticsAtMount() {
     std::uint64_t marked = 0;
     bool decoded = true;
     auto intact = DiscardUnloggedChain(
-        kCatalogPageStatistics, kSysStatisticsTable, "sys.statistics", /*heal_head=*/true,
+        kCatalogPageStatistics, kSysStatisticsTable, "sys.statistics",
         [&](heap::PageView& page) {
             const std::uint16_t n = page.slot_count();
             for (std::uint16_t slot = 0; slot < n && decoded; ++slot) {
@@ -4700,7 +4694,7 @@ Status Catalog::WriteStatisticsAtShutdown(std::span<const SysStatisticsRow> rows
     // the chain and nothing writes it while statements run, so this is a
     // second line, and it is what makes a second call harmless.
     auto emptied = DiscardUnloggedChain(kCatalogPageStatistics, kSysStatisticsTable,
-                                        "sys.statistics", /*heal_head=*/true);
+                                        "sys.statistics");
     if (!emptied.ok()) return emptied.status();
     // Unlogged and un-undone, by CR6; no
     // `BumpVersion()`, since nothing cached is derived from them. The

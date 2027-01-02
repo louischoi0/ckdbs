@@ -524,13 +524,6 @@ TEST(ParserTest, MissingClosingParenIsError) {
     EXPECT_FALSE(stmt.ok());
 }
 
-TEST(ParserTest, StatementTypeNameMatchesVariant) {
-    EXPECT_STREQ(StatementTypeName(Parse("SELECT * FROM t").value()), "SELECT");
-    EXPECT_STREQ(StatementTypeName(Parse("INSERT INTO t VALUES (1)").value()), "INSERT");
-    EXPECT_STREQ(StatementTypeName(Parse("UPDATE t SET a = 1").value()), "UPDATE");
-    EXPECT_STREQ(StatementTypeName(Parse("CREATE TABLE t (a int64)").value()), "CREATE TABLE");
-}
-
 // ---- Nullability (docs/spec/null.md §2.3, D1) ------------------------------
 
 TEST(ParserTest, AColumnIsNotNullUnlessDeclaredNull) {

@@ -63,7 +63,6 @@ endif()
 add_library(kds
     src/base/log.cpp
     src/base/fail_stop.cpp
-    src/base/crash_point.cpp
     src/storage/crc32c.cpp
     src/storage/page_header.cpp
     src/storage/anchor_page.cpp

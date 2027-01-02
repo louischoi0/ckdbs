@@ -16,6 +16,10 @@ std::size_t PlanMemo::SetOf(const PlanMemoKey& key) noexcept {
 
 std::optional<std::array<std::uint8_t, stats::kMaxPosteriorRelations>> PlanMemo::Find(
     const PlanMemoKey& key) {
+    if (entries_.empty()) {
+        ++misses_;
+        return std::nullopt;
+    }
     const std::size_t set = SetOf(key);
     for (std::size_t way = 0; way < kWays; ++way) {
         Entry& entry = entries_[set * kWays + way];
@@ -31,6 +35,7 @@ std::optional<std::array<std::uint8_t, stats::kMaxPosteriorRelations>> PlanMemo:
 
 void PlanMemo::Store(const PlanMemoKey& key,
                      const std::array<std::uint8_t, stats::kMaxPosteriorRelations>& order) {
+    if (entries_.empty()) entries_.resize(kSets * kWays);
     const std::size_t set = SetOf(key);
     Entry* victim = &entries_[set * kWays];
     for (std::size_t way = 0; way < kWays; ++way) {

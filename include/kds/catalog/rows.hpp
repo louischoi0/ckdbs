@@ -1029,7 +1029,7 @@ struct SysCabinRow {
     // this one keeps both values.
     std::uint8_t origin;
 
-    // kCabinStatusActive / kCabinStatusBuilding / kCabinStatusDemoted.
+    // kCabinStatusActive, the one a writer stores.
     std::uint8_t status;
 
     // kCabinShapeColumn / kCabinShapeExpression / kCabinShapePredicate
@@ -1076,17 +1076,6 @@ inline constexpr std::uint8_t kCabinOriginUser = 2;
 
 inline constexpr std::uint8_t kCabinStatusUnset = 0;
 inline constexpr std::uint8_t kCabinStatusActive = 1;
-// Declared but not yet serving: the catalog row exists and the read path
-// must not consult it. No writer produces it in v1 - a Cabin is active the
-// moment it is created, because creating one observes nothing (§4's miss
-// path is what fills it) - and it is named so that a phase-2 background
-// build has a status to occupy rather than inventing one.
-inline constexpr std::uint8_t kCabinStatusBuilding = 2;
-// Kept in the catalog, not served: the §8 budget's answer to a write-hot
-// Cabin whose sets churn faster than they pay. Un-observing is always
-// legal (§1), so demotion is a performance decision and never a
-// correctness one - which is what lets it be a status rather than a drop.
-inline constexpr std::uint8_t kCabinStatusDemoted = 3;
 
 // Whether the read path may serve from this Cabin at all. One test, here,
 // so a status value added later cannot mean "servable" in one caller and

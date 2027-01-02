@@ -11,6 +11,7 @@
 #include "kds/parser/parser.hpp"
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
+#include "alloc_counter.hpp"
 
 // The join planner (instructions/v3.3.0/workorder-cb-join-planner.md):
 // range bounds through a join key (CB-S1) and the join order (CB-S2),
@@ -772,6 +773,24 @@ protected:
 
     exec::PlanMemo memo_;
 };
+
+// `fixed` and `written`, the default and the off switch, store nothing: a core
+// under either holds no table.
+TEST(PlanMemoAllocationTest, TheTableIsAllocatedAtTheFirstStore) {
+    exec::PlanMemoKey key;
+    key.arg_hash = 7;
+    {
+        const test_support::CountAllocations counted;
+        exec::PlanMemo memo;
+        EXPECT_FALSE(memo.Find(key).has_value());
+        EXPECT_EQ(memo.misses(), 1u);
+        EXPECT_EQ(counted.count(), 0u);
+    }
+    exec::PlanMemo memo;
+    memo.Store(key, {1, 0});
+    ASSERT_TRUE(memo.Find(key).has_value());
+    EXPECT_EQ((*memo.Find(key))[0], 1u);
+}
 
 TEST_F(PlanMemoTest, AHitCompilesTheOrderTheSearchChose) {
     // Purity: the remembered order is the searched one, under one set of

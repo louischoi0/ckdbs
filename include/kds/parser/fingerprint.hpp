@@ -309,16 +309,9 @@ public:
     // could not read, or a stream that never reached `kEof`.
     std::optional<Fingerprint> Result() const noexcept;
 
-    // Whether `kEof` has been fed. Exposed because "did the parse consume
-    // the whole statement" is a question the parser can answer more cheaply
-    // this way than by re-examining its own state.
-    bool complete() const noexcept { return complete_; }
-
     // Whether the last token fed stands inside a `PLAN` clause: its integer
     // is the plan's own and no argument of the statement's.
     bool in_plan_clause() const noexcept { return plan_depth_ > 0; }
-
-    void Reset() noexcept;
 
 private:
     // FNV-1a states, not a helper type: this is a header on the hot path and
