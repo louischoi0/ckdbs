@@ -354,7 +354,7 @@ TEST_F(StreamingReplyTest, InputBehindARunningStatementIsHeldInTheSocketPastOneF
     // 64 KiB pings until the socket takes no more for 300 ms.
     const auto ping = wire::EncodeFrame(static_cast<std::uint8_t>(ClientFrameType::kPing), 0,
                                         std::vector<std::byte>(64 * 1024));
-    constexpr std::size_t kMost = 96u << 20;
+    constexpr std::size_t kMost = 56u << 20;
     std::size_t sent = 0;
     const auto send_some = [&](int flags) {
         const std::size_t at = sent % ping.size();
