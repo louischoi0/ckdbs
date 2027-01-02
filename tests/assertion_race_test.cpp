@@ -665,6 +665,42 @@ TEST(AssertionPendingListTest, ACheckpointDuringAnAbortListsWhatItHasNotGivenBac
     EXPECT_EQ(SnapshotCount(enforcer, 1), 1);
 }
 
+// **A refusal behind a rollback in progress names it** (AUDIT_001 14-4): what
+// the abort has not given back still fills the group, so the refused statement
+// has a decide to wait for; once all of it is given back there is none.
+TEST(AssertionPendingListTest, ARefusalDuringAnAbortNamesTheAbortingTransaction) {
+    storage::InMemoryPageStore backing;
+    testing_race::ActOnFetchStore store(backing);
+    AssertionEnforcer enforcer(/*shared=*/false);
+    enforcer.Adopt(CountCap(store, /*id=*/1, /*bound=*/2));
+    ReserveRow(enforcer, store, nullptr, /*txn=*/7, /*v=*/1, /*tuple_key=*/1);
+    ReserveRow(enforcer, store, nullptr, /*txn=*/7, /*v=*/1, /*tuple_key=*/2);
+    ReserveRow(enforcer, store, nullptr, /*txn=*/8, /*v=*/2, /*tuple_key=*/3);
+    ReserveRow(enforcer, store, nullptr, /*txn=*/8, /*v=*/2, /*tuple_key=*/4);
+    const auto open = ListedFor(enforcer, 7);
+    ASSERT_EQ(open.size(), 2u);
+
+    // The first fetch of the unwind: nothing is given back yet.
+    std::uint64_t mine = 0;
+    std::uint64_t other = 0;
+    std::uint64_t own = 99;
+    store.OnFetch(open.front().page_id, /*nth=*/1, [&] {
+        AssertionEnforcer::Hold hold;
+        EXPECT_FALSE(enforcer.AdmitInsert(kOid, Row(1), /*writer=*/9, hold, &mine).ok());
+        EXPECT_FALSE(enforcer.AdmitInsert(kOid, Row(2), /*writer=*/9, hold, &other).ok());
+        own = 0;
+        EXPECT_FALSE(enforcer.AdmitInsert(kOid, Row(1), /*writer=*/7, hold, &own).ok());
+    });
+    ASSERT_TRUE(enforcer.AbortTxn(store, nullptr, 7).ok());
+    ASSERT_TRUE(store.fired());
+    EXPECT_EQ(mine, 7u) << "the rollback in progress is what fills the group";
+    EXPECT_EQ(other, 8u) << "it holds nothing of this group";
+    EXPECT_EQ(own, 0u) << "a transaction never waits for itself";
+
+    AssertionEnforcer::Hold hold;
+    EXPECT_TRUE(enforcer.AdmitInsert(kOid, Row(1), /*writer=*/9, hold).ok());
+}
+
 // **An unwind refused part-way stops the log** (CL-Q7 (b)). The reservation
 // not reached stays counted in its header while the caller's `Abort` takes the
 // row back, and nothing after the abort names it; stopped, no `TXN_ABORT` and

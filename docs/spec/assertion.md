@@ -516,7 +516,8 @@ accepted outcome into a wait; the bullets below state the result.
   was checked, because its departure is applied first and a group lowered
   by it with nothing held would read low to another core in between. After
   a refusal whose aggregate includes a reservation of a transaction still
-  in flight, the statement waits for that decide rather than failing.
+  in flight, the statement waits for that decide rather than failing - one
+  whose rollback is giving its reservations back included, until the last.
 - **Deterministic failure, no retry storm, no livelock.** The loser of a
   race against an undecided reservation waits for it rather than failing
   immediately; the failure it eventually gets is deterministic and

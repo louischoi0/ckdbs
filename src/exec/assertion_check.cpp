@@ -569,11 +569,18 @@ std::uint64_t AssertionEnforcer::ReserverOnLocked(std::uint64_t assertion_id,
     // the direction the waiter needs, which is what the wait is for. A
     // hold counts as the arrival it is about to become.
     std::unordered_map<std::uint64_t, std::int64_t> net;
-    for (const auto& [txn_id, reservations] : pending_) {
-        if (txn_id == exclude_txn) continue;  // its own reservations are its own
-        for (const Reservation& r : reservations) {
-            if (r.assertion_id != assertion_id || r.key != key) continue;
-            net[txn_id] += r.departure ? -r.value : r.value;
+    //
+    // **What a rollback in progress has not given back counts too**
+    // (`aborting_`, popped in the hold that gives each back): the header still
+    // counts it, its transaction is in flight until its `Abort` ends, and the
+    // rest of its unwind moves the group by exactly this net.
+    for (const auto* lists : {&pending_, &aborting_}) {
+        for (const auto& [txn_id, reservations] : *lists) {
+            if (txn_id == exclude_txn) continue;  // its own reservations are its own
+            for (const Reservation& r : reservations) {
+                if (r.assertion_id != assertion_id || r.key != key) continue;
+                net[txn_id] += r.departure ? -r.value : r.value;
+            }
         }
     }
     for (const auto& [serial, held] : holds_) {
