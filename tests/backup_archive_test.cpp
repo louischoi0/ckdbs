@@ -1653,6 +1653,33 @@ TEST(PointInTimeTest, ATimeSettledBelowAHoleInTheArchiveRestores) {
     EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t"), Range(1, 20));
 }
 
+// 08-5: a time the archive ends before is restored to the last mark, and the
+// layout says so: the time asked, the mark reached, and where the log ends.
+TEST(PointInTimeTest, ATimePastTheArchivesEndSaysWhatPointWasReached) {
+    ArchivedHistory h;
+    h.Build();
+    if (HasFatalFailure()) return;
+    TempDir target;
+    RestoreRequest request = h.To(target);
+    request.target_time_us =
+        ParseTargetTime("2099-01-02T03:04:05Z").value();
+    RestoreLayout layout;
+    const Status laid = LayOutRestore(request, &layout);
+    ASSERT_TRUE(laid.ok()) << laid.message();
+    EXPECT_GT(layout.mark_time_us, h.after_mark[1]);
+    EXPECT_LE(layout.mark_time_us, h.after_mark[2]);
+    EXPECT_NE(layout.time_notice.find("2099-01-02T03:04:05"), std::string::npos)
+        << layout.time_notice;
+    EXPECT_NE(layout.time_notice.find("ends before the time asked"), std::string::npos)
+        << layout.time_notice;
+    EXPECT_NE(layout.time_notice.find("lsn " + std::to_string(layout.cut_lsn)), std::string::npos)
+        << layout.time_notice;
+    EXPECT_NE(
+        layout.time_notice.find("segment " + std::to_string(h.stop_segment + h.kSegments)),
+        std::string::npos)
+        << layout.time_notice;
+}
+
 // 18-2 in an archive: a middle segment that reads as zeroes from a record on
 // ended the scan as a log's end does, with the segments after it unread.
 TEST(PointInTimeTest, AnArchivedSegmentZeroedInTheMiddleIsRefusedForLatest) {

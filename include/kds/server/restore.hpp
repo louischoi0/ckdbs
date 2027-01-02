@@ -186,6 +186,10 @@ struct RestoreLayout {
     std::uint64_t stop_lsn = 0;
     std::uint64_t cut_lsn = 0;       // 0 when the log was not cut
     std::uint64_t mark_time_us = 0;  // a time target's resolving mark, else 0
+    // A time target with no mark later than it in the log: nothing shows that
+    // the log reached the time asked. The sentence the caller prints and logs
+    // - the time, the point reached, the gap; empty otherwise.
+    std::string time_notice;
     // ED-S2: pages laid out torn because the backup's log rebuilds them; the
     // caller checks them whole after the mount (`CheckTornPagesHealed`).
     std::vector<PageId> torn_pages;
@@ -209,5 +213,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out = nullptr
 // `YYYY-MM-DDTHH:MM:SS[.f..f]Z` (up to six fraction digits) or a whole
 // number of Unix seconds. Anything else is InvalidArgument.
 StatusOr<std::uint64_t> ParseTargetTime(std::string_view text);
+// The same spelling back, to the microsecond.
+std::string FormatTargetTime(std::uint64_t us);
 
 }  // namespace kds::server

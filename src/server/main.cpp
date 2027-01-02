@@ -605,11 +605,14 @@ int main(int argc, char** argv) {
                   << " .. " << layout.stop_lsn;
         if (layout.cut_lsn != 0) std::cout << ", cut at lsn " << layout.cut_lsn;
         if (layout.mark_time_us != 0) {
-            std::cout << " (the checkpoint mark of " << layout.mark_time_us
-                      << " us at or before the time asked; resolution: the checkpoint cadence)";
+            std::cout << " (the checkpoint mark of " << layout.mark_time_us << " us, "
+                      << kds::server::FormatTargetTime(layout.mark_time_us)
+                      << ", at or before the time asked"
+                      << (layout.time_notice.empty() ? "; resolution: the checkpoint cadence)" : ")");
         }
         std::cout << ", segments to " << layout.last_segment << ", new lineage "
                   << layout.lineage_id << "; recovering" << std::endl;
+        if (!layout.time_notice.empty()) std::cout << "WARNING: " << layout.time_notice << std::endl;
     }
 
     if (!mode.add_user.empty()) {
@@ -650,6 +653,9 @@ int main(int argc, char** argv) {
         std::cout << "restore of backup " << db.recovery().restore_backup_id
                   << " recovered past its stop lsn " << db.recovery().restore_stop_lsn
                   << std::endl;
+        if (!restore_layout.time_notice.empty()) {
+            db.logger().Warn("restore", restore_layout.time_notice);
+        }
         // ED-R2: a page laid out torn, which the log rebuilds whole, reads
         // whole now, or the restored volume is not served.
         if (kds::Status s = kds::server::CheckTornPagesHealed(config.data_file,

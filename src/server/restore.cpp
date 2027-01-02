@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
@@ -733,6 +734,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     std::uint64_t last_segment = manifest.stop_segment;
     wal::Lsn cut = 0;
     std::uint64_t mark_time_us = 0;
+    std::string time_notice;
     if (to_target) {
         // The archive's segments past the stop, in order, under the backup's
         // lineage; the first one missing ends what can be read (BR-R8).
@@ -825,6 +827,19 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
             }
             first_past = marks.resolved;
             mark_time_us = marks.resolved_time_us;
+            if (!marks.later_found) {
+                // Said and not refused: an instance idle up to the time
+                // asked reads the same. The cadence does not bound this gap.
+                time_notice =
+                    "the archive ends before the time asked: " +
+                    FormatTargetTime(request.target_time_us) + " was asked, and the log, which "
+                    "ends at lsn " + std::to_string(scanned.value().end_lsn) + " after segment " +
+                    std::to_string(last_segment) + ", holds no checkpoint mark later than it. "
+                    "The point reached is the mark of " + FormatTargetTime(mark_time_us) +
+                    " (lsn " + std::to_string(first_past) + "), " +
+                    std::to_string((request.target_time_us - mark_time_us) / 1'000'000) +
+                    " s before the time asked; nothing committed after that lsn is restored";
+            }
         }
         if (request.target_lsn != 0 && first_past == 0) {
             const wal::Lsn end = scanned.value().end_lsn;
@@ -853,11 +868,23 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
         out->stop_lsn = manifest.stop_lsn;
         out->cut_lsn = cut;
         out->mark_time_us = mark_time_us;
+        out->time_notice = std::move(time_notice);
         out->torn_pages = std::move(torn_pages);
         out->last_segment = last_segment;
         out->lineage_id = lineage;
     }
     return Status::OK();
+}
+
+std::string FormatTargetTime(std::uint64_t us) {
+    const std::time_t seconds = static_cast<std::time_t>(us / 1'000'000);
+    std::tm tm{};
+    ::gmtime_r(&seconds, &tm);
+    char text[64];
+    std::snprintf(text, sizeof(text), "%04d-%02d-%02dT%02d:%02d:%02d.%06uZ", tm.tm_year + 1900,
+                  tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec,
+                  static_cast<unsigned>(us % 1'000'000));
+    return text;
 }
 
 StatusOr<std::uint64_t> ParseTargetTime(std::string_view text) {

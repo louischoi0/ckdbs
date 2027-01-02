@@ -332,7 +332,12 @@ what committed between that record and the time is not restored. **A period
 the idle test did not take leaves no mark** (`wal.md` §11, "A period not
 taken"; WAL-AG-001): where the log moved, a run is forced within four
 periods, so the resolution is up to four periods under a trickle; where
-nothing was appended there is nothing past the last mark to restore. A run asked for by the log accumulated (`wal.md` §11; WAL-AH-001) is a mark as the clock's is, so marks are never further apart for it. A time that resolves below the stop is refused
+nothing was appended there is nothing past the last mark to restore. A run asked for by the log accumulated (`wal.md` §11; WAL-AH-001) is a mark as the clock's is, so marks are never further apart for it. **None of this bounds a time past the archive's
+end**: where no later mark is met, nothing shows that the log reaches the time
+asked - an archive that stopped hours before it and an instance idle up to it
+read the same - so the restore opens at the last mark and its reply and the
+restored instance's log, at `warn`, say that the archive ends before the time
+asked, name the mark reached, and give the gap. A time that resolves below the stop is refused
 `InvalidArgument` - a time after the stop but before the first mark past it
 included, since the stop carries no time - a time before every mark
 `NotFound`, a time of 0 and two targets at once `InvalidArgument`, and
