@@ -909,27 +909,11 @@ public:
         return store_->Sync();
     }
 
-    // Writes the superblock page and syncs it, the log first. The mount's
-    // raise of the transaction-id ceiling calls it; a carve calls
-    // `PersistTrxIdCeiling` below, which skips the log drain.
-    //
-    // A full Sync() - the log and the pool - which the mount's raise, its
-    // one caller, runs once before the completion checkpoint. A carve needs
-    // only page 0 made durable, which is `PersistTrxIdCeiling`.
+    // Encodes the in-memory superblock into page 0 under the superblock
+    // latch, then a full Sync(), the log first. The mount's raise of the
+    // transaction-id ceiling calls it, once, before the completion
+    // checkpoint; a carve persists nothing (txn/trx_id.hpp).
     Status PersistSuperBlock();
-
-    // **What every core's transaction-id carve persists through** (AT-S10b):
-    // the same encode, then page 0 alone made durable (BA-S13,
-    // `DevicePageStore::PersistPage`) - callable from any core, because the
-    // encode is under the superblock latch and the writeback takes the
-    // page's claim. Page 0 is unlogged, so its writeback waits on no log
-    // record and on no other page.
-    Status PersistTrxIdCeiling();
-    // The same in halves, for the early carve (DZ-S3): the encode and page
-    // 0's writeback here, the sync asked of the data-sync thread - its
-    // ticket, which the store's `data_sync()` answers.
-    StatusOr<std::uint64_t> StageTrxIdCeiling();
-    txn::StagedCeilingPersist StagedTrxIdCeiling();
 
     // Runs one checkpoint to completion: snapshot the dirty table, flush
     // it, log CHECKPOINT_END, publish the superblock anchor. This is what
@@ -1020,10 +1004,6 @@ public:
     const sched::WakerTable* wakers() const noexcept {
         return wakers_.has_value() ? &*wakers_ : nullptr;
     }
-    // **The instance's durable lead of transaction ids** (FA-S4,
-    // `txn/trx_id.hpp`), for a cell to read once the reactors are joined:
-    // every field is the superblock latch's while one turns.
-    const txn::TrxIdLead& trx_id_lead() const noexcept { return trx_id_lead_; }
     // **The disk queue** (DE; B-thread since IO-AA-001-S2,
     // `storage/thread_disk_queue.hpp`), null before
     // `Start`. Exposed as the two above are: that its threads run at every
@@ -1049,10 +1029,6 @@ private:
     std::function<std::vector<wal::CheckpointPendingLeaf>()> PendingLeavesSource();
     Expeditor(Config config, std::unique_ptr<storage::PageDevice> device,
               std::unique_ptr<storage::DevicePageStore> store) noexcept;
-
-    // Encodes the in-memory superblock into page 0 under the superblock
-    // latch - the half `PersistSuperBlock` and `PersistTrxIdCeiling` share.
-    Status EncodeSuperBlock();
 
     Status OpenLog();
 
@@ -1228,12 +1204,6 @@ private:
     bool cabin_view_owed_ = false;
     wal::CheckpointGate checkpoint_gate_;
 
-    // **The instance's durable lead of transaction ids** (FA-S4,
-    // `txn/trx_id.hpp`): every core's sequence cuts its windows from it, and
-    // core 0's writeback tick keeps it ahead. Under `superblock_latch_`.
-    // Declared before the sequences that borrow it.
-    txn::TrxIdLead trx_id_lead_;
-    bool trx_id_lead_warned_ = false;  // core 0's tick: the last raise failed and was logged
     std::optional<txn::TrxIdSequence> trx_ids_;
     std::optional<txn::UndoLog> undo_log_;
     std::optional<txn::TransactionManager> txn_manager_;

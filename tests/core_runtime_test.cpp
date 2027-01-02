@@ -188,7 +188,7 @@ protected:
         // The instance's transaction-id ceiling (AT-S10b): core 0's image,
         // in memory only - a fixture's cells carve and never restart past
         // what the image already carries.
-        c.trx_id_ceiling = {&core0_->superblock, &superblock_latch_, nullptr};
+        c.trx_id_ceiling = {&core0_->superblock, &superblock_latch_};
         return c;
     }
 

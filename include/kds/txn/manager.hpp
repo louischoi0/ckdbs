@@ -892,32 +892,10 @@ public:
     // previous call, which is exact rather than approximate - `Next()` has
     // one caller, `Begin` - and costs no counter.
     //
-    // Called from the `system`-group tick on every core. A burn is a carve
-    // - a superblock write and a sync, on any core since AT-S10b - or, in a
-    // served instance, a window cut from the durable lead that costs neither
-    // (FA-S4). Gated on the commit window having grown rather than on
-    // idleness alone either way: an instance whose window drains has nothing
-    // to buy, and a burn discards ids.
+    // Called from the `system`-group tick on every core. Gated on the commit
+    // window having grown rather than on idleness alone: an instance whose
+    // window drains has nothing to buy, and a burn discards ids.
     BurnOutcome MaybeBurnIdleBlock();
-
-    // The early carve (BA-S13, `TrxIdSequence::CarveAheadIfLow`), on the
-    // same `system`-group tick: the next block carved once three-quarters
-    // of this core's window is issued. A failure is the next tick's to
-    // retry - the `Begin` that drains the window carves for itself.
-    // **Nothing in a served instance**, whose sequences cut from the durable
-    // lead core 0's tick maintains (FA-S4, `TrxIdSequence::MaintainLead`):
-    // the sequence answers at once. It carves for a sequence with no lead -
-    // the two-core rig's.
-    //
-    // **Only on a core that issued since the previous tick**, the first
-    // tick counting as one: an idle core would carve a block its next burn
-    // drops.
-    void CarveAheadIfLow() {
-        const std::uint64_t cursor = ids_.peek();
-        const bool issued = cursor != last_ahead_cursor_;
-        last_ahead_cursor_ = cursor;
-        if (issued) (void)ids_.CarveAheadIfLow();
-    }
 
     // **The oldest snapshot LSN any live reader on any core holds**
     // (AN-R3, AN-Q4): the minimum over every core's published bound, which
@@ -1021,12 +999,8 @@ private:
     // is what "idle" means for a floor bound that only moves when ids are
     // issued.
     std::uint64_t last_burn_cursor_ = 0;
-    // `ids_.peek()` as `CarveAheadIfLow` last saw it. The first tick only
-    // records it: a core that has issued nothing yet has nothing to run dry.
-    std::uint64_t last_ahead_cursor_ = std::numeric_limits<std::uint64_t>::max();
-
-    // How large the commit window must be before a burn is worth a
-    // superblock write or a granted block. `[PROPOSED]`, not measured:
+    // How large the commit window must be before a burn is worth the ids it
+    // drops. `[PROPOSED]`, not measured:
     // four reclamation thresholds, so an instance whose floor is moving
     // never reaches it and one whose floor is pinned reaches it quickly.
     static constexpr std::size_t kBurnWindowThreshold = 4096;

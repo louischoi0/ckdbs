@@ -2893,12 +2893,6 @@ std::vector<DevicePageStore::MapImage> DevicePageStore::MapImages() const {
     return out;
 }
 
-Status DevicePageStore::PersistPage(PageId page_id) {
-    const PageId ids[] = {page_id};
-    if (auto written = WriteBack(ids); !written.ok()) return written.status();
-    return data_sync_.SyncNow();
-}
-
 Status DevicePageStore::FlushPages(std::span<const PageId> page_ids) {
     // The checkpointer's route through the one writeback primitive - §4's
     // "consumer of the machinery, not a parallel implementation".

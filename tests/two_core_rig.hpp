@@ -391,20 +391,6 @@ private:
         }
     }
 
-    // `Expeditor::PersistTrxIdCeiling`'s shape over the bootstrap image:
-    // the encode under the superblock latch, page 0's persist outside it.
-    Status PersistSuperBlock() {
-        {
-            LatchGuard hold(&superblock_latch_);
-            auto page = store_->Get(server::kSuperBlockPageId);
-            if (!page.ok()) return page.status();
-            boot_->superblock.Encode(page.value().bytes());
-        }
-        // Page 0 alone, as `Expeditor::PersistTrxIdCeiling` persists it
-        // (BA-S13).
-        return store_->PersistPage(server::kSuperBlockPageId);
-    }
-
     Status Build() {
         static std::atomic<int> counter{0};
         dir_ = !options_.dir.empty()
@@ -535,9 +521,8 @@ private:
             }
             // The instance's transaction-id ceiling (AT-S10b), as
             // `Expeditor` hands it: both cores carve from the bootstrap
-            // image under one latch and persist page 0 through the store.
-            config.trx_id_ceiling = {&boot_->superblock, &superblock_latch_,
-                                     [this] { return PersistSuperBlock(); }};
+            // image under one latch.
+            config.trx_id_ceiling = {&boot_->superblock, &superblock_latch_};
             config.wal_drain_interval_ns = options_.wal_drain_interval_ns;
             config.scheduler.max_idle_block_ms = options_.max_idle_block_ms;
             if (unit_stamps_.has_value()) config.unit_stamps = &*unit_stamps_;

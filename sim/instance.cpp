@@ -132,12 +132,8 @@ Status SimInstance::Boot() {
         return counted.status();
     }
 
-    // The persist callback, exactly as the expeditor wires it: the harness
-    // is a full instance, and the null-persist path is the socket-free
-    // tests' — ids reissued across a restart would be *this harness's*
-    // fault, not the engine's.
     mount_drain.reset();
-    trx_ids_.emplace(boot_->superblock, [this] { return PersistSuperBlock(); });
+    trx_ids_.emplace(boot_->superblock);
     if (options_.lock_table) {
         // One table a boot, as a server builds one a start: nothing in it is
         // persisted (`txn.md` §5), so nothing outlives a crash.
