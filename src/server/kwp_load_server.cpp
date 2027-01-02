@@ -326,6 +326,11 @@ bool KwpLoadServer::DrainFrames(int client_fd, Connection& conn) {
         auto it = clients_.find(client_fd);
         if (it == clients_.end()) return false;
     }
+    if (conn.decoder.failed()) {
+        // A bad header behind a good frame, which `Feed` does not read.
+        CloseClient(client_fd);
+        return false;
+    }
     return true;
 }
 
@@ -356,14 +361,18 @@ bool KwpLoadServer::HandleFrame(int client_fd, Connection& conn,
                 CloseClient(client_fd);
                 return false;
             }
-            if (hello.value().min_version > wire::kKwpVersion ||
-                hello.value().max_version < wire::kKwpVersion) {
-                SendError(conn, wire::ProtocolDetail::kUnsupportedVersion, "server speaks KWP version 1 only");
-                CloseClient(client_fd);
-                return false;
-            }
-            if (hello.value().auth_method != 0) {
-                SendError(conn, wire::ProtocolDetail::kUnexpectedFrame, "v0 authenticates NONE only (loopback)");
+            // The default port's own negotiation: a demand this plaintext
+            // port cannot meet - `TLS_REQUIRED`, SCRAM - is refused, never
+            // passed over. This endpoint mints no session id and no cancel
+            // key: it has no cancel connection and no session state to name,
+            // so both stay zero.
+            wire::HandshakeConfig config;
+            config.capabilities = wire::kCapBulkLoad;
+            config.server_info = "kds-load";
+            const wire::HandshakeOutcome outcome =
+                wire::Negotiate(hello.value(), config, /*auth_required=*/false, 0, 0);
+            if (!outcome.accepted) {
+                Send(conn, wire::ServerFrameType::kError, wire::EncodeError(outcome.error));
                 CloseClient(client_fd);
                 return false;
             }
@@ -371,16 +380,7 @@ bool KwpLoadServer::HandleFrame(int client_fd, Connection& conn,
             // the frame numbers are shared with the default port, so a
             // different payload under the same number would decode as
             // garbage at a client pointed at the wrong endpoint.
-            //
-            // This endpoint mints no session id and no cancel key: it has
-            // no cancel connection and no session state to name, so both
-            // stay zero, which is what the field means where nothing issues
-            // one.
-            wire::ServerHello hello_out;
-            hello_out.version = wire::kKwpVersion;
-            hello_out.capabilities = wire::kCapBulkLoad;
-            hello_out.server_info = "kds-load";
-            Send(conn, wire::ServerFrameType::kHello, wire::EncodeServerHello(hello_out));
+            Send(conn, wire::ServerFrameType::kHello, wire::EncodeServerHello(outcome.hello));
             conn.phase = Phase::kIdle;
             return true;
         }

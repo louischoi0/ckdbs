@@ -145,12 +145,15 @@ second listener on the `kwp_port` config key; `0` (the default) opens no
 socket. It speaks the KWP handshake (`protocol.md` §3) — answering
 `S_HELLO` with `server_info` `kds-load`, the `BULK_LOAD` bit, and no
 session id or cancel key, since it has neither — and then only the modal
-load session below.
+load session below. The port serves plaintext and no exchange, so a
+`C_HELLO` that sets `TLS_REQUIRED` or names SCRAM is refused, as the default
+port refuses a demand it cannot meet.
 
 ### 3.1 Frames
 
-Gated by capability bit `BULK_LOAD` (client and server must both set it);
-absent the bit, the frames are unknown types under `protocol.md` §4's rule.
+Offered by capability bit `BULK_LOAD` on this port alone; `S_HELLO` carries
+the bit where the client set it too. On the default port, which does not
+offer it, the frames are unknown types under `protocol.md` §4's rule.
 
 | Frame | Payload | Notes |
 |---|---|---|

@@ -22,6 +22,7 @@
 #include "kds/stats/relation_stats.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
 #include "kds/txn/manager.hpp"
+#include "kds/wire/handshake.hpp"
 #include "kds/wire/row_codec.hpp"
 
 // KL06 - the KWP v0 load endpoint, end to end over real sockets
@@ -500,6 +501,43 @@ TEST_F(KwpLoadServerTest, AFrameBeforeHelloIsRefusedAndClosed) {
         ::close(text_fd);
     });
 
+    RunReactor(text.value(), kwp.value());
+    client.join();
+}
+
+TEST_F(KwpLoadServerTest, ATlsDemandIsRefusedAndTheAnswerIsTheIntersection) {
+    // AUDIT_001 07-8: the port serves plaintext and answered `S_HELLO` to a
+    // client that had refused to be served in the clear.
+    constexpr std::uint16_t kTextPort = 25751;
+    constexpr std::uint16_t kKwpPort = 25752;
+    auto text = TcpServer::Listen(kTextPort);
+    auto kwp = KwpLoadServer::Listen(kKwpPort);
+    ASSERT_TRUE(text.ok());
+    ASSERT_TRUE(kwp.ok());
+
+    std::thread client([&] {
+        StopGuard stop{kTextPort};
+        const auto answer = [&](std::uint64_t capabilities) {
+            const int fd = ConnectToLoopback(kKwpPort);
+            wire::FrameDecoder decoder;
+            wire::ClientHello hello;
+            hello.capabilities = capabilities;
+            SendFrame(fd, wire::ClientFrameType::kHello, wire::EncodeClientHello(hello));
+            auto reply = ReadFrame(fd, decoder);
+            ::close(fd);
+            return reply;
+        };
+        auto refused = answer(wire::kCapBulkLoad |
+                              static_cast<std::uint64_t>(wire::Capability::kTlsRequired));
+        ASSERT_TRUE(refused.has_value());
+        EXPECT_EQ(refused->type, static_cast<std::uint8_t>(wire::ServerFrameType::kError));
+        auto plain = answer(0);
+        ASSERT_TRUE(plain.has_value());
+        ASSERT_EQ(plain->type, static_cast<std::uint8_t>(wire::ServerFrameType::kHello));
+        auto hello = wire::DecodeServerHello(plain->payload);
+        ASSERT_TRUE(hello.ok());
+        EXPECT_EQ(hello.value().capabilities, 0u);
+    });
     RunReactor(text.value(), kwp.value());
     client.join();
 }
