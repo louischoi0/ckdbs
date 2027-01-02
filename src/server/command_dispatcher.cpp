@@ -18782,11 +18782,14 @@ public:
         std::uint64_t trx_id = 0;
         std::uint64_t undo_ptr = 0;
         bool through_undo = false;
+        // The collection pass's: the version the statement's view sees
+        // matched, whatever the page's did (`WalkCursor::targets`).
+        bool in_view = true;
     };
 
     WriteWalk(CommandDispatcher& d, const WriteScope& scope, const catalog::TableAccess& ta,
               const txn::Snapshot& snapshot, const exec::Step& predicates,
-              std::shared_ptr<const std::unordered_set<std::uint64_t>> resumed_targets)
+              std::shared_ptr<const std::unordered_map<std::uint64_t, bool>> resumed_targets)
         : targets(std::move(resumed_targets)),
           d_(d),
           scope_(scope),
@@ -18861,8 +18864,18 @@ public:
         auto id = KeystoneIdOfPayload(payload_copy);
         if (!id.ok()) return id.status();
         Row row{id.value(), tuple.value().trx_id, tuple.value().undo_ptr};
-        // Not a collected target: nothing to decode.
-        if (targets != nullptr && !targets->contains(row.id)) return std::optional<Row>{};
+        // Not a collected target: nothing to decode. **Nor is one collected
+        // on a version this view does not see, once the view sees the
+        // page's** (`[quiet-wrong]`): that writer rolled back, and the
+        // version it uncovered is the one the collection pass tested and
+        // found not to match.
+        if (targets != nullptr) {
+            const auto target = targets->find(row.id);
+            if (target == targets->end() ||
+                (!target->second && seen == txn::Visibility::kVisible)) {
+                return std::optional<Row>{};
+            }
+        }
 
         // ---- An invisible writer's insert over a tombstone (IO-5) --------
         //
@@ -18895,25 +18908,31 @@ public:
             conjuncts_checked_ = true;
         }
         // A collected target matched in the collection pass, and its WHERE
-        // is not evaluated again.
+        // is not evaluated again: the one version `Claim` can admit is the
+        // view's, which that pass tested.
         if (targets != nullptr) return std::optional<Row>{row};
         auto matched = MatchesWhere();
         if (!matched.ok()) return matched.status();
-        if (matched.value()) return std::optional<Row>{row};
+        const bool head_matched = matched.value();
+        if (head_matched && !(collecting_ && seen == txn::Visibility::kNeedsUndoWalk)) {
+            return std::optional<Row>{row};
+        }
 
         // ---- The head failed the WHERE: the snapshot's version (F4) ------
         //
         // Where `SnapshotVersionDecides` says so, the snapshot's version is
         // resolved and tested, and a match goes on to `Claim` (`txn.md` §5,
-        // "Which version selects a row").
+        // "Which version selects a row"). The collection pass asks it of a
+        // head that matched too: the row is collected either way, and the
+        // answer says whether it stays a target if that head is taken back.
         //
         // **Read through the undo chain with the leaf held**, which
         // `ResolveThroughUndo`'s "span released" note does not forbid here:
         // the bytes are already copied out (R1), and the undo page is taken
         // shared after the leaf - the order this walk's own `AppendUndo`
         // takes it in, under the same hold.
-        if (seen != txn::Visibility::kNeedsUndoWalk ||
-            !SnapshotVersionDecides(tuple.value().trx_id)) {
+        if (!head_matched && (seen != txn::Visibility::kNeedsUndoWalk ||
+                              !SnapshotVersionDecides(tuple.value().trx_id))) {
             return std::optional<Row>{};
         }
         if (snapshot_.undo == nullptr) {
@@ -18925,11 +18944,14 @@ public:
         auto resolved = txn::ResolveThroughUndo(snapshot_.view, *snapshot_.undo, row.trx_id,
                                                 deleted, row.undo_ptr, row.id, payload_copy);
         if (!resolved.ok()) return resolved.status();
-        if (resolved.value() != txn::Visibility::kVisible) return std::optional<Row>{};
-        if (Status s = DecodeWhereColumns(); !s.ok()) return s;
-        matched = MatchesWhere();
-        if (!matched.ok()) return matched.status();
-        if (!matched.value()) return std::optional<Row>{};
+        row.in_view = resolved.value() == txn::Visibility::kVisible;
+        if (row.in_view) {
+            if (Status s = DecodeWhereColumns(); !s.ok()) return s;
+            matched = MatchesWhere();
+            if (!matched.ok()) return matched.status();
+            row.in_view = matched.value();
+        }
+        if (!head_matched && !row.in_view) return std::optional<Row>{};
         row.through_undo = true;
         return std::optional<Row>{row};
     }
@@ -19005,18 +19027,23 @@ public:
     // the statement then writes nothing.
     StatusOr<bool> CollectTargets() {
         if (targets != nullptr || predicates_.sub_chains.empty()) return true;
-        auto collected = std::make_shared<std::unordered_set<std::uint64_t>>();
+        auto collected = std::make_shared<std::unordered_map<std::uint64_t, bool>>();
+        collecting_ = true;
         Status pass = d_.VisitRelation(
             ta_, storage::PageAccess::kRead,
             [&](PageId, heap::PageView& page,
                 std::uint16_t slot) -> StatusOr<storage::VisitControl> {
                 auto qualified = Qualify(page, slot);
                 if (!qualified.ok()) return qualified.status();
-                if (qualified.value().has_value()) collected->insert(qualified.value()->id);
+                if (const std::optional<Row>& row = qualified.value(); row.has_value()) {
+                    collected->emplace(row->id, row->in_view);
+                }
                 return storage::VisitControl::kContinue;
             },
             /*cursor=*/nullptr);
+        collecting_ = false;
         if (!pass.ok()) return pass;
+        if (d_.after_collect_for_test_) d_.after_collect_for_test_();
         if (collected->empty()) return false;
         targets = std::move(collected);
         return true;
@@ -19672,7 +19699,7 @@ public:
     std::vector<exec::PendingSpill> frame_spills;
     // The collected targets (`WalkCursor::targets`): when set, a row is
     // written if its key is in them.
-    std::shared_ptr<const std::unordered_set<std::uint64_t>> targets;
+    std::shared_ptr<const std::unordered_map<std::uint64_t, bool>> targets;
     // AO-S3b: set when the row callback meets a row held by a writer that
     // has not decided and the wait is one this statement may make. The
     // callback cannot park - it runs under a page span, which AO-R2 forbids
@@ -19759,6 +19786,7 @@ private:
     const exec::Step& predicates_;
     const std::vector<const catalog::Schema*> schemas_;
     bool conjuncts_checked_ = false;
+    bool collecting_ = false;  // inside `CollectTargets`' pass
     // The leaf of the WHERE's list whose value the descent in hand was made
     // for (`WriteKeySet`); null on a walk and on a single-key write.
     const exec::BoolLeafFirst* first_leaf_ = nullptr;

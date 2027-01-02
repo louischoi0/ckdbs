@@ -2989,6 +2989,13 @@ public:
         before_drop_column_write_for_test_ = std::move(hook);
     }
 
+    // **A seam between a collection pass and the pass that claims**
+    // (`WriteWalk::CollectTargets`): a holder's rollback landing there is the
+    // one a locking read can meet. Empty in production.
+    void SetAfterCollectForTest(std::function<void()> hook) {
+        after_collect_for_test_ = std::move(hook);
+    }
+
     // **A seam after an `UPDATE` wrote a row** (BJ-R9), handed the row's tuple key:
     // the application count a non-idempotent `SET` makes load-bearing. A
     // literal `SET` is idempotent, so a path that applied it twice to one
@@ -4252,6 +4259,7 @@ private:
     std::function<void()> before_drop_exclusive_for_test_;
     std::function<void()> before_drop_column_write_for_test_;
     std::function<void(std::uint64_t)> after_update_row_applied_for_test_;
+    std::function<void()> after_collect_for_test_;
     std::function<void()> after_view_for_test_;
     bool stale_memo_fast_path_for_test_ = false;
     std::function<void()> after_write_scope_for_test_;
