@@ -1669,7 +1669,9 @@ never waiting, always a sink - is said of a `SELECT` without the clause.
 > or a release names that holder in the waiter's slot, and the waiter draws
 > its edge again at its next poll (`FollowBlocker`), so a cycle a handover
 > closes is refused by whichever waiter draws last, not left to the fault
-> net. The setting is read at
+> net. A holder that gives the unit back before its decide is named no
+> longer, so a waiter held off by a claim alone keeps no edge to it. The
+> setting is read at
 > mount; whether its default moves is the operator's, on a C02 reading
 > (TXN-AA-001-Q5).
 >

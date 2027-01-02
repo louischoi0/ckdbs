@@ -424,9 +424,10 @@ bool LockTable::FollowBlocker(std::uint64_t waiter, const LockWaitSlot& slot,
     if (blocker == *drawn) return false;
     *drawn = blocker;
     if (waiter == 0) return false;
-    // A read holder never waits, so no edge names one (`NoteWaitFor`'s
-    // callers), and the edge to the blocker that went says nothing now.
-    if (IsReadHolder(blocker)) {
+    // Nobody is named (0), or a read holder, which never waits, so no edge
+    // names one (`NoteWaitFor`'s callers): the edge to the blocker that went
+    // says nothing now.
+    if (blocker == 0 || IsReadHolder(blocker)) {
         ClearWaitFor(waiter);
         return false;
     }
@@ -579,7 +580,7 @@ void LockTable::DropWake(const LockKey& key, const std::shared_ptr<LockWaitSlot>
     EraseIfIdle(part, e);
 }
 
-void LockTable::ReleaseHeld(std::uint64_t txn, const LockHoldings::Held& held) {
+void LockTable::ReleaseHeld(std::uint64_t txn, const LockHoldings::Held& held, bool decided) {
     bool removed_holder = false;
     bool waited_on = false;
     {
@@ -594,6 +595,16 @@ void LockTable::ReleaseHeld(std::uint64_t txn, const LockHoldings::Held& held) {
                 }
             }
             waited_on = !e->waiters.empty();
+            // The wake below names the next holder where there is one
+            // (`NameBlockers`); under a claim alone nobody is named.
+            if (!decided && first_wake()) {
+                for (Tenant& w : e->waiters) {
+                    if (w.slot != nullptr &&
+                        w.slot->blocker.load(std::memory_order_relaxed) == txn) {
+                        w.slot->blocker.store(0, std::memory_order_relaxed);
+                    }
+                }
+            }
             EraseIfIdle(part, e);
         }
     }
@@ -635,7 +646,7 @@ void LockTable::ReleaseOne(std::uint64_t txn, const LockKey& key, LockMode mode,
 }
 
 void LockTable::Release(std::uint64_t txn, LockHoldings& holdings) {
-    for (const LockHoldings::Held& held : holdings.held_) ReleaseHeld(txn, held);
+    for (const LockHoldings::Held& held : holdings.held_) ReleaseHeld(txn, held, /*decided=*/true);
     holdings.held_.clear();
 
     // A decided transaction's wait-for edge goes with it: it waits for

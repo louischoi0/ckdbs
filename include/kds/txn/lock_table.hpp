@@ -500,7 +500,8 @@ inline constexpr std::uint64_t kLockWaitFaultNetNs = 1ull * 1000 * 1000 * 1000;
 //
 // `blocker` names a transaction holding the unit against the waiter: the
 // holder that refused it, then, where a holder comes or goes past a waiter
-// left unwoken (`kFirst`), the one it waits behind now. Written under the
+// left unwoken (`kFirst`), the one it waits behind now; 0 where that one
+// gave the unit back undecided and no other holds it. Written under the
 // unit's partition latch, read by the waiter's own polls
 // (`LockTable::FollowBlocker`).
 struct LockWaitSlot {
@@ -1028,7 +1029,11 @@ private:
     // left on, lower the fence counter only if a holder actually went, and
     // wake whoever was queued. A second copy of that order is how a fence
     // counter drifts.
-    void ReleaseHeld(std::uint64_t txn, const LockHoldings::Held& held);
+    //
+    // **Unless `decided`, no waiter's slot keeps `txn`'s name** under
+    // `kFirst`: the transaction goes on, and can come to wait behind a waiter
+    // that no longer waits behind it.
+    void ReleaseHeld(std::uint64_t txn, const LockHoldings::Held& held, bool decided = false);
 
     // Leaves a waiter record for `txn` on `e`, whose partition latch the
     // caller holds - the latch under which it saw the holder that refused
@@ -1053,9 +1058,10 @@ private:
     void WakeAdmissible(Entry& e, std::vector<std::uint32_t>& kick);
     // Names, in each unwoken waiter's slot whose named blocker no longer
     // holds `e` against it, a holder that does (`LockWaitSlot::blocker`).
-    // One held off by a woken waiter's claim alone keeps the old name: a
-    // claim ends before its transaction parks elsewhere, so it can be no
-    // part of a cycle. Under `e`'s partition latch.
+    // One held off by a woken waiter's claim alone keeps the old name - a
+    // decided transaction's, which waits for nothing, or 0 (`ReleaseHeld`) -
+    // and the claim ends before its transaction parks elsewhere, so neither
+    // is part of a cycle. Under `e`'s partition latch.
     static void NameBlockers(Entry& e);
 
     // Kicks the cores it collected when it goes out of scope - declared
