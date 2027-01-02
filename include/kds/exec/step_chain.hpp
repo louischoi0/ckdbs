@@ -737,11 +737,12 @@ struct Step;
 // The two placements, and the difference is a performance property with a
 // correctness consequence:
 //
-//   hoisted     no reference escapes to an enclosing chain (`up == 0`
-//               everywhere), so the answer cannot vary per outer row.
-//               Executed **once**, before the outer chain opens.
-//   nested      some reference has `up > 0`. Executed once per outer row,
-//               with the correlation values read through the frame stack.
+//   hoisted     no reference escapes to an enclosing chain (none has an `up`
+//               above its own depth in this one: a grandchild's into this
+//               chain escapes nothing), so the answer cannot vary per outer
+//               row. Executed **once**, before the outer chain opens.
+//   nested      some reference escapes. Executed once per outer row, with
+//               the correlation values read through the frame stack.
 //
 // Classification is structural - "does any reference point outward?" - not
 // a heuristic, so it is stable across executions and therefore safe to
@@ -895,9 +896,10 @@ struct Step {
     // **The rule that keeps it correct: this must be a superset of every
     // reader.** A slot outside it still holds the *previous* row's value,
     // so a missing column is a silently wrong answer rather than a crash.
-    // Two consequences the compiler enforces: a chain containing any
-    // sub-chain answers `kAllColumns` everywhere, since a correlated
-    // reference reaches outward into any earlier step's row; and `SELECT *`
+    // Two consequences the compiler enforces: a chain with a sub-chain on
+    // any step answers `kAllColumns` everywhere, since a correlated
+    // reference reaches outward into any earlier step's row (a hoisted one
+    // runs against an empty frame and widens nothing); and `SELECT *`
     // answers `kAllColumns` for the step it projects.
     //
     // **It is deliberately not part of AG1's chain-identity contract.** Spec
