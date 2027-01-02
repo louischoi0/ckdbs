@@ -19,6 +19,9 @@ std::uint32_t ToEpollEvents(IoInterest interest) {
     if (static_cast<std::uint8_t>(interest) & static_cast<std::uint8_t>(IoInterest::kWritable)) {
         events |= EPOLLOUT;
     }
+    if (static_cast<std::uint8_t>(interest) & static_cast<std::uint8_t>(IoInterest::kPeerClosed)) {
+        events |= EPOLLRDHUP;
+    }
     return events;
 }
 
@@ -94,7 +97,7 @@ Status EpollIoBackend::PollReady(int timeout_ms, std::vector<IoEvent>& out) {
     for (int i = 0; i < n; ++i) {
         IoEvent ev;
         ev.handle = events[i].data.fd;
-        ev.readable = (events[i].events & (EPOLLIN | EPOLLHUP | EPOLLERR)) != 0;
+        ev.readable = (events[i].events & (EPOLLIN | EPOLLRDHUP | EPOLLHUP | EPOLLERR)) != 0;
         ev.writable = (events[i].events & EPOLLOUT) != 0;
         out.push_back(ev);
     }

@@ -300,6 +300,12 @@ private:
         std::string inbox;
         std::string outbox;
         bool want_writable = false;
+        // Input is held back (`SyncInterest`): only the peer's close is
+        // watched until the backlog below it is taken.
+        bool read_paused = false;
+        // `DrainFrames` stopped with frames left, on its turn's bound or on a
+        // full outbox; the next writable event goes on with them.
+        bool drain_deferred = false;
 
         // The wire transform (TLS), or null for plaintext. Owned by the
         // connection: the TLS handshake and record state are exactly as
@@ -459,8 +465,10 @@ private:
     bool DrainCommands(int client_fd, Connection& conn);
 
     // The KWP half of the same loop: hands complete frames to the session
-    // one at a time, stopping when one asks for a dispatch. Returns false
-    // when the connection was closed.
+    // one at a time, stopping when one asks for a dispatch, and deferring
+    // the rest after `kFramesPerTurn` frames or behind a full outbox
+    // (`Connection::drain_deferred`). Returns false when the connection was
+    // closed.
     bool DrainFrames(int client_fd, Connection& conn);
     // Appends whatever the session wrote and clears it. Returns false when
     // the connection was closed (a channel failure).
@@ -515,9 +523,14 @@ private:
     // Writes as much of conn.outbox as the socket will take and drops what
     // went out. Returns false if the connection was closed (write error).
     bool FlushOutbox(int client_fd, Connection& conn);
-    // Keeps the fd's epoll interest in step with whether there is a reply
-    // tail still waiting to go out.
-    void SyncWriteInterest(int client_fd, Connection& conn);
+    // Keeps the fd's interest in step with the connection: writable while a
+    // reply tail or a deferred drain waits, and readable unless the input
+    // held has passed `kInputHeldBytes` behind a statement or a deferred
+    // drain. Input is held back in the kernel then, and never refused.
+    void SyncInterest(int client_fd, Connection& conn);
+    void SetInterest(int client_fd, Connection& conn, bool writable);
+    // §2: a framing error ends the connection, its reason sent best effort.
+    void CloseOnFramingError(int client_fd, Connection& conn, std::string_view why);
     void CloseClient(int client_fd);
     void UnregisterCancel(Connection& conn);
 

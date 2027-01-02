@@ -71,8 +71,9 @@ Status FrameDecoder::Feed(std::span<const std::byte> bytes) {
     // before the rest of the frame arrives - otherwise a peer could force
     // unbounded buffering ahead of ever finding out kMaxFrame was
     // violated.
-    if (buffer_.size() >= kFrameHeaderSize) {
-        StatusOr<FrameHeader> header = FrameHeader::Decode(buffer_);
+    if (buffered() >= kFrameHeaderSize) {
+        StatusOr<FrameHeader> header =
+            FrameHeader::Decode(std::span<const std::byte>(buffer_).subspan(head_));
         if (!header.ok()) {
             failed_ = true;
             return header.status();
@@ -90,11 +91,12 @@ Status FrameDecoder::Feed(std::span<const std::byte> bytes) {
 }
 
 std::optional<DecodedFrame> FrameDecoder::PopFrame() {
-    if (failed_ || buffer_.size() < kFrameHeaderSize) {
+    if (failed_ || buffered() < kFrameHeaderSize) {
         return std::nullopt;
     }
 
-    StatusOr<FrameHeader> header = FrameHeader::Decode(buffer_);
+    const std::span<const std::byte> held = std::span<const std::byte>(buffer_).subspan(head_);
+    StatusOr<FrameHeader> header = FrameHeader::Decode(held);
     if (!header.ok()) {
         failed_ = true;
         return std::nullopt;
@@ -107,16 +109,27 @@ std::optional<DecodedFrame> FrameDecoder::PopFrame() {
 
     std::size_t payload_size = h.length - kMinFrameLength;
     std::size_t total_size = kFrameHeaderSize + payload_size;
-    if (buffer_.size() < total_size) {
+    if (held.size() < total_size) {
         return std::nullopt;  // frame not fully received yet
     }
 
     DecodedFrame frame;
     frame.type = h.type;
     frame.flags = h.flags;
-    frame.payload.assign(buffer_.begin() + kFrameHeaderSize, buffer_.begin() + total_size);
+    const auto payload = held.subspan(kFrameHeaderSize, payload_size);
+    frame.payload.assign(payload.begin(), payload.end());
 
-    buffer_.erase(buffer_.begin(), buffer_.begin() + static_cast<std::ptrdiff_t>(total_size));
+    head_ += total_size;
+    if (head_ == buffer_.size()) {
+        // One large frame's allocation is not the connection's for life.
+        constexpr std::size_t kKeptBytes = std::size_t{1} << 20;
+        if (buffer_.capacity() > kKeptBytes) std::vector<std::byte>().swap(buffer_);
+        buffer_.clear();
+        head_ = 0;
+    } else if (head_ >= buffer_.size() / 2) {
+        buffer_.erase(buffer_.begin(), buffer_.begin() + static_cast<std::ptrdiff_t>(head_));
+        head_ = 0;
+    }
     return frame;
 }
 

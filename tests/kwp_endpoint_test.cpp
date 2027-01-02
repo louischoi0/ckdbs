@@ -275,6 +275,41 @@ TEST_F(KwpEndpointTest, AHostileLengthIsRefusedAndTheConnectionCloses) {
     server.join();
 }
 
+TEST_F(KwpEndpointTest, AMalformedFrameBehindAGoodOneIsRefusedAndTheConnectionCloses) {
+    // AUDIT_001 07-6: the decoder met the second header while popping, and
+    // the connection waited for bytes that were never owed.
+    constexpr std::uint16_t kPort = 25463;
+    auto listener = TcpServer::Listen(kPort);
+    ASSERT_TRUE(listener.ok()) << listener.status().message();
+    std::thread server([&] { RunReactor(listener.value()); });
+
+    int fd = Connect(kPort);
+    ASSERT_GE(fd, 0);
+    const timeval bound{5, 0};
+    ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &bound, sizeof(bound));
+    wire::FrameDecoder decoder;
+    ASSERT_TRUE(Handshake(fd, decoder));
+    auto bytes = wire::EncodeFrame(static_cast<std::uint8_t>(ClientFrameType::kPing), 0, {});
+    bytes.insert(bytes.end(), wire::kFrameHeaderSize, std::byte{0xFF});
+    ASSERT_EQ(::write(fd, bytes.data(), bytes.size()), static_cast<ssize_t>(bytes.size()));
+    auto pong = ReadFrame(fd, decoder);
+    ASSERT_TRUE(pong.has_value());
+    EXPECT_EQ(pong->type, static_cast<std::uint8_t>(ServerFrameType::kPong));
+    auto error = ReadFrame(fd, decoder);
+    EXPECT_TRUE(error.has_value() &&
+                error->type == static_cast<std::uint8_t>(ServerFrameType::kError));
+    std::byte rest[8];
+    EXPECT_EQ(::read(fd, rest, sizeof(rest)), 0) << "the connection is still open";
+    ::close(fd);
+
+    wire::FrameDecoder stop_decoder;
+    int stop = Connect(kPort);
+    ASSERT_TRUE(Handshake(stop, stop_decoder));
+    StopServer(stop, stop_decoder);
+    ::close(stop);
+    server.join();
+}
+
 TEST_F(KwpEndpointTest, AnUnfinishedHandshakeFrameOverThePreAuthCapClosesTheConnection) {
     // §3: with no pre-auth deadline, the pre-auth inbox is capped at 4 KiB.
     // On this path the bytes of a half-sent frame live in the decoder, not
