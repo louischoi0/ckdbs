@@ -3606,13 +3606,6 @@ name (`sys.columns`' `rel_name`) takes a bare name's namespace from a
 An unknown `SHOW` target is refused at its byte. `SHOW TRACES`,
 `SHOW TRACE` and `TRACE ON` no longer exist.
 
-There is also a legacy non-SQL form: `CREATE TABLE <name>` with **no column
-list** routes to a pre-SQL handler (the dispatcher routes on the presence
-of `(`). It answers `EXISTS oid=<n>` if the name is taken; otherwise the
-catalog refuses the empty schema — `ERR relation has no columns; the first
-column is the mandatory Keystone tuple key` — so the form can no longer
-create anything.
-
 ---
 
 ## 7. What KDS refuses, and why

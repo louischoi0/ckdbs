@@ -2626,16 +2626,7 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
                 " (byte " + std::to_string(byte) + ")"));
         }
         if (IEquals(sub, "TABLE")) {
-            // Disambiguate the bare-name form ("CREATE TABLE foo")
-            // from the SQL form ("CREATE TABLE foo (col type, ...)"): the
-            // bare form's argument is just a name, so it never contains
-            // '(' - the SQL grammar always does (ast.hpp: a column list is
-            // mandatory). Route on that rather than trying to parse both
-            // ways and see which succeeds.
-            if (sub_rest.find('(') != std::string_view::npos) {
-                return HandleCreateTableSql(Trim(line), session);
-            }
-            return HandleCreateTable(sub_rest, session);
+            return HandleCreateTableSql(Trim(line), session);
         }
         return {"ERR unknown CREATE target", false};
     }
@@ -5869,10 +5860,9 @@ DispatchOutcome CommandDispatcher::HandleSetAsh(std::string_view line, std::stri
 
 
 // `t` or `ns.t` in a **raw argument** (AF-T3). The debug surface's commands
-// take a bare token rather than a parse - `DESCRIBE`, the
-// bare `CREATE TABLE <name>` form - and a qualifier has to mean the same
-// thing there as in the grammar, or the two surfaces disagree about what a
-// name is. One dot deep, exactly as `Parser::ParseQualifiedName`.
+// take a bare token rather than a parse - `DESCRIBE` - and a qualifier has to
+// mean the same thing there as in the grammar, or the two surfaces disagree
+// about what a name is. One dot deep, exactly as `Parser::ParseQualifiedName`.
 //
 // A trailing or leading dot is left alone: the halves come back as written
 // and the catalog refuses the empty one by name, which beats this helper
@@ -5881,45 +5871,6 @@ std::pair<std::string_view, std::string_view> SplitQualifiedArg(std::string_view
     const std::size_t dot = arg.find('.');
     if (dot == std::string_view::npos) return {std::string_view{}, arg};
     return {arg.substr(0, dot), arg.substr(dot + 1)};
-}
-
-DispatchOutcome CommandDispatcher::HandleCreateTable(std::string_view args,
-                                                     Session& session) {
-    // The form writes nothing - every arm below is a reply. It stays a DDL
-    // statement so its refusal is handled as every other DDL's is: inside
-    // an explicit transaction, the failed statement is the transaction's.
-    return InDdlStatement(session, [&](WriteScope&) -> DispatchOutcome {
-        if (args.empty()) {
-            return {"ERR CREATE TABLE requires a name", false};
-        }
-        // AF-T3: the same qualifier the SQL form takes, so `CREATE TABLE
-        // orders.t` means one thing on both surfaces.
-        const auto [qualifier, name] = SplitQualifiedArg(args);
-
-        // Before the collision check, for `HandleCreateTableSql`'s reason:
-        // the `EXISTS` arm below would otherwise answer a statement whose
-        // namespace does not exist, absorbing the qualifier instead of
-        // verifying it.
-        auto create_ns = ResolveNames(session, [&](const txn::ReadView* v) {
-            return ResolveCreateNamespace(qualifier, /*byte_offset=*/0, session, v);
-        });
-        if (!create_ns.ok()) {
-            return Refused(create_ns.status());
-        }
-
-        if (auto exists = ExistingRelationReply(create_ns.value(), name);
-            exists.has_value()) {
-            return *exists;
-        }
-
-        // **The form names no column, and a relation with none is refused**:
-        // the refusal `Catalog::CreateTable` opens with, asked here directly.
-        // Handing it an empty schema opened a DDL scope - an undo hook, a
-        // memo invalidation at the statement's end - for a create that
-        // could not happen, and kept a `CREATED` reply nothing reached.
-        const Status no_columns = catalog::CheckKeystoneColumn(catalog::Schema{});
-        return Refused(no_columns);
-    });
 }
 
 namespace {

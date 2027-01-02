@@ -166,8 +166,6 @@ public:
     };
     std::vector<Batch>& batches() noexcept { return batches_; }
 
-    void Reset();
-
     // ---- Streaming (CE, `instructions/v3.4.0/workorder-ce-streaming-reply.md`)
     //
     // What the connection gives the sink so a running walk's rows can leave

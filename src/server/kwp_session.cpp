@@ -460,19 +460,6 @@ void WireResultSink::Finish() {
     if (open_rows_ > 0) Seal();
 }
 
-void WireResultSink::Reset() {
-    described_ = false;
-    fields_.clear();
-    batches_.clear();
-    open_.clear();
-    open_rows_ = 0;
-    rows_ = 0;
-    batch_row_cap_ = 0;
-    held_bytes_ = 0;
-    stream_ = nullptr;
-    streamed_ = false;
-}
-
 std::vector<WireResultSink::Batch> WireResultSink::TakeSealed() {
     if (!batches_.empty()) {
         streamed_ = true;
