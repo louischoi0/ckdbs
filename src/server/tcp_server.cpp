@@ -823,6 +823,11 @@ bool TcpServer::DrainFrames(int client_fd, Connection& conn) {
 
 void TcpServer::SubmitStatement(int client_fd, Connection& conn) {
     conn.in_flight = true;
+    if (scheduler_->wake_armed()) {
+        std::atomic<std::uint32_t>& running =
+            sched::CoreLoad::Of(scheduler_->core_id()).running;
+        running.store(running.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+    }
     // The idle sweep's mark (DJ-S1): this session worked since the last
     // tick. A byte, and only where the timeout is set (DJ-R6).
     if (idle_session_timeout_ns_ != 0) conn.worked = true;
@@ -1240,6 +1245,13 @@ void TcpServer::OnStatementComplete(int client_fd) {
     if (it == clients_.end()) return;  // nothing left to reply to
     Connection& conn = it->second;
     conn.in_flight = false;
+    if (scheduler_->wake_armed()) {
+        sched::CoreLoad::Slot& load = sched::CoreLoad::Of(scheduler_->core_id());
+        load.running.store(load.running.load(std::memory_order_relaxed) - 1,
+                           std::memory_order_relaxed);
+        // A window that began under this statement counted its session.
+        conn.session.set_counted_in_window(load.window_end_ns.load(std::memory_order_relaxed));
+    }
     // The lifetime sweep's stamp (`Connection::txn_began_at_ns`). Here
     // because every statement either protocol runs ends here, so the
     // `BEGIN` that opened a transaction is the first completion to see it.

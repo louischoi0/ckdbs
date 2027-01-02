@@ -31,6 +31,12 @@
 //   same words and would leave for the same core;
 // - the session has stayed `kDwellNs` since its last move.
 //
+// **Where no gap says so and `h` is saturated** (`kSaturatedPpm`), the active
+// sessions are compared, since two saturated cores' busy words are equal
+// whatever each carries: of the cores the side has, the one that ran the most
+// lets a session go to the fresh one that ran the fewest, at least two fewer,
+// under the same guard and dwell.
+//
 // **The partition comes before load** (BL-R2, BL-R4, BL-S4). While a
 // batch-level session lives on the instance (`priority.hpp`,
 // `sched::CoreLoad::BatchSessions`), the cores split: `max(1, cores / 4)`
@@ -39,8 +45,10 @@
 // which waits out every segment roll, and an interactive session sharing
 // it waits with it) - and the rest interactive. A session on a core outside
 // its level's side moves at its head to that side's least-busy core, fresh
-// first, with no margin, no dwell and no per-window guard; inside its side
-// the rules above apply, and a load move never leaves it. With no
+// first - of those within a margin of it the one with the fewest connections,
+// or a side change would put every session that leaves on one core - with no
+// margin, no dwell and no per-window guard; inside its side the rules above
+// apply, and a load move never leaves it. With no
 // batch-level session every core is every level's, which is BL-S3's path.
 // A partition move stamps the per-window guard like any move, so no load
 // move leaves that core in the same window - conservative, never wrong.
@@ -59,6 +67,9 @@ public:
     // overlap at `group` (`bench/v3.0.0/results-bl-s1-*.md` §2). One
     // mid-span reading per run, so `[provisional]`.
     static constexpr std::uint32_t kMarginPpm = 200'000;
+    // A core busy this much has nothing left to give: its word no longer
+    // tells how many sessions wait for it. `[provisional]`.
+    static constexpr std::uint32_t kSaturatedPpm = 900'000;
     // **The dwell**: ten windows (`sched::CoreLoad::kWindowNs`), so a
     // session that moved is not reconsidered before both cores' words have
     // been republished several times with it on its new core. A move costs
@@ -77,6 +88,7 @@ public:
         std::uint32_t busy_ppm = 0;
         std::uint32_t active_sessions = 0;
         std::uint64_t window_end_ns = 0;
+        std::uint32_t sessions = 0;
     };
 
     // Which cores a session may run on: every core while the partition is

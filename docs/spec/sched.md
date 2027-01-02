@@ -95,11 +95,14 @@ Three consumers:
   the socket and runs that statement first (`TcpServer::MoveConnection`,
   `AdoptMoved`). A transaction never crosses: it begins, waits and commits
   on one core. **The placer is `LoadPlacer`** (`server/load_placer.hpp`):
-  a session moves to a less-busy core past a margin and a dwell, and,
+  a session moves to a less-busy core past a margin and a dwell, or from a
+  saturated core to one that ran at least two fewer active sessions - one
+  whose statement began in an earlier window counted - and,
   while a batch-level session lives on the instance, a session on the
   wrong side of the priority partition - `max(1, cores / 4)` batch cores,
   core 0 first, then the highest-numbered - moves to its side at its next
-  head with neither, and a load move never leaves the side. A core whose
+  head with neither, to the core with the fewest connections of those a
+  margin does not tell apart, and a load move never leaves the side. A core whose
   load word is older than `LoadPlacer::kStaleNs` (four 50 ms windows)
   reads as inside a hold and draws no session; that is sound only while an
   idle block stays under three windows, which the build asserts of the

@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include "kds/sched/clock.hpp"
+#include "kds/sched/core_load.hpp"
 #include "kds/sched/coro.hpp"
 #include "kds/sched/io_backend.hpp"
 #include "kds/sched/epoll_io_backend.hpp"
@@ -51,6 +52,34 @@ protected:
     NullIoBackend io_;
     Scheduler scheduler_{clock_, io_};
 };
+
+// A statement that outlives the window it began in is its session's in every
+// window it runs through: `active_now` is counted at a dispatch, and a long
+// statement has none (`core_load.hpp`). The fraction that reads a lone long
+// session's core as having no owner kept every other session on it.
+TEST_F(SchedulerTimerTest, AWindowCountsTheStatementsStillRunningFromTheLast) {
+    WakerTable wakers(2);
+    ASSERT_TRUE(scheduler_.AttachWakerTable(&wakers, /*core_id=*/1).ok());
+    CoreLoad::Slot& load = CoreLoad::Of(1);
+    load.running.store(1);
+    load.active_now.store(1);  // as the dispatch counted it
+    MonoTimeNs now = 0;
+    // An iteration as long as a window: its timer moves the clock.
+    const auto window = [&] {
+        scheduler_.SubmitAt(now, [&] { clock_.SetNow(now += CoreLoad::kWindowNs); });
+        scheduler_.RunOnce();
+        ASSERT_EQ(load.window_end_ns.load(), now);
+    };
+    window();
+    EXPECT_EQ(load.active_sessions.load(), 1u);
+    window();  // no dispatch in this one
+    EXPECT_EQ(load.active_sessions.load(), 1u);
+    load.running.store(0);
+    window();
+    window();
+    EXPECT_EQ(load.active_sessions.load(), 0u);
+    CoreLoad::Reset(1);
+}
 
 TEST_F(SchedulerTimerTest, AOneShotFiresOnceItsDeadlinePasses) {
     int fired = 0;
