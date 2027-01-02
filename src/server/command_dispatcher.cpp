@@ -9957,12 +9957,10 @@ StatusOr<std::optional<parser::InsertStmt>> NormalizeInsertRows(
 
 }  // namespace
 
-std::vector<parser::AstValue> CommandDispatcher::InsertBodyOf(
+std::span<const parser::AstValue> CommandDispatcher::InsertBodyOf(
     const catalog::TableAccess& ta, const std::vector<parser::AstValue>& values) {
     const std::size_t ncols = ta.schema.columns.size();
-    if (ncols > 0 && values.size() == ncols) {
-        return std::vector<parser::AstValue>(values.begin() + 1, values.end());
-    }
+    if (ncols > 0 && values.size() == ncols) return std::span(values).subspan(1);
     if (ncols > 0 && values.size() == ncols - 1) return values;
     // Neither legal arity. Empty rather than a guess: `InsertOneRow` refuses
     // this row by name, and resolving foreign keys against a shape nobody
@@ -12581,7 +12579,7 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
     exec::FkParentVerdicts fk_held;
     if (!ta.fkeys_out.empty()) {
         for (const auto& values : stmt.rows) {
-            const std::vector<parser::AstValue> body = InsertBodyOf(ta, values);
+            const std::span<const parser::AstValue> body = InsertBodyOf(ta, values);
             if (Status s = ResolveForeignKeyParents(ta, body, fk_held, scope); !s.ok()) {
                 GiveBackAbsentParents(fk_held, scope);  // EZ-S1, KG-049
                 return Refused(s);
@@ -13048,7 +13046,7 @@ std::optional<CommandDispatcher::ConflictKey> CommandDispatcher::ConflictTupleKe
         if (!written.has_value()) return std::nullopt;
         return ConflictKey{*written, row.front().byte_offset};
     }
-    const std::vector<parser::AstValue> body = InsertBodyOf(ta, row);
+    const std::span<const parser::AstValue> body = InsertBodyOf(ta, row);
     if (body.empty()) return std::nullopt;
     ConflictKey key{written.value_or(0), named ? row.front().byte_offset : 0};
     // A key that does not encode, a NULL in it, or a `keyidentity` that is
@@ -13165,7 +13163,8 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
     for (std::size_t k = 0; k < shaped.rows.size(); ++k) {
         const std::vector<parser::AstValue>& r = shaped.rows[k];
         RowPlan& p = plans[k];
-        p.body = InsertBodyOf(ta, r);
+        const std::span<const parser::AstValue> body = InsertBodyOf(ta, r);
+        p.body.assign(body.begin(), body.end());
         bool repeated = false;
         if (arbiter == nullptr) {
             if (const auto key = ConflictTupleKeyOf(ta, r); key.has_value()) {

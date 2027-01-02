@@ -2285,8 +2285,8 @@ private:
     // since `NormalizeInsertRows` maps a listed row onto it first (BW-S6).
     // Mirrors `InsertOneRow`'s arity split without repeating its refusals -
     // a row of neither legal length yields an empty body here and is
-    // refused there, in the order it always was.
-    static std::vector<parser::AstValue> InsertBodyOf(
+    // refused there, in the order it always was. A view of `values`.
+    static std::span<const parser::AstValue> InsertBodyOf(
         const catalog::TableAccess& ta, const std::vector<parser::AstValue>& values);
 
     // The reverse check for every foreign key pointing at `parent` (§3),
