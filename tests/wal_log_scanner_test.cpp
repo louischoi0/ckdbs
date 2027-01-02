@@ -1,7 +1,10 @@
 #include "kds/wal/log_scanner.hpp"
 
+#include <unistd.h>
+
 #include <algorithm>
 #include <cstddef>
+#include <filesystem>
 #include <memory>
 #include <utility>
 #include <string>
@@ -9,6 +12,7 @@
 
 #include <gtest/gtest.h>
 
+#include "kds/wal/file_log_device.hpp"
 #include "kds/wal/memory_log_device.hpp"
 #include "kds/wal/stream.hpp"
 
@@ -325,6 +329,155 @@ TEST_F(LogScannerTest, AZeroedTailIsACleanEndNotATornOne) {
     ASSERT_TRUE(outcome.ok()) << outcome.status().message();
     EXPECT_EQ(outcome.value().records, 1u);
     EXPECT_FALSE(outcome.value().stopped_early);
+}
+
+// ---- Damage below the last segment (AUDIT_001 18-2) ----------------------
+
+// Every segment but the last was sealed and synced before the next existed
+// (wal.md §4.1), so one that ends in neither a seal nor a tail too short for
+// one is damaged media: refused, naming it, where it used to end the scan
+// with every later segment unread - whatever the damage reads as.
+TEST_F(LogScannerTest, AnEarlierSegmentThatEndsUnsealedIsCorruptionNotATornTail) {
+    for (const bool zeroed : {false, true}) {
+        SCOPED_TRACE(zeroed ? "a zeroed run" : "a flipped byte");
+        auto owned = MemoryLogDevice::Create(kSegmentSize);
+        ASSERT_TRUE(owned.ok());
+        MemoryLogDevice& device = *owned.value();
+        std::vector<Lsn> lsns;
+        {
+            auto stream = WalStream::Open(&device, 0);
+            ASSERT_TRUE(stream.ok());
+            while (device.end_segment() < 3) {
+                auto lsn = stream.value()->Append({RecordType::kHeapInsert, 1, 1},
+                                                  Payload(4096, 0x41));
+                ASSERT_TRUE(lsn.ok()) << lsn.status().message();
+                lsns.push_back(lsn.value());
+            }
+            ASSERT_TRUE(stream.value()->Sync().ok());
+        }
+        const Lsn hit = lsns[5];  // in segment 0, with segments 1 and 2 after it
+        ASSERT_LT(hit, kSegmentSize);
+        if (zeroed) {
+            ASSERT_TRUE(device.WriteAt(0, hit, Payload(4096, 0)).ok());
+        } else {
+            ASSERT_TRUE(device.WriteAt(0, hit + 100, Payload(1, 0x7f)).ok());
+        }
+        auto outcome = ScanLogToEnd(device, 0, 0);
+        ASSERT_FALSE(outcome.ok()) << "ended at lsn " << outcome.value().end_lsn;
+        EXPECT_EQ(outcome.status().code(), StatusCode::kCorruption);
+        EXPECT_NE(outcome.status().message().find("segment 0"), std::string::npos)
+            << outcome.status().message();
+        EXPECT_NE(outcome.status().message().find(std::to_string(hit)), std::string::npos)
+            << outcome.status().message();
+        // A scan that starts past the damage reads the rest.
+        EXPECT_TRUE(ScanLogToEnd(device, 0, kSegmentSize + kSegmentHeaderSize).ok());
+    }
+}
+
+// What a crash, the pool and the recycler leave behind, none of it damage:
+// each ends the scan where the stream ends. The unmarked seal, the recycled
+// front and the adopted, unnamed segment have cells of their own
+// (`ASegmentSealedWithNoRoomForAPad...`, `AStreamReopensOverARun...`,
+// `wal_segment_adopt_test.cpp`).
+TEST_F(LogScannerTest, TheShapesACrashCanLeaveAreNotRefused) {
+    const auto fill_to = [](WalStream& stream, LogDevice& device, std::uint64_t segments) {
+        Lsn last = 0;
+        while (device.end_segment() < segments) {
+            auto lsn = stream.Append({RecordType::kHeapInsert, 1, 1}, Payload(4096, 0x41));
+            EXPECT_TRUE(lsn.ok()) << lsn.status().message();
+            if (!lsn.ok()) break;
+            last = lsn.value();
+        }
+        EXPECT_TRUE(stream.Sync().ok());
+        return last;
+    };
+    {
+        SCOPED_TRACE("a roll cut after the next segment's creation: it holds a header alone");
+        auto owned = MemoryLogDevice::Create(kSegmentSize);
+        auto stream = WalStream::Open(owned.value().get(), 0);
+        ASSERT_TRUE(stream.ok());
+        fill_to(*stream.value(), *owned.value(), 2);
+        ASSERT_TRUE(stream.value()->SealAndRoll(1).ok());
+        ASSERT_EQ(owned.value()->end_segment(), 3u);
+        auto outcome = ScanLogToEnd(*owned.value(), 0, 0);
+        ASSERT_TRUE(outcome.ok()) << outcome.status().message();
+        EXPECT_EQ(outcome.value().end_lsn, 2 * kSegmentSize + kSegmentHeaderSize);
+    }
+    {
+        SCOPED_TRACE("a roll cut between the seal and the creation");
+        auto owned = MemoryLogDevice::Create(kSegmentSize);
+        auto stream = WalStream::Open(owned.value().get(), 0);
+        ASSERT_TRUE(stream.ok());
+        fill_to(*stream.value(), *owned.value(), 2);
+        ASSERT_TRUE(stream.value()->Seal().ok());
+        ASSERT_TRUE(stream.value()->Sync().ok());
+        auto outcome = ScanLogToEnd(*owned.value(), 0, 0);
+        ASSERT_TRUE(outcome.ok()) << outcome.status().message();
+        EXPECT_TRUE(outcome.value().sealed);
+        EXPECT_EQ(outcome.value().end_lsn, 2 * kSegmentSize);
+    }
+    {
+        SCOPED_TRACE("a torn record in the last segment, sealed ones before it");
+        auto owned = MemoryLogDevice::Create(kSegmentSize);
+        auto stream = WalStream::Open(owned.value().get(), 0);
+        ASSERT_TRUE(stream.ok());
+        const Lsn last = fill_to(*stream.value(), *owned.value(), 3);
+        ASSERT_TRUE(owned.value()->WriteAt(2, last % kSegmentSize + 100, Payload(1, 0x7f)).ok());
+        auto outcome = ScanLogToEnd(*owned.value(), 0, 0);
+        ASSERT_TRUE(outcome.ok()) << outcome.status().message();
+        EXPECT_TRUE(outcome.value().stopped_early);
+        EXPECT_EQ(outcome.value().end_lsn, last);
+    }
+    {
+        SCOPED_TRACE("recycled bodies: an earlier segment's bytes past each end");
+        auto owned = MemoryLogDevice::Create(kSegmentSize);
+        MemoryLogDevice& device = *owned.value();
+        device.BeginRun(BodyPool::kOn);
+        auto stream = WalStream::Open(&device, 0);
+        ASSERT_TRUE(stream.ok());
+        fill_to(*stream.value(), device, 4);
+        ASSERT_TRUE(stream.value()->DetachBelow(3 * kSegmentSize).ok());
+        ASSERT_TRUE(device.ReclaimDetached().ok());
+        // Each sealed short of its end, so what lies past the PAD and past
+        // the stream's end is the body's former segment's.
+        for (std::uint64_t segment = 3; segment < 6; ++segment) {
+            ASSERT_TRUE(stream.value()->SealAndRoll(segment).ok());
+            ASSERT_TRUE(
+                stream.value()->Append({RecordType::kHeapInsert, 1, 1}, Payload(64, 1)).ok());
+        }
+        ASSERT_TRUE(stream.value()->Sync().ok());
+        ASSERT_GE(device.body_pool().taken, 2u) << "no body was recycled; the shape is not built";
+        auto outcome = ScanLogToEnd(device, 0, 3 * kSegmentSize + kSegmentHeaderSize);
+        ASSERT_TRUE(outcome.ok()) << outcome.status().message();
+        EXPECT_EQ(outcome.value().last_segment, 6u);
+        EXPECT_EQ(outcome.value().end_lsn, stream.value()->append_lsn());
+    }
+    {
+        SCOPED_TRACE("a body built ahead, and a creation cut before its rename");
+        const std::filesystem::path dir =
+            std::filesystem::temp_directory_path() /
+            ("kds_scan_shapes_" + std::to_string(::getpid()));
+        std::filesystem::remove_all(dir);
+        {
+            auto device = FileLogDevice::Open(kUnnamedVolumeId, dir.string(), 0, kSegmentSize);
+            ASSERT_TRUE(device.ok()) << device.status().message();
+            auto stream = WalStream::Open(device.value().get(), 0);
+            ASSERT_TRUE(stream.ok());
+            fill_to(*stream.value(), *device.value(), 2);
+        }
+        std::filesystem::copy_file(dir / FileLogDevice::SegmentFileName(0, 1),
+                                   dir / (FileLogDevice::SegmentFileName(0, 2) + ".tmp"),
+                                   std::filesystem::copy_options::overwrite_existing);
+        auto device = FileLogDevice::Open(kUnnamedVolumeId, dir.string(), 0, kSegmentSize);
+        ASSERT_TRUE(device.ok()) << device.status().message();
+        EXPECT_EQ(device.value()->end_segment(), 2u);
+        auto outcome = ScanLogToEnd(*device.value(), 0, 0);
+        ASSERT_TRUE(outcome.ok()) << outcome.status().message();
+        EXPECT_EQ(outcome.value().last_segment, 1u);
+        EXPECT_FALSE(outcome.value().sealed);
+        device.value().reset();
+        std::filesystem::remove_all(dir);
+    }
 }
 
 // ---- 3. A foreign segment fails the scan, and is not a torn tail --------

@@ -1492,5 +1492,189 @@ TEST(PageChecksumTest, ABackupsLogMustDecodeToItsStop) {
     EXPECT_NE(torn.message().find("page 7"), std::string::npos) << torn.message();
 }
 
+// ---- AUDIT_001: a history short of what was asked ------------------------------
+
+// Seals the segment being written with a throwaway backup's stop.
+void Seal(Expeditor& db, const fs::path& scratch) {
+    ASSERT_TRUE(StartsWith(Reply(db, "BACKUP START 'seal'"), "OK "));
+    ASSERT_TRUE(StartsWith(Reply(db, "BACKUP STOP TO '" + scratch.string() + "'"), "OK "));
+    db.backup().WaitIdle();
+}
+
+// A backup holding rows 1 to 10 and three archived segments past its stop,
+// each ten more rows and then a checkpoint's mark.
+struct ArchivedHistory {
+    static constexpr std::uint64_t kSegments = 3;
+    TempDir live, archive, backups;
+    fs::path dir = backups.path / "b";
+    BaseBackup b;
+    std::uint64_t lineage = 0, volume = 0, stop_segment = 0;
+    std::uint64_t after_mark[kSegments] = {};  // a time past segment i's mark
+    wal::Lsn rows_end[kSegments] = {};         // past segment i's rows, below its mark
+
+    fs::path Archived(std::uint64_t i) const {
+        return archive.path / ArchiveName(lineage, stop_segment + 1 + i);
+    }
+
+    void Build() {
+        auto opened = Mount(live.path, archive.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        lineage = db.superblock().lineage_id();
+        volume = db.superblock().volume_id();
+        Ok(db, "CREATE TABLE t (id int64, v int64)");
+        Insert(db, "t", 1, 10);
+        CleanCheckpoint(db);
+        b = TakeBaseBackup(db, dir, [] {});
+        stop_segment = ReadManifest(dir.string()).value().stop_segment;
+        for (std::uint64_t i = 0; i < kSegments; ++i) {
+            Insert(db, "t", 11 + 10 * i, 20 + 10 * i);
+            ASSERT_TRUE(db.Sync().ok());
+            rows_end[i] = db.wal().durable_lsn();
+            ASSERT_EQ(rows_end[i] / wal::kDefaultSegmentSize, stop_segment + 1 + i);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            CleanCheckpoint(db);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            after_mark[i] = NowUs();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            Seal(db, backups.path / ("seal" + std::to_string(i)));
+        }
+        Ok(db, "CREATE TABLE pad (id int64)");
+        ASSERT_TRUE(db.Sync().ok());
+        db.archiver()->Kick();
+        ASSERT_TRUE(WaitFor(
+            [&] { return db.archiver()->next_segment() > stop_segment + kSegments; }));
+        for (std::uint64_t i = 0; i < kSegments; ++i) ASSERT_TRUE(fs::exists(Archived(i)));
+    }
+
+    RestoreRequest To(const TempDir& target) const {
+        RestoreRequest r{dir.string(), (target.path / "kds.db").string(),
+                         (target.path / "wal").string()};
+        r.archive_dir = archive.path.string();
+        return r;
+    }
+
+    // Archived segment `i`'s first record of `type` at or past `from`.
+    wal::Lsn FirstRecord(std::uint64_t i, wal::RecordType type, wal::Lsn from) const {
+        TempDir one;
+        const std::uint64_t segment = stop_segment + 1 + i;
+        fs::copy_file(Archived(i), one.path / SegmentFileName(segment));
+        auto log = wal::FileLogDevice::OpenReadOnly(volume, one.path.string(), 0,
+                                                    wal::kDefaultSegmentSize, segment);
+        EXPECT_TRUE(log.ok()) << log.status().message();
+        wal::Lsn found = 0;
+        (void)wal::ScanLog(*log.value(), 0,
+                           segment * wal::kDefaultSegmentSize + wal::kSegmentHeaderSize,
+                           [&](const wal::DecodedRecord& r) {
+                               if (found == 0 && r.type() == type && r.header.lsn >= from) {
+                                   found = r.header.lsn;
+                               }
+                               return Status::OK();
+                           });
+        EXPECT_NE(found, 0u);
+        return found;
+    }
+
+    // Archived segment `i` with its bytes from `lsn` on gone to zeroes: what a
+    // copy that was cut short leaves.
+    void ZeroFrom(std::uint64_t i, wal::Lsn lsn) const {
+        std::fstream f(Archived(i), std::ios::binary | std::ios::in | std::ios::out);
+        f.seekp(static_cast<std::streamoff>(lsn % wal::kDefaultSegmentSize));
+        const std::string zeros(wal::kDefaultSegmentSize - lsn % wal::kDefaultSegmentSize, '\0');
+        f.write(zeros.data(), static_cast<std::streamsize>(zeros.size()));
+        ASSERT_TRUE(f.good());
+    }
+};
+
+void ExpectNothingLaidOut(const TempDir& target) {
+    EXPECT_FALSE(fs::exists(target.path / "kds.db"));
+    EXPECT_FALSE(fs::exists(target.path / "kds.db.restoring"));
+    EXPECT_FALSE(fs::exists(target.path / "wal"));
+}
+
+// 18-2 in an archive: a middle segment that reads as zeroes from a record on
+// ended the scan as a log's end does, with the segments after it unread.
+TEST(PointInTimeTest, AnArchivedSegmentZeroedInTheMiddleIsRefusedForLatest) {
+    ArchivedHistory h;
+    h.Build();
+    if (HasFatalFailure()) return;
+    h.ZeroFrom(0, h.FirstRecord(0, wal::RecordType::kCheckpointEnd, 0));
+    TempDir target;
+    RestoreRequest request = h.To(target);
+    request.target_latest = true;
+    const Status refused = LayOutRestore(request);
+    EXPECT_EQ(refused.code(), StatusCode::kCorruption) << refused.message();
+    EXPECT_NE(refused.message().find("segment " + std::to_string(h.stop_segment + 1)),
+              std::string::npos)
+        << refused.message();
+    ExpectNothingLaidOut(target);
+}
+
+// 18-2 at a mount: the log of a crash image damaged in a segment that a later
+// one follows. It opened, with every transaction past the damage gone.
+TEST(MountLogDamageTest, AnEarlierSegmentDamagedRefusesTheMount) {
+    TempDir live, backups, crash;
+    wal::Lsn from = 0;
+    std::uint64_t volume = 0;
+    {
+        auto opened = Mount(live.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        volume = db.superblock().volume_id();
+        Ok(db, "CREATE TABLE t (id int64, v int64)");
+        Insert(db, "t", 1, 10);
+        CleanCheckpoint(db);
+        from = db.wal().durable_lsn();  // past the anchor's durable point
+        Insert(db, "t", 11, 20);
+        Seal(db, backups.path / "seal");
+        Insert(db, "t", 21, 30);
+        ASSERT_TRUE(db.Sync().ok());
+        ASSERT_EQ(db.wal().durable_lsn() / wal::kDefaultSegmentSize, 1u);
+        fs::copy(live.path, crash.path, fs::copy_options::recursive);
+    }
+    TempDir damaged;
+    fs::copy(crash.path, damaged.path, fs::copy_options::recursive);
+    {
+        // The control: the crash image as it is mounts whole.
+        auto whole = Mount(crash.path);
+        ASSERT_TRUE(whole.ok()) << whole.status().message();
+        CurrentCoreGuard as(0);
+        EXPECT_EQ(Ids(*whole.value(), "SELECT id FROM t"), Range(1, 30));
+    }
+    ASSERT_LT(from, wal::kDefaultSegmentSize);
+    wal::Lsn commit = 0;
+    {
+        auto log = wal::FileLogDevice::OpenReadOnly(volume, (damaged.path / "wal").string(), 0,
+                                                    wal::kDefaultSegmentSize, 0);
+        ASSERT_TRUE(log.ok()) << log.status().message();
+        ASSERT_TRUE(wal::ScanLog(*log.value(), 0, 0, [&](const wal::DecodedRecord& r) {
+                        if (commit == 0 && r.header.lsn >= from &&
+                            r.type() == wal::RecordType::kTxnCommit) {
+                            commit = r.header.lsn;
+                        }
+                        return Status::OK();
+                    }).ok());
+    }
+    ASSERT_NE(commit, 0u);
+    {
+        std::fstream f(damaged.path / "wal" / SegmentFileName(0),
+                       std::ios::binary | std::ios::in | std::ios::out);
+        f.seekp(static_cast<std::streamoff>(commit) + 8);
+        f.put('\x7f');
+        ASSERT_TRUE(f.good());
+    }
+    auto refused = Mount(damaged.path);
+    if (refused.ok()) {
+        CurrentCoreGuard as(0);
+        FAIL() << "the damaged log mounted with "
+               << Ids(*refused.value(), "SELECT id FROM t").size() << " of 30 rows";
+    }
+    EXPECT_EQ(refused.status().code(), StatusCode::kCorruption) << refused.status().message();
+    EXPECT_NE(refused.status().message().find("segment 0"), std::string::npos)
+        << refused.status().message();
+}
+
 }  // namespace
 }  // namespace kds::server

@@ -37,6 +37,12 @@
 //     bytes instead, which read as the first case: `stopped_early()` then
 //     says what lay at the end, not that a writer was interrupted.
 //
+// **Both hold of the last segment only.** An earlier one that ends in neither
+// a PAD nor a tail too short for one is Corruption, whatever its bytes read
+// as: a roll makes a segment's seal durable before the next segment exists
+// (wal.md §4.1), so no crash leaves that, and a scan that ended there would
+// drop every later record in silence.
+//
 // A PAD marker is neither: it seals a segment, so the walk continues at the
 // next one if that segment exists, and stops if it does not. Reading past a
 // PAD within its own segment is forbidden - whatever those bytes decode to
