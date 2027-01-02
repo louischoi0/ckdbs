@@ -1507,6 +1507,8 @@ StatusOr<PageId> DevicePageStore::ClaimNextFreeIdLocked(std::uint32_t* missing_r
                                           FreeMapBitIndexOf(candidate));
         if (found.has_value()) {
             const PageId id = FreeMapRegionBase(region) + *found;
+            // The last region's map covers ids past the ceiling.
+            if (id >= kMaxPageCount) break;
             // A bitmap id is not a free page even when its bit is clear:
             // under FM6 the headerless map's id carries no bit until the
             // page is placed. Arithmetic rather than a reserved bit.

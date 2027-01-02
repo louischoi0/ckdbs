@@ -2045,7 +2045,9 @@ private:
     // D8(a): the instance's allocated-page count, maintained rather than
     // swept. Seeded at mount, raised by every site that sets a free-map bit
     // and lowered by `FreePage` (BF-R5); under `map_latch_`.
-    std::uint32_t allocated_pages_ = 0;
+    // Written under the map latch only; atomic for `allocated_pages()`, which
+    // a log line reads without it.
+    std::atomic<std::uint32_t> allocated_pages_{0};
     PageId next_new_page_id_;
     // `Open`'s `first_new_page_id`: the system range below it is never
     // freed (BF-R5).
