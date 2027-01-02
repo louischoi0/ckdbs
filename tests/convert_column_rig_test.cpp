@@ -250,6 +250,9 @@ TEST(ConvertColumnRigTest, ASchemaScanMeetsTheTailsTwoRowsAsOne) {
                 }
                 if (live != 1) torn[r].push_back(std::to_string(live) + " live");
                 scans.fetch_add(1, std::memory_order_release);
+                // A scan holds the root throughout and the page latch has no
+                // fairness: six of these back to back never let the writer in.
+                std::this_thread::sleep_for(std::chrono::microseconds(500));
             }
         });
     }
