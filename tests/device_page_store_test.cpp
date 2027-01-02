@@ -917,7 +917,14 @@ TEST(FreeMapRegionTest, AVolumeAtTheCeilingIsFullAndNotABadRequest) {
         auto last = store->CreateNew();
         ASSERT_TRUE(last.ok()) << last.status().message();
         EXPECT_EQ(last.value().first, kMaxPageCount - 1);
+        Fill(last.value().second.bytes(), 1);
     }
+    // A restart puts the cursor below ids already taken, so the scan starts
+    // inside the last region and not past its end.
+    ASSERT_TRUE(store->Sync().ok());
+    store = OpenStore(device);
+    ASSERT_NE(store, nullptr);
+    ASSERT_TRUE(store->RaiseAllocationFloor(kMaxPageCount - 1).ok());
     for (int i = 0; i < 2; ++i) {
         auto past = store->CreateNew();
         ASSERT_FALSE(past.ok());
