@@ -3632,14 +3632,19 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   the guard's quarter. Interleaved runs: 1, 1 and 2 failures of 11 on three older builds, 5 of 10 on this one. That is more failures here; the
   commit share over cut histories, read next, was 0.308 against 0.301 to 0.326 on four others, 16 each, so a fall of the share is not shown. `[design]`: a guard on a count, or at a
   sixth, would still say that the history is not vacuous.
-- **KG-563. Four callers still read a relation that could not be opened as one that is gone** (found by source reading in goal run G1798881152072,
-  verified on `goal-1798881152065-r1` at `1e426b66a`; none has a cell). Each takes any refusal of `Catalog::InitTableAccess`, a full buffer
+- **KG-563. Eight callers still read a relation that could not be opened as one that is gone** (found by source reading in goal run G1798881152072,
+  verified on `goal-1798881152065-r1` at `4f03ebb0b`; none has a cell). Each takes any refusal of `Catalog::InitTableAccess`, a full buffer
   pool's `ResourceExhausted` included, for `NotFound`:
   - `Expeditor::WriteRelationPriors` at a clean stop leaves that relation's column statistics out, locked and imported ones included, and
     logs nothing;
   - `CabinOptimizerExecutor::NamedByAPlan` answers that no plan names the Cabin, so the controller (off by default) can drop one a plan pins;
   - the column statistics view passes the object over as dropped since;
-  - `OpenDeclarations` keeps the code but says the volume was bootstrapped by an older build.
+  - `OpenDeclarations` keeps the code but says the volume was bootstrapped by an older build;
+  - `PlanStats::Seed` erases that relation's prior;
+  - `sys.columns` shows a key place of 0 and no `references`;
+  - the mount's queue of heap slot releases passes that heap over and logs nothing (space, until its next delete);
+  - `CommandDispatcher::PlanTemplateBody` leaves out a plan clause the engine derived on any compile refusal, so a `CREATE TEMPLATE`
+    beside a full pool can succeed with that statement's plan unstored.
 
   The bind and a template's `CALL` were the same and are not now.
 - **KG-118. What the suite does not cover:**

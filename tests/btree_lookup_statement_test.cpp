@@ -180,6 +180,15 @@ TEST_F(BtreeLookupStatementTest, APageACallCannotReadDoesNotMakeItsTemplateInval
     EXPECT_NE(got.find("buffer pool full"), std::string::npos) << got;
     EXPECT_EQ(got.find("invalid"), std::string::npos) << got;
     EXPECT_EQ(Run("CALL r(10)").rfind("id\\n10\\n", 0), 0u);
+
+    // The view asks the same: it is refused, and does not say `invalid`.
+    ASSERT_EQ(Run("CREATE TABLE another (id int64) BTREE").rfind("CREATED", 0), 0u);
+    store_.FailFetch(anchor, 1, Status::ResourceExhausted("buffer pool full"));
+    const std::string view = Run("SELECT name, state FROM sys.templates");
+    ASSERT_TRUE(store_.refused());
+    EXPECT_NE(view.find("buffer pool full"), std::string::npos) << view;
+    EXPECT_EQ(view.find("invalid"), std::string::npos) << view;
+    EXPECT_NE(Run("SELECT name, state FROM sys.templates").find("bound"), std::string::npos);
 }
 
 // 03-4: a descent other cores' divides outran is asked again, not read as a

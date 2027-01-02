@@ -1286,6 +1286,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
         if (problem.empty() && row.binding.has_value()) {
             auto gone = FirstGoneRelation(row.binding->oids);
             if (!gone.ok()) {
+                // A full pool is the read's refusal; damage is the template's.
+                if (gone.status().code() != StatusCode::kCorruption) return gone.status();
                 problem = "its relations could not be read: " + gone.status().message();
             } else if (gone.value().has_value()) {
                 problem = "a relation or view it was bound to is gone (oid " +

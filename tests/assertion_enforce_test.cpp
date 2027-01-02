@@ -73,7 +73,7 @@ protected:
 // whose index, Cabin and assertion read different columns has each hook run
 // alone, the other two's columns left undecoded (AUDIT_001 13-2). What is pinned
 // is every hook's answer after each; that the other two were not called is not.
-TEST_F(AssertionEnforceTest, AnUpdateReachesOnlyTheHookWhoseColumnItSets) {
+TEST_F(AssertionEnforceTest, AnUpdateOfOneHooksColumnKeepsEveryHookRight) {
     stats::CabinStore cabins{stats::CabinLimits{}};
     dispatcher_.emplace(boot_->superblock, boot_->catalog, store_, /*log=*/nullptr,
                         /*clock=*/nullptr, /*wal=*/nullptr, wal::DurabilityClass::kRelaxed,

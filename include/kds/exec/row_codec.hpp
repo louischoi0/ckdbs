@@ -184,7 +184,7 @@ constexpr std::uint64_t ColumnMaskOf(std::size_t col) noexcept {
 // **A slot a partial decode deliberately left out** (BN-R2,
 // `workorder-bn-opt-read-update-path.md`): an UPDATE
 // decodes only the columns its SET expressions and the hooks (Cabin, index,
-// assertion) its SET list reaches read, and fills every other slot with this,
+// assertion, transition) its SET list reaches read, and fills every other slot with this,
 // so an expression the mask missed is refused `Corruption` by the SET
 // evaluator rather than handed a default value. The
 // encoder never does since BN-R3 encodes only the assigned values. A `kParam`,
