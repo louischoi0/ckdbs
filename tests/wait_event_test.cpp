@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <set>
 #include <string>
 
@@ -30,9 +31,10 @@ TEST(WaitEventRegistry, TheV1EventsAreAllRegisteredByName) {
         "app.lock_conflict",   "app.assertion_reservation", "idle.client",
         "idle.background"};
     for (const char* n : names) {
-        EXPECT_NE(FindWaitEvent(n), WaitEvent::kCount) << n;
+        EXPECT_TRUE(std::any_of(kWaitEvents.begin(), kWaitEvents.end(),
+                                [&](const WaitEventDef& d) { return d.name == n; }))
+            << n;
     }
-    EXPECT_EQ(FindWaitEvent("io.nonsense"), WaitEvent::kCount);
     // The 16 of the spec, the reserved ON_CPU row and the three timed waits
     // WE04 added (CJ-Q9): `commit.ceiling_wait`, `app.lock_wait`,
     // `app.horizon_wait`; CZ-Q18 (a)'s `sysio.wal_roll`; and DJ-S3's

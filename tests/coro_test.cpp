@@ -13,6 +13,8 @@
 #include "kds/sched/io_backend.hpp"
 #include "kds/sched/scheduler.hpp"
 
+#include "coro_wait_for.hpp"
+
 // C++20 stackless coroutines as the task representation (docs/spec/sched.md §3,
 // settled 2026-08-05).
 //

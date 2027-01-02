@@ -1510,13 +1510,11 @@ re-read sixteen**; the others are as true as the commit each names.
   its depth have two writers: `Catalog::SetPatternWaystone` (`WAYSTONE ON`,
   which roots only a row with no directory, under page 9's hold) and
   `Catalog::RenewPatternDirectories` (the mount). Neither replaces a root a
-  run is recording into. `GrowPatternDirectory` has no caller outside
-  `tests/waystone_dir_test.cpp`, so every directory is depth 1 and a
-  colliding instance displaces. Handing either writer a deepened root would
+  run is recording into. No function deepens a directory, so every one is
+  depth 1 and a colliding instance displaces. Handing either writer a deepened root would
   leave the row at the old root and depth: a miss for every key, not an
   error. So a deepening needs a replace under page 9's hold and a move of the
-  schema word. Not live; `waystone_dir.hpp` carries the trap. Restated on
-  `cf-waystone-premise` at `46c632aa`. Owner:
+  schema word. Not live. Restated on `g072-a3` at `623fe4cc8`. Owner:
   `docs/spec/waystone-concpets.md` §5.
 
 - **KG-046. A Cabin builds rarely on a busy instance, and that is the price of one

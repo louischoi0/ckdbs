@@ -26,7 +26,7 @@
 // An `arg_hash` is a 64-bit hash with no order, no density and no ceiling
 // (the tuple-key-keyed radix directory it replaced had all three), so:
 //
-//   1. **No key is ever out of range.** A depth-d walk consumes the low
+//   **No key is ever out of range.** A depth-d walk consumes the low
 //      11*d bits and ignores the rest, so every hash addresses something.
 //      Two hashes agreeing on those bits land on the same slot - a
 //      collision, resolved by the waystone's own header (WaystonePageHolds
@@ -34,29 +34,6 @@
 //      somebody else's trail. What to do about repeated collisions - chain,
 //      displace, or drop - is `[OPEN]` (spec §9) and is deliberately not
 //      decided here: this layer resolves an address and nothing else.
-//
-//   2. **Growth cools the directory; it does not preserve it.** See below.
-//
-// ---- What GrowPatternDirectory really costs ------------------------------
-//
-// Growth relinks the root, per spec §5: a new root whose slot 0 points at
-// the old one, O(1), nothing rewritten. **That does not preserve a hash's
-// mapping**, and no O(1) growth can: after growing to depth d+1 an
-// instance is still reachable only if bits [11d, 11d+11) of its `arg_hash`
-// are zero, which is 1 in 2048 of them.
-//
-// So a growth is, in practice, a cache flush. That is *safe* and not a
-// correctness question - invariant 8, deleting waystones wholesale may
-// cost performance and must never change a result - and it is
-// self-healing: the next execution of an instance re-records its trail at
-// the new address. The old pages are not leaked either; they stay
-// reachable under slot 0, and a colliding lookup that reaches one gets a
-// header mismatch and a miss, after which recording overwrites it.
-//
-// The consequence for the caller is that growth is a *rare* operation to
-// be paid for by capacity, not a routine one: each level multiplies the
-// addressable instances by 2048, so a directory should be created at the
-// depth its pattern needs and grown only when it is genuinely full.
 //
 // ---- Interior pages are headerless ---------------------------------------
 //
@@ -151,7 +128,7 @@ Status ReformatDirPage(storage::PageStore& store, PageId page_id);
 // replay path it is the ordinary case for an instance nobody has recorded.
 //
 // **A returned page id is an address, not an answer.** It may hold a
-// foreign instance's trail (a collision, or the cold half of a growth) or
+// foreign instance's trail (a collision) or
 // nothing at all, and every caller must run WaystonePageHolds() on it
 // before reading a single entry.
 //
@@ -174,29 +151,5 @@ StatusOr<PageId> LookupWaystonePage(storage::PageStore& store, PageId root, int 
 // function reports where; it never displaces.
 StatusOr<PageId> LookupOrCreateWaystonePage(storage::PageStore& store, PageId root, int depth,
                                             const InstanceKey& key);
-
-// Deepens a directory by one level: allocates a new root whose slot 0
-// points at `root`, and returns it. The caller raises its stored depth by
-// one at the same time - the two are one fact, which is why every writer
-// of a pattern row writes them together.
-//
-// **Nothing calls this, and the day something does it owes a third
-// writer** (CF-S1b). The pair's two writers are `WAYSTONE ON`
-// (`Catalog::SetPatternWaystone`, which roots only a row with no
-// directory, under page 9's hold) and the mount's renewal
-// (`Catalog::RenewPatternDirectories`); neither replaces a root a run is
-// recording into. Handing either a deepened root would leave the row at
-// the old one and the old depth while this function has already built the
-// new level - a lookup then walks the wrong number of levels, which is a
-// miss for every key rather than an error. Deepening needs a replace under
-// the same hold and a move of the schema word.
-//
-// Read the growth note in this file's header before calling: the prior
-// contents survive only for the 1-in-2048 of keys whose new top digit is
-// zero, and everything else is cooled, not corrupted.
-//
-// Fails with OutOfRange at kMaxPatternDirDepth, which already addresses
-// every bit of the key.
-StatusOr<PageId> GrowPatternDirectory(storage::PageStore& store, PageId root, int depth);
 
 }  // namespace kds::stats

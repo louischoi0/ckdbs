@@ -306,18 +306,15 @@ TEST_F(DeStoreTest, AFullPoolUnderTheArmIsThePoolsRefusalNotANote) {
 class CountingWakes final : public sched::WakeRegistry {
 public:
     void Register(std::uint32_t, std::atomic<std::uint8_t>*, const sched::Waker*) override {}
-    void Kick(std::uint32_t) const noexcept override { kicks_.fetch_add(1); }
-    void Wake(std::uint32_t core) const noexcept override {
+    void Kick(std::uint32_t core) const noexcept override {
         last_core_.store(core);
-        wakes_.fetch_add(1);
+        kicks_.fetch_add(1);
     }
     std::uint64_t kicks() const noexcept override { return kicks_.load(); }
-    std::uint64_t wakes() const noexcept { return wakes_.load(); }
     std::uint32_t last_core() const noexcept { return last_core_.load(); }
 
 private:
     mutable std::atomic<std::uint64_t> kicks_{0};
-    mutable std::atomic<std::uint64_t> wakes_{0};
     mutable std::atomic<std::uint32_t> last_core_{~0U};
 };
 
@@ -331,10 +328,11 @@ bool Within(std::chrono::milliseconds limit, Pred pred) {
     return true;
 }
 
-TEST(DeThreadDiskQueueTest, AWakeIsWrittenToAReactorTheFlagCallsAwake) {
-    // DE-Q14: `Kick` writes only to a reactor whose idle word says it is
-    // blocking, leaving any other the pending bit (EN-S1). `Wake` writes
-    // whatever the word says.
+TEST(DeThreadDiskQueueTest, AReadDoneForABusyReactorWritesNoEventfd) {
+    // The reader kicks (EN-S1): a reactor whose idle word does not say it is
+    // blocking is left the pending bit, and no eventfd is written.
+    auto made = MemoryPageDevice::Create(/*extent_pages=*/8, /*initial_pages=*/8);
+    ASSERT_TRUE(made.ok());
     auto backend = sched::EpollIoBackend::Create();
     ASSERT_TRUE(backend.ok()) << backend.status().message();
     sched::SystemClock clock;
@@ -342,13 +340,14 @@ TEST(DeThreadDiskQueueTest, AWakeIsWrittenToAReactorTheFlagCallsAwake) {
     sched::Scheduler scheduler(clock, backend.value());
     ASSERT_TRUE(scheduler.AttachWakerTable(&table, /*core_id=*/0, /*publish_load=*/false).ok());
 
-    table.Kick(0);
-    EXPECT_EQ(table.kicks(), 0u) << "nothing runs this reactor: its flag was never raised";
-    table.Wake(0);
-    EXPECT_EQ(table.kicks(), 1u) << "the unconditional wake was skipped";
-    EXPECT_EQ(scheduler.wakes_received(), 1u);
-    table.Wake(7);  // outside the table: nothing, and no crash
-    EXPECT_EQ(table.kicks(), 1u);
+    ThreadDiskQueue reader(*made.value());
+    reader.Start(1, &table);
+    const sched::DiskQueue::Ticket ticket = reader.SubmitWarm(6, /*core=*/0);
+    ASSERT_TRUE(Within(std::chrono::seconds(10), [&] { return ticket.done(); }));
+    reader.Stop();  // the thread's kick has returned
+    EXPECT_EQ(table.kicks(), 0u) << "a reactor that is not blocking was written to";
+    EXPECT_EQ(table.kicks_skipped(), 1u);
+    EXPECT_EQ(scheduler.wakes_received(), 0u);
 }
 
 TEST(DeThreadDiskQueueTest, WithNoThreadTheReadIsMadeAtTheRequest) {
@@ -380,9 +379,8 @@ TEST(DeThreadDiskQueueTest, AThreadReadsThePageMarksTheTicketAndWakesTheAskersCo
 
     const sched::DiskQueue::Ticket ticket = reader.SubmitWarm(6, /*core=*/3);
     ASSERT_TRUE(Within(std::chrono::seconds(10), [&] { return ticket.done(); }));
-    ASSERT_TRUE(Within(std::chrono::seconds(10), [&] { return wakes.wakes() == 1; }));
+    ASSERT_TRUE(Within(std::chrono::seconds(10), [&] { return wakes.kicks() == 1; }));
     EXPECT_EQ(wakes.last_core(), 3u);
-    EXPECT_EQ(wakes.kicks(), 0u) << "the wake is the unconditional one (DE-Q14)";
     EXPECT_EQ(reader.completed(), 1u);
     std::array<std::byte, kPageSize> out{};
     bool would_wait = true;
@@ -447,7 +445,7 @@ std::vector<PageId> CompletionOrder(std::uint64_t seed, PageId n) {
     for (const auto& t : tickets) EXPECT_TRUE(t.done());
     EXPECT_EQ(queue.submitted(), n);
     EXPECT_EQ(queue.completed(), n);
-    EXPECT_EQ(wakes.wakes(), n);
+    EXPECT_EQ(wakes.kicks(), n);
     return order;
 }
 

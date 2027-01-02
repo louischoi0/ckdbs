@@ -213,15 +213,6 @@ std::uint64_t CabinStore::use_dropped() const noexcept {
     return total;
 }
 
-std::size_t CabinStore::observed_value_count() const {
-    std::size_t n = 0;
-    for (const Partition& part : partitions_) {
-        LatchGuard hold(Armed(part.latch));
-        n += part.observed.size();
-    }
-    return n;
-}
-
 std::uint8_t CabinStore::Observe(const CabinKey& key) {
     bool cleared = false;
     std::uint8_t count = 0;

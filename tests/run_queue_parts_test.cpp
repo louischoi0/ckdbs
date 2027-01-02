@@ -13,6 +13,8 @@
 #include "sim/instance.hpp"
 #include "view_text.hpp"
 
+#include "coro_wait_for.hpp"
+
 // FZ-S1 (`instructions/v3.6.0/workorder-fz-run-queue-wait.md` FZ-Q1 to
 // FZ-Q3): `sched.run_queue` cut at its cause - a submission's first poll, a
 // yield's resume - a parked task's wait inside the round that resumes it, a

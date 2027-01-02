@@ -20,6 +20,8 @@
 #include "kds/sched/waker.hpp"
 #include "kds/sched/waker_table.hpp"
 
+#include "coro_wait_for.hpp"
+
 // Phase-2 timers, driven off a ManualClock so "an interval elapsed" is a
 // statement about the injected clock and never about wall time (rules.md
 // section 4). The reactor's whole periodic-work story - the checkpoint

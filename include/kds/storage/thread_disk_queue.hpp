@@ -42,10 +42,9 @@
 // where it is made and its ticket is done on return, so every caller has
 // one shape (DE-Q12).
 //
-// **The wake is written whatever the destination's word says**
-// (`WakeRegistry::Wake`, DE-Q14): chosen while a kick could be lost for one
-// idle block, twenty times a read; EN-S1 closed that window, and the write
-// stays. It names the submitter's core and no other (R2).
+// **The wake is a kick** (`WakeRegistry::Kick`), after the ticket is marked
+// done: a busy reactor is left the pending bit and no eventfd write. It names
+// the submitter's core and no other (R2).
 //
 // **A hint waits behind every statement's read** (IO-AE-001 R10): it has a
 // queue of its own, taken from only with the statements' empty, and one

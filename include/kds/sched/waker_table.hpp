@@ -94,14 +94,6 @@ public:
     // it wants seen; this ends the destination's idle block if it is in one.
     virtual void Kick(std::uint32_t core) const noexcept = 0;
 
-    // **A wake written whatever the destination's word says** (DE-Q14).
-    // Built while `Kick` could be skipped for one idle block, for the page
-    // reader (`storage/thread_disk_queue.hpp`), whose waiter's whole wait is a
-    // fraction of a block; since EN-S1 `Kick` loses nothing and this costs
-    // that path one eventfd write a call where `Kick` would have written
-    // none to a busy core. A registry with no stronger wake than `Kick`
-    // answers with `Kick`.
-    virtual void Wake(std::uint32_t core) const noexcept { Kick(core); }
     // Kicks actually written - what `Scheduler::wakes_sent()` reports.
     virtual std::uint64_t kicks() const noexcept = 0;
 };
@@ -142,16 +134,6 @@ public:
             skipped_.fetch_add(1, std::memory_order_relaxed);
             return;
         }
-        entry.waker->Wake();
-        kicks_.fetch_add(1, std::memory_order_relaxed);
-    }
-
-    // The idle word is not read (`WakeRegistry::Wake`): a write, always. Counted
-    // with the kicks, so `sched_wakes_sent` still equals what was written.
-    void Wake(std::uint32_t core) const noexcept override {
-        if (core >= entries_.size()) return;
-        const Entry& entry = entries_[core];
-        if (entry.waker == nullptr) return;
         entry.waker->Wake();
         kicks_.fetch_add(1, std::memory_order_relaxed);
     }

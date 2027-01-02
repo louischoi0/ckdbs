@@ -95,7 +95,7 @@ void ThreadDiskQueue::Run() {
         completed_.fetch_add(1, std::memory_order_relaxed);
         // Published, then woken (AR0-6-R1): the asker's reactor reads `done`.
         Finish(*request);
-        if (wake_ != nullptr) wake_->Wake(request->core);
+        if (wake_ != nullptr) wake_->Kick(request->core);
         if (request->hint) {
             std::lock_guard lock(mu_);
             --hints_running_;

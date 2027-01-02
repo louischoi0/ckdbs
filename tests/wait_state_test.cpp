@@ -6,6 +6,8 @@
 #include "kds/sched/coro.hpp"
 #include "kds/sched/wait_state.hpp"
 
+#include "coro_wait_for.hpp"
+
 // CJ's WE02 (`instructions/v3.4.0/workorder-cj-wait-events-ash.md` §2.1-§2.5):
 // a task's state transitions and the elapsed times they book, on a logical
 // clock. `CoroTask::Poll` is driven by hand, as `coro_test.cpp` does.

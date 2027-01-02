@@ -11,7 +11,7 @@
 // and the ring is memory only, so no version word exists (WD8).
 //
 // `state`'s low two bits are the task state and bit 7 marks a background task;
-// `flags` carries `kAshLate`, `kAshCrossCore` and `kAshArgHashValid`.
+// `flags` carries `kAshLate` and `kAshArgHashValid`; 0x02 is unused.
 
 namespace kds::stats {
 
@@ -46,7 +46,6 @@ static_assert(ash_off::kFingerprint == ash_off::kFlags + 1 && ash_off::kStepId =
 inline constexpr std::uint8_t kAshStateMask = 0x03;
 inline constexpr std::uint8_t kAshBackground = 0x80;
 inline constexpr std::uint8_t kAshLate = 0x01;
-inline constexpr std::uint8_t kAshCrossCore = 0x02;
 inline constexpr std::uint8_t kAshArgHashValid = 0x04;
 
 struct AshRecord {

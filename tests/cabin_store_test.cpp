@@ -448,7 +448,7 @@ TEST(CabinStoreTest, ADropDuringABuildRefusesTheCommitAndEndsItsMark) {
     EXPECT_FALSE(store.Commit(key, {EntryFor(1)}, /*banked_lsn=*/0))
         << "a set without row 77 was banked, and a statement compiled before the drop reads it";
     EXPECT_FALSE(store.Find(key, stats::CabinStore::kAnySnapshot).valid());
-    EXPECT_EQ(store.observed_value_count(), 0u);
+    EXPECT_EQ(store.InfoFor(1).values, 0u);
 
     // The mark outlived the drop and not its walk: ended by the refused
     // commit here, and by a cancel below.

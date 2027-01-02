@@ -271,82 +271,6 @@ TEST_F(WaystoneDirTest, APatternIdMismatchIsAMissToo) {
     EXPECT_FALSE(WaystonePageHolds(bytes.value().bytes(), {kPatternId + 1, kArgHash}));
 }
 
-// ---- Growth ---------------------------------------------------------------
-
-TEST_F(WaystoneDirTest, GrowthRelinksTheOldRootUnderSlotZero) {
-    const PageId root = MakeRoot();
-
-    auto grown = GrowPatternDirectory(store_, root, 1);
-    ASSERT_TRUE(grown.ok()) << grown.status().message();
-    EXPECT_NE(grown.value(), root);
-    EXPECT_EQ(ChildOf(store_, grown.value(), 0), root);
-    EXPECT_EQ(ChildOf(store_, grown.value(), 1), kEmptyDirSlot);
-
-    // O(1): one new page, nothing rewritten.
-    EXPECT_EQ(store_.page_count(), 2u);
-}
-
-TEST_F(WaystoneDirTest, GrowthPreservesTheMappingsWhoseNewTopDigitIsZero) {
-    const PageId root = MakeRoot();
-
-    // At depth 1 this key's whole address is its low digit; its bits
-    // [11, 22) are zero, so the new root reaches it through slot 0.
-    constexpr std::uint64_t kSurvives = 300ull;
-    ASSERT_EQ(DirIndexAt(kSurvives, 2, 0), 0u);
-
-    auto created = LookupOrCreateWaystonePage(store_, root, 1, Key(kSurvives));
-    ASSERT_TRUE(created.ok()) << created.status().message();
-    FormatAs(store_, created.value(), kSurvives);
-
-    auto grown = GrowPatternDirectory(store_, root, 1);
-    ASSERT_TRUE(grown.ok()) << grown.status().message();
-
-    auto found = LookupWaystonePage(store_, grown.value(), 2, Key(kSurvives));
-    ASSERT_TRUE(found.ok()) << found.status().message();
-    EXPECT_EQ(found.value(), created.value());
-    EXPECT_TRUE(PageHolds(store_, found.value(), kSurvives));
-}
-
-TEST_F(WaystoneDirTest, GrowthCoolsEveryOtherInstanceWithoutCorruptingOne) {
-    const PageId root = MakeRoot();
-
-    // The honest half of the previous test. A hash has no reason to carry
-    // zeros in the digit a new level consumes, so 2047 of every 2048
-    // instances become unreachable at their old address when the directory
-    // deepens. That is a cache flush, not a correctness event (invariant
-    // 8), and the next execution re-records the trail.
-    constexpr std::uint64_t kCooled = (5ull << kDirFanoutBits) | 300ull;
-    ASSERT_NE(DirIndexAt(kCooled, 2, 0), 0u);
-
-    auto created = LookupOrCreateWaystonePage(store_, root, 1, Key(kCooled));
-    ASSERT_TRUE(created.ok()) << created.status().message();
-    FormatAs(store_, created.value(), kCooled);
-
-    auto grown = GrowPatternDirectory(store_, root, 1);
-    ASSERT_TRUE(grown.ok()) << grown.status().message();
-
-    auto found = LookupWaystonePage(store_, grown.value(), 2, Key(kCooled));
-    ASSERT_TRUE(found.ok()) << found.status().message();
-    EXPECT_EQ(found.value(), kInvalidPageId);
-
-    // Not leaked, either: the old subtree still hangs off slot 0, so the
-    // page is reachable by whichever key now addresses it - and that key
-    // gets a header mismatch, the same miss a collision gets.
-    constexpr std::uint64_t kNowAddressesIt = 300ull;
-    auto other = LookupWaystonePage(store_, grown.value(), 2, Key(kNowAddressesIt));
-    ASSERT_TRUE(other.ok()) << other.status().message();
-    EXPECT_EQ(other.value(), created.value());
-    EXPECT_FALSE(PageHolds(store_, other.value(), kNowAddressesIt));
-}
-
-TEST_F(WaystoneDirTest, GrowthStopsAtTheDepthThatAddressesTheWholeKey) {
-    const PageId root = MakeRoot();
-
-    auto refused = GrowPatternDirectory(store_, root, kMaxPatternDirDepth);
-    EXPECT_FALSE(refused.ok());
-    EXPECT_EQ(refused.status().code(), StatusCode::kOutOfRange);
-}
-
 // ---- Depth validation -----------------------------------------------------
 
 TEST_F(WaystoneDirTest, ADepthOutsideTheLegalRangeIsRefusedByEveryEntryPoint) {
@@ -360,10 +284,6 @@ TEST_F(WaystoneDirTest, ADepthOutsideTheLegalRangeIsRefusedByEveryEntryPoint) {
         auto created = LookupOrCreateWaystonePage(store_, root, depth, Key(1));
         EXPECT_FALSE(created.ok()) << "depth " << depth;
         EXPECT_EQ(created.status().code(), StatusCode::kInvalidArgument);
-
-        auto grown = GrowPatternDirectory(store_, root, depth);
-        EXPECT_FALSE(grown.ok()) << "depth " << depth;
-        EXPECT_EQ(grown.status().code(), StatusCode::kInvalidArgument);
     }
 }
 

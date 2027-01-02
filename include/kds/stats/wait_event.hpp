@@ -169,14 +169,6 @@ constexpr const WaitEventDef& Def(WaitEvent e) noexcept {
     return kWaitEvents[static_cast<std::size_t>(e)];
 }
 
-// The event named `name`, or `kCount` when none is.
-constexpr WaitEvent FindWaitEvent(std::string_view name) noexcept {
-    for (const WaitEventDef& d : kWaitEvents) {
-        if (d.name == name) return d.id;
-    }
-    return WaitEvent::kCount;
-}
-
 namespace detail {
 
 constexpr bool RegistryIsIndexed() {

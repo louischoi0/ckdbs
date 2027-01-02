@@ -573,7 +573,6 @@ public:
     // Probes whose Cabin a core's part could not take, over every core.
     std::uint64_t use_dropped() const noexcept;
     CabinInfo InfoFor(std::uint64_t cabin_id) const;
-    std::size_t observed_value_count() const;
 
     // The cabin optimizer's two worklists (workplan PHY04), sorted for
     // deterministic builds. `SightedUnobservedOf` is EXTEND's seed - the

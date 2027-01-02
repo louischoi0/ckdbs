@@ -175,10 +175,8 @@ wraps a real table, logs `(tick, dst)` per kick and forwards at
 `tick + delay(seed, dst, tick)`, where the tick is a counter the rig
 advances and never wall time. A kicker wakes **only a destination that is
 actually blocking**, because an eventfd write is a syscall on the kicker's
-critical path and a busy destination is never asleep. **One caller writes
-whatever the word says**: the page reader's thread ends each read with
-`WakeRegistry::Wake` (DE-Q14), chosen while a kick could still be lost for
-one idle block; it is counted with the kicks.
+critical path and a busy destination is never asleep. The page reader's
+thread ends each read with the same kick.
 
 **The handshake is one word** (EN-S1, `sched/waker_table.hpp`). The
 reactor's idle word holds two bits, sleeping and pending. A kick
