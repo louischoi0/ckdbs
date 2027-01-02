@@ -1618,7 +1618,9 @@ never waiting, always a sink - is said of a `SELECT` without the clause.
 > mode, `S`, `U` or `X` - an atomic array beside the
 > partitions, which is what lets a writer ask "is any fence over this
 > relation" without scanning. An entry's holders and waiters are vectors
-> and are read under the latch.
+> and are read under the latch. A partition finds an entry by its key's
+> bucket, so a bulk transaction's thousands of units lengthen no other
+> session's ask or release; only a fence's scan reads every entry.
 >
 > **The order.** A partition latch is taken with **no park under a page
 > latch** — AR2-R2's intent, *"so a lock wait, which may park, can never

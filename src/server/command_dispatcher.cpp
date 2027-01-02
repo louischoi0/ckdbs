@@ -12887,8 +12887,7 @@ StatusOr<bool> CommandDispatcher::TupleKeyPlaced(const catalog::TableAccess& ta,
     // Whether this door's `X` is already held - by mode, since CP-S2b: a
     // transaction that updated `id` holds `U` on it, which does not cover
     // `X`, so the door adds an `X` record and must give back exactly that.
-    const bool held_before = scope.txn != nullptr &&
-                             scope.txn->borrows().HoldsCovering(unit, txn::LockMode::kExclusive);
+    const std::size_t borrows_before = scope.txn != nullptr ? scope.txn->borrows().size() : 0;
     if (std::optional<Status> held =
             BorrowOrWait(scope, unit, RepeatableReadWait::kCapable, txn::LockMode::kExclusive,
                          [&]() { return NamedKeyVerdict(ta, id, byte, scope.txn); })) {
@@ -12902,14 +12901,14 @@ StatusOr<bool> CommandDispatcher::TupleKeyPlaced(const catalog::TableAccess& ta,
     // reach the placement (which answers it as a plain INSERT is answered),
     // never be skipped as though its rollback could not free the key.
     if (NamedKeyVerdict(ta, id, byte, scope.txn).ok()) return false;
-    if (!held_before && locks_ != nullptr && scope.txn != nullptr) {
+    if (locks_ != nullptr && scope.txn != nullptr &&
+        scope.txn->borrows().size() > borrows_before &&
+        scope.txn->borrows().NewestIs(unit, txn::LockMode::kExclusive)) {
         // The door's `X` and nothing else: a `U` (this transaction's own
         // `UPDATE` of the key) or an `S` (a child's reference to it) on the
         // same key is held to the decide.
-        locks_->ReleaseIf(scope.txn->id(), scope.txn->borrows(),
-                          [&](const txn::LockHoldings::Held& h) {
-                              return h.key == unit && h.mode == txn::LockMode::kExclusive;
-                          });
+        locks_->ReleaseOne(scope.txn->id(), unit, txn::LockMode::kExclusive,
+                           scope.txn->borrows());
     }
     return true;
 }
@@ -13610,10 +13609,8 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // or `S` this transaction holds on the key stays to the decide.
     const auto give_back = [&](const txn::LockKey& unit, bool held_before) {
         if (held_before || locks_ == nullptr || scope.txn == nullptr) return;
-        locks_->ReleaseIf(scope.txn->id(), scope.txn->borrows(),
-                          [&](const txn::LockHoldings::Held& h) {
-                              return h.key == unit && h.mode == txn::LockMode::kExclusive;
-                          });
+        locks_->ReleaseOne(scope.txn->id(), unit, txn::LockMode::kExclusive,
+                           scope.txn->borrows());
     };
 
     // ---- The no-refuse window (BE-Q11) -----------------------------------
@@ -13749,14 +13746,17 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
             }
             return verdict;
         };
-        const bool held_before =
-            scope.txn != nullptr &&
-            scope.txn->borrows().HoldsCovering(key_unit, txn::LockMode::kExclusive);
+        const std::size_t borrows_before =
+            scope.txn != nullptr ? scope.txn->borrows().size() : 0;
         if (std::optional<Status> held =
                 BorrowOrWait(scope, key_unit, RepeatableReadWait::kCapable,
                              txn::LockMode::kExclusive, refuse_if_never_admissible)) {
             return *held;
         }
+        // Covered by a hold this transaction had, or added by the ask.
+        const bool held_before =
+            scope.txn == nullptr || scope.txn->borrows().size() == borrows_before ||
+            !scope.txn->borrows().NewestIs(key_unit, txn::LockMode::kExclusive);
         row_id = supplied_id;
         if (Status s = encode(); !s.ok()) {
             give_back(key_unit, held_before);
@@ -22699,10 +22699,13 @@ std::optional<Status> CommandDispatcher::BorrowOrWait(const WriteScope& scope,
 }
 
 void CommandDispatcher::UniqueKeyHolds::Release() {
-    if (!units_.empty() && locks_ != nullptr && txn_ != nullptr) {
-        locks_->ReleaseIf(txn_->id(), txn_->borrows(), [&](const txn::LockHoldings::Held& h) {
-            return std::find(units_.begin(), units_.end(), h.key) != units_.end();
-        });
+    if (locks_ != nullptr && txn_ != nullptr) {
+        // One by one and newest first: the row's units are the ledger's
+        // newest records, where `ReleaseOne` begins, and the records before
+        // them are every row the transaction has written.
+        for (auto unit = units_.rbegin(); unit != units_.rend(); ++unit) {
+            locks_->ReleaseOne(txn_->id(), *unit, txn::LockMode::kExclusive, txn_->borrows());
+        }
     }
     units_.clear();
 }

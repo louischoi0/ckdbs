@@ -98,11 +98,13 @@ StatusOr<std::unique_ptr<LockTable>> LockTable::Create(std::uint32_t core_count,
     return std::unique_ptr<LockTable>(new LockTable(core_count, max_locks_per_txn));
 }
 
+std::uint64_t LockTable::HashOf(const LockKey& key) noexcept {
+    return Mix(key.rel_oid * 0x100000001B3ULL) ^
+           Mix(static_cast<std::uint64_t>(key.unit) * 0xD6E8FEB86659FD93ULL) ^ Mix(key.lo);
+}
+
 std::size_t LockTable::PartitionOf(const LockKey& key) const noexcept {
-    const std::uint64_t h =
-        Mix(key.rel_oid * 0x100000001B3ULL) ^
-        Mix(static_cast<std::uint64_t>(key.unit) * 0xD6E8FEB86659FD93ULL) ^ Mix(key.lo);
-    return static_cast<std::size_t>(h % partitions_.size());
+    return static_cast<std::size_t>(HashOf(key) % partitions_.size());
 }
 
 LockTable::Partition& LockTable::PartitionFor(const LockKey& key) noexcept {
@@ -125,20 +127,46 @@ const std::atomic<std::uint64_t>& LockTable::FenceCounterFor(catalog::Oid rel) c
     return fence_counters_[static_cast<std::size_t>(Mix(rel) % fence_counters_.size())];
 }
 
-LockTable::Entry* LockTable::FindEntry(Partition& part, const LockKey& key) noexcept {
-    for (Entry& e : part.entries) {
-        if (e.key == key) return &e;
+const LockTable::Entry* LockTable::FindEntry(const Partition& part, const LockKey& key) noexcept {
+    for (std::uint32_t i = part.BucketOf(HashOf(key)); i != kNoEntry; i = part.entries[i].next) {
+        if (part.entries[i].key == key) return &part.entries[i];
     }
     return nullptr;
+}
+
+LockTable::Entry* LockTable::AddEntry(Partition& part, const LockKey& key) {
+    if (part.entries.size() == part.buckets.size()) {
+        part.buckets.assign(part.buckets.size() * 2, kNoEntry);
+        for (std::uint32_t i = 0; i < part.entries.size(); ++i) {
+            part.entries[i].next = std::exchange(part.BucketOf(part.entries[i].hash), i);
+        }
+    }
+    const std::uint64_t hash = HashOf(key);
+    const auto at = static_cast<std::uint32_t>(part.entries.size());
+    part.entries.push_back(Entry{key, {}, {}, hash, part.BucketOf(hash)});
+    part.BucketOf(hash) = at;
+    return &part.entries.back();
 }
 
 void LockTable::EraseIfIdle(Partition& part, Entry* e) {
     // An entry nobody holds and nobody waits on is erased, so the table
     // measures live borrows rather than every key ever touched - and
     // `EntryCount`/`WaiterCount`, AO-R3's probe gate, return to zero.
-    if (e->holders.empty() && e->waiters.empty()) {
-        part.entries.erase(part.entries.begin() + (e - part.entries.data()));
+    if (!e->holders.empty() || !e->waiters.empty()) return;
+    // The link that names entry `i`: its bucket's, or the entry's before it.
+    const auto link_to = [&part](std::uint32_t i) {
+        std::uint32_t* link = &part.BucketOf(part.entries[i].hash);
+        while (*link != i) link = &part.entries[*link].next;
+        return link;
+    };
+    const auto hole = static_cast<std::uint32_t>(e - part.entries.data());
+    const auto last = static_cast<std::uint32_t>(part.entries.size() - 1);
+    *link_to(hole) = e->next;
+    if (hole != last) {
+        *link_to(last) = hole;
+        *e = std::move(part.entries[last]);
     }
+    part.entries.pop_back();
 }
 
 StatusOr<bool> LockTable::TryAcquire(std::uint64_t txn, const LockKey& key, LockMode mode,
@@ -301,10 +329,7 @@ StatusOr<AcquireResult> LockTable::AcquireInner(std::uint64_t txn, const LockKey
             }
         }
 
-        if (entry == nullptr) {
-            part.entries.push_back(Entry{key, {}, {}});
-            entry = &part.entries.back();
-        }
+        if (entry == nullptr) entry = AddEntry(part, key);
         entry->holders.push_back(Tenant{txn, mode, nullptr});
         // Under `kFirst`, a woken waiter of this transaction granted here
         // ends its claim: the others are selected again, against the
@@ -832,23 +857,19 @@ bool LockTable::ConflictingOverlap(const LockKey& fence, LockMode mode, std::uin
 std::size_t LockTable::WaiterCount(const LockKey& key) const {
     const Partition& part = PartitionFor(key);
     LatchGuard guard(part.latch);
-    for (const Entry& e : part.entries) {
-        if (e.key == key) return e.waiters.size();
-    }
-    return 0;
+    const Entry* e = FindEntry(part, key);
+    return e == nullptr ? 0 : e->waiters.size();
 }
 
 std::size_t LockTable::WokenWaiterCount(const LockKey& key) const {
     const Partition& part = PartitionFor(key);
     LatchGuard guard(part.latch);
-    for (const Entry& e : part.entries) {
-        if (!(e.key == key)) continue;
-        return static_cast<std::size_t>(
-            std::count_if(e.waiters.begin(), e.waiters.end(), [](const Tenant& w) {
-                return w.slot != nullptr && LockWaitReady(w.slot);
-            }));
-    }
-    return 0;
+    const Entry* e = FindEntry(part, key);
+    if (e == nullptr) return 0;
+    return static_cast<std::size_t>(
+        std::count_if(e->waiters.begin(), e->waiters.end(), [](const Tenant& w) {
+            return w.slot != nullptr && LockWaitReady(w.slot);
+        }));
 }
 
 std::size_t LockTable::EntryCount() const {
