@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include "kds/stats/cabin_store.hpp"
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/session.hpp"
@@ -67,6 +68,66 @@ protected:
     std::optional<txn::TransactionManager> mgr_;
     std::optional<CommandDispatcher> dispatcher_;
 };
+
+// An UPDATE decodes and maintains only what its SET list reaches, so a relation
+// whose index, Cabin and assertion read different columns has each hook run
+// alone, the other two's columns left undecoded (AUDIT_001 13-2).
+TEST_F(AssertionEnforceTest, AnUpdateReachesOnlyTheHookWhoseColumnItSets) {
+    stats::CabinStore cabins{stats::CabinLimits{}};
+    dispatcher_.emplace(boot_->superblock, boot_->catalog, store_, /*log=*/nullptr,
+                        /*clock=*/nullptr, /*wal=*/nullptr, wal::DurabilityClass::kRelaxed,
+                        exec::Budget(), /*recorder=*/nullptr, /*replay_enabled=*/false,
+                        /*access_statistics=*/true, &cabins, &*mgr_);
+    for (const char* kind : {"BTREE", "HEAP"}) {
+        SCOPED_TRACE(kind);
+        const std::string t = std::string("t_") + kind;
+        const auto ok = [&](const std::string& sql) {
+            const std::string out = Run(sql);
+            ASSERT_NE(out.rfind("ERR", 0), 0u) << sql << ": " << out;
+        };
+        ok("CREATE TABLE " + t + " (id int64, a int64, b int64, g int64, v int64, s varchar(16)) " +
+           kind);
+        ok("INSERT INTO " + t + " VALUES (1, 10, 20, 7, 40, 'x'), (2, 10, 20, 7, 40, 'y'), "
+           "(3, 11, 21, 8, 40, 'z')");
+        ok("CREATE INDEX i_" + t + " ON " + t + " (a)");
+        ok("CREATE CABIN ON " + t + "(b)");
+        ok("CREATE ASSERTION cap_" + t + " ON " + t + " GROUP BY (g) CHECK SUM(v) <= 100");
+        const std::string read = "SELECT id, a, b, g, v, s FROM " + t + " WHERE ";
+        const std::string head = "id,a,b,g,v,s\\n";
+        const std::string row2 = "2,10,20,7,40,y", row3 = "3,11,21,8,40,z";
+        // Both values of the Cabin observed, so a write it must witness shows.
+        EXPECT_EQ(Run(read + "b = 20"), head + "1,10,20,7,40,x\\n" + row2);
+        EXPECT_EQ(Run(read + "b = 21"), head + row3);
+
+        // The index's column alone.
+        EXPECT_EQ(Run("UPDATE " + t + " SET a = 11 WHERE id = 1"), "UPDATED 1");
+        EXPECT_EQ(Run(read + "a = 10"), head + row2);
+        EXPECT_EQ(Run(read + "a = 11"), head + "1,11,20,7,40,x\\n" + row3);
+        EXPECT_EQ(Run(read + "b = 20"), head + "1,11,20,7,40,x\\n" + row2);
+        // The Cabin's alone.
+        EXPECT_EQ(Run("UPDATE " + t + " SET b = 21 WHERE id = 1"), "UPDATED 1");
+        EXPECT_EQ(Run(read + "b = 20"), head + row2);
+        EXPECT_EQ(Run(read + "b = 21"), head + "1,11,21,7,40,x\\n" + row3);
+        EXPECT_EQ(Run(read + "a = 11"), head + "1,11,21,7,40,x\\n" + row3);
+        // The assertion's two, each alone: the sum, then the group.
+        EXPECT_EQ(Run("UPDATE " + t + " SET v = 61 WHERE id = 1").substr(0, 23),
+                  "ERR ASSERTION_VIOLATION");
+        EXPECT_EQ(Run("UPDATE " + t + " SET v = 60 WHERE id = 1"), "UPDATED 1");
+        EXPECT_EQ(Run("UPDATE " + t + " SET g = 7 WHERE id = 3").substr(0, 23),
+                  "ERR ASSERTION_VIOLATION");
+        EXPECT_EQ(Run("UPDATE " + t + " SET g = 9 WHERE id = 1"), "UPDATED 1");
+        EXPECT_EQ(Run("UPDATE " + t + " SET g = 7 WHERE id = 3"), "UPDATED 1");
+        // None of them, over every row; then two of them in one list.
+        EXPECT_EQ(Run("UPDATE " + t + " SET s = 'w'"), "UPDATED 3");
+        EXPECT_EQ(Run("UPDATE " + t + " SET a = 12, v = 10 WHERE id = 2"), "UPDATED 1");
+        EXPECT_EQ(Run(read + "a = 11"), head + "1,11,21,9,60,w\\n3,11,21,7,40,w");
+        EXPECT_EQ(Run(read + "a = 12"), head + "2,12,20,7,10,w");
+        EXPECT_EQ(Run(read + "b = 21"), head + "1,11,21,9,60,w\\n3,11,21,7,40,w");
+        EXPECT_EQ(Run(read + "b = 20"), head + "2,12,20,7,10,w");
+        EXPECT_EQ(Run("UPDATE " + t + " SET g = 7 WHERE id = 1").substr(0, 23),
+                  "ERR ASSERTION_VIOLATION");
+    }
+}
 
 TEST_F(AssertionEnforceTest, AnInsertPastTheBoundIsRefusedAndUnwound) {
     ASSERT_EQ(Run("CREATE ASSERTION cap ON trades GROUP BY (account) CHECK COUNT(*) <= 2")

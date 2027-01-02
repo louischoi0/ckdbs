@@ -3625,6 +3625,13 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   and the process aborts, naming the count. Nine joined by key aborted too before that order, and do not now: a descent's page is given back.
   A release build checks nothing and answers both. Curing it is a `PinAllowance` per walking step past the first.
   The script is `AUDIT/AUDIT_001_20270102_1143/repro/r_pins.py`.
+- **KG-562. `BsHistory.AHistoryCutByACrashRecoversEveryAcknowledgedAppend` fails now and then** (label `bs-nightly`; found with goal run
+  G1798881152072, verified on `goal-1798881152065-r1` at `59e8d0a52`). Every failure read is the cell's own guard "too few commits to say
+  anything" (`committed > all / 4`) on a `REPEATABLE READ` history, 36 of 148 for one; none is a lost append or an anomaly. Under `strict`
+  the rows stay locked over a real sync, so a cut history commits near 0.31 of its transactions where an uncut one commits near 0.8, close to
+  the guard's quarter. Eleven rounds a build, interleaved: 1, 1 and 2 failures on three older builds, 5 of 10 on this one; the share over cut
+  histories then read 0.308 against 0.301 to 0.326 on four others, 16 each, so a fall is not shown. `[design]`: a guard on a count, or at a
+  sixth, would still say that the history is not vacuous.
 - **KG-118. What the suite does not cover:**
   - the race BN-S3's review found and the order fixed - an assertion adopted
     on another core between a statement's refused `IS` and its row's `IX` -
