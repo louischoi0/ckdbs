@@ -538,7 +538,8 @@ std::optional<ExprOp> NaryOf(std::string_view name) {
     return std::nullopt;
 }
 
-// The most arguments one call or CASE takes, so a statement cannot make the
+// The most arguments one call or CASE takes (an `IN` list's bound is the
+// tree's, `kMaxExprSize`), so a statement cannot make the
 // parser build a list as wide as its text is long.
 constexpr std::size_t kMaxExprArgs = 128;
 
@@ -5288,11 +5289,10 @@ StatusOr<std::shared_ptr<const Expr>> Parser::ParseExprQueryComparison(
                 auto v = ParseExprOr();
                 if (!v.ok()) return v;
                 args.push_back(std::move(v.value()));
-                if (args.size() > kMaxExprArgs) {
-                    return Status::Unsupported("an IN list of more than " +
-                                               std::to_string(kMaxExprArgs - 1) + " values" +
-                                               At(form.byte_offset));
-                }
+                // The tree's own bound, as the native grammar's list has
+                // (`kMaxExprArgs` is a call's); asked here so the list the
+                // parser holds stays bounded while it is read.
+                if (args.size() > kMaxExprSize) return ExprTooDeep(form.byte_offset);
                 if (lexer_.Peek().type != TokenType::kComma) break;
                 lexer_.Next();
             }

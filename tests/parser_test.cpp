@@ -762,6 +762,23 @@ TEST(ParserTest, ALongSetOperationChainIsReadAndFreed) {
     EXPECT_FALSE(Parser(sql + " UNION").ParseQuery().ok());
 }
 
+// The query grammar's `IN` list is bounded by its tree's size, near the
+// native grammar's 4,096, and refused before what stands past it is read.
+TEST(ParserTest, AQueryGrammarsInListIsBoundedByItsTree) {
+    const auto list = [](int n) {
+        std::string sql = "SELECT DISTINCT a AS x FROM t WHERE a IN (1";
+        for (int i = 1; i < n; ++i) sql += ",1";
+        return sql;
+    };
+    for (const int n : {128, 200, 4000}) {
+        auto query = Parser(list(n) + ")").ParseQuery();
+        EXPECT_TRUE(query.ok()) << n << ": " << query.status().message();
+    }
+    const Status refused = Parser(list(4097) + ", !").ParseQuery().status();
+    EXPECT_EQ(refused.code(), StatusCode::kUnsupported) << refused.message();
+    EXPECT_NE(refused.message().find("4096 nodes"), std::string::npos) << refused.message();
+}
+
 // The cap on a group's conditions is asked as the group is read: what stands
 // past it - here, no value at all - is never reached.
 TEST(ParserTest, AConditionPastTheGroupCapIsRefusedBeforeTheRestIsRead) {
