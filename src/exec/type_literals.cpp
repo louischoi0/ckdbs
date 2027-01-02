@@ -66,10 +66,11 @@ std::int32_t DaysFromCivil(int y, unsigned m, unsigned d) {
 }
 
 // The inverse, for rendering.
-void CivilFromDays(std::int32_t z, int& y, unsigned& m, unsigned& d) {
-    z += 719468;
-    const int era = (z >= 0 ? z : z - 146096) / 146097;
-    const unsigned doe = static_cast<unsigned>(z - era * 146097);
+void CivilFromDays(std::int32_t epoch_day, int& y, unsigned& m, unsigned& d) {
+    // 64 bits: a client's day count near the top of int32 passes it here.
+    const std::int64_t z = std::int64_t{epoch_day} + 719468;
+    const int era = static_cast<int>((z >= 0 ? z : z - 146096) / 146097);
+    const unsigned doe = static_cast<unsigned>(z - std::int64_t{era} * 146097);
     const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
     const int yr = static_cast<int>(yoe) + era * 400;
     const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);

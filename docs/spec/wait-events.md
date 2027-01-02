@@ -369,8 +369,8 @@ each is how the engine behaves, not a plan.
 
 - **Fields no site fills** (KG-257): a record's `trx_id`, `step_id`,
   `origin_session` and cross-core flag are always 0, and `sys.ash` does not
-  show them; `xcore.*`, `res.eviction_retry` and `sysio.writeback` have no
-  booking site; a parameter no site fills reads `not filled yet` above.
+  show them; `xcore.*` and `sysio.writeback` have no booking
+  site; a parameter no site fills reads `not filled yet` above.
 - **An unscoped park** (KG-258) on a core whose wait scopes are not strict
   is counted in `sys.meta`'s `unscoped_parks`, booked to no event, and
   leaves its task WAITING on `cpu.on_cpu`. A strict core (a Debug build's

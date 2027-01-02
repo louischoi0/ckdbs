@@ -4756,7 +4756,7 @@ Verified on `cj-wait-events-ash` at the milestone's close
   low-entropy value can be reversed). *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-257. Records not filled**: `trx_id`, `step_id`, `origin_session` and the
   cross-core flag are always 0 and `sys.ash` does not show them. `xcore.*`,
-  `res.eviction_retry` and `sysio.writeback` have no booking site; several
+  `sysio.writeback` has no booking site; several
   events have unfilled parameters (`docs/spec/wait-events.md` marks each). *(FE-S2 on `wf-fe`: stated as built in `wait-events.md`, "What the events do not cover"; the gap stands.)*
 - **KG-258. An unscoped park** on a core that is not strict is counted
   (`unscoped_parks`), booked to no event, and leaves the task WAITING on

@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include <limits>
 #include <gtest/gtest.h>
 
 // TY01 - the three literal parsers (docs/spec/types.md TY3/TY6/TY7,
@@ -36,6 +37,13 @@ TEST(TypeLiteralsTest, DatesRoundTripThroughTheirRendering) {
         ASSERT_TRUE(day.ok()) << text << ": " << day.status().message();
         EXPECT_EQ(FormatDate(day.value()), text);
     }
+}
+
+TEST(TypeLiteralsTest, ADayCountAtInt32sEndsRendersWithoutWrapping) {
+    // A bound `DATE` parameter is any int32 a client sends, rendered before
+    // its range is judged (AUDIT_001 07-13).
+    EXPECT_EQ(FormatDate(std::numeric_limits<std::int32_t>::max()), "5881580-07-11");
+    EXPECT_FALSE(ParseDateLiteral(FormatDate(std::numeric_limits<std::int32_t>::max())).ok());
 }
 
 TEST(TypeLiteralsTest, TheRangeEdgesAreTheProposedOnes) {
