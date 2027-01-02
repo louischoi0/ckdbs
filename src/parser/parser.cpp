@@ -4209,7 +4209,7 @@ StatusOr<PurgeStmt> Parser::ParsePurge(std::uint32_t head_byte) {
     PurgeStmt stmt;
     // DD: `PURGE INDEX <name>` - an index's dead entries, no window. An
     // index is named by a bare identifier, as `REINDEX INDEX` names one.
-    if (IEquals(lexer_.Peek().text, "INDEX")) {
+    if (IsWord(lexer_.Peek(), "INDEX")) {
         lexer_.Next();
         stmt.index = true;
         stmt.table_byte_offset = lexer_.Peek().byte_offset;

@@ -812,5 +812,17 @@ TEST(ParserTest, AThousandsLongFromListIsCheckedForDuplicatesInTime) {
               std::string::npos)
         << twice.message();
 }
+
+TEST(ParserTest, PurgeIndexIsTheWordsAndNoLiteral) {
+    auto purge = Parse("PURGE index by_k");
+    ASSERT_TRUE(purge.ok()) << purge.status().message();
+    EXPECT_TRUE(std::get<PurgeStmt>(purge.value()).index);
+    for (const char* sql : {"PURGE 'INDEX' by_k", "PURGE $index by_k"}) {
+        const Status refused = Parse(sql).status();
+        EXPECT_EQ(refused.code(), StatusCode::kInvalidArgument) << sql;
+        EXPECT_NE(refused.message().find("(byte 0)"), std::string::npos) << refused.message();
+    }
+}
+
 }  // namespace
 }  // namespace kds::parser
