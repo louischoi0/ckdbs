@@ -18,6 +18,7 @@
 
 #include <gtest/gtest.h>
 
+#include "descriptor_shortage.hpp"
 #include "kds/wal/record.hpp"
 
 // The on-disk half of the LogDevice contract. Every case that is not about
@@ -540,6 +541,25 @@ TEST_F(FileLogDeviceTest, ARollAtTheDescriptorLimitStrandsNoFile) {
         << "the failed roll left a file the device does not hold: " << failed.message();
     EXPECT_TRUE(device->CreateSegment(device->end_segment()).ok())
         << "the next roll, with descriptors free again, is not blocked by a stranded name";
+}
+
+// AUDIT_001 07-1: a roll in a process out of descriptors - a flood of
+// connections nobody authenticated is enough - spends one the device kept,
+// and a retired segment's gives it back, so a log that recycles rolls for as
+// long as the shortage lasts.
+TEST_F(FileLogDeviceTest, ARollSurvivesAProcessOutOfDescriptors) {
+    auto device = OpenDevice();
+    ASSERT_NE(device, nullptr);
+    testing_descriptors::Shortage shortage;
+    for (std::uint64_t s = 0; s < 64; ++s) {
+        const Status rolled = device->CreateSegment(s);
+        ASSERT_TRUE(rolled.ok()) << "segment " << s << ": " << rolled.message();
+        if (s % 4 != 3) continue;
+        ASSERT_TRUE(device->DetachBelow(s).ok());
+        ASSERT_TRUE(device->ReclaimDetached().ok());
+    }
+    shortage.End();
+    EXPECT_EQ(SegmentsOnDisk(dir_), (std::vector<std::uint64_t>{63}));
 }
 
 

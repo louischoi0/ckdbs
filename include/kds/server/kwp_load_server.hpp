@@ -7,6 +7,7 @@
 #include "kds/base/log.hpp"
 #include "kds/base/status.hpp"
 #include "kds/sched/scheduler.hpp"
+#include "kds/server/accept_backoff.hpp"
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/tcp_server.hpp"
 #include "kds/wire/error_registry.hpp"
@@ -128,6 +129,7 @@ private:
     sched::Scheduler* scheduler_ = nullptr;
     CommandDispatcher* dispatcher_ = nullptr;
     Logger* log_ = nullptr;
+    AcceptBackoff accept_backoff_;  // the listener's, cancelled by `Detach`
     std::uint64_t next_load_id_ = 1;
     std::unordered_map<int, Connection> clients_;
 };

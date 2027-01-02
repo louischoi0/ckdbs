@@ -20,6 +20,7 @@
 
 #include <gtest/gtest.h>
 
+#include "descriptor_shortage.hpp"
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/sched/clock.hpp"
 #include "kds/sched/epoll_io_backend.hpp"
@@ -610,6 +611,59 @@ TEST(TcpServerListenTest, ABurstOfConnectsCompletesBeforeAnyIsAccepted) {
     }
     EXPECT_EQ(completed, kBurst) << "the accept queue dropped part of a " << kBurst
                                  << "-connection burst";
+}
+
+// AUDIT_001 07-1: a listener whose accepts fail for want of a descriptor is
+// readable for as long as the shortage lasts. It says so once, leaves the
+// readiness set, and takes the waiting connection when descriptors are back.
+TEST_F(TcpServerTest, AListenerOutOfDescriptorsBacksOffAndComesBack) {
+    constexpr std::uint16_t kPort = 25433;
+    auto listener = TcpServer::Listen(kPort);
+    ASSERT_TRUE(listener.ok()) << listener.status().message();
+    listener.value().set_protocol(Protocol::kText);
+    MemoryLogSink sink;
+    ManualWallClock wall;
+    Logger log(&sink, wall, LogLevel::kWarn);
+    auto epoll = sched::EpollIoBackend::Create();
+    ASSERT_TRUE(epoll.ok()) << epoll.status().message();
+    testing_descriptors::CountingIoBackend backend(epoll.value());
+    std::thread server_thread([&] {
+        sched::Scheduler scheduler(clock_, backend);
+        EXPECT_TRUE(listener.value().Attach(scheduler, *dispatcher_, &log).ok());
+        scheduler.Run();
+        listener.value().Detach();
+    });
+
+    const int held = ConnectToLoopback(kPort);
+    ASSERT_GE(held, 0);
+    EXPECT_EQ(SendAndReceiveLine(held, "PING"), "PONG");
+    const int waiting = ::socket(AF_INET, SOCK_STREAM, 0);  // before the shortage
+    ASSERT_GE(waiting, 0);
+
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = htons(kPort);
+    {
+        testing_descriptors::Shortage shortage;
+        EXPECT_EQ(::connect(waiting, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)), 0);
+        const std::uint64_t before = backend.polls();
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        EXPECT_LT(backend.polls() - before, 200u) << "the reactor spun on its listener";
+        EXPECT_EQ(SendAndReceiveLine(held, "PING"), "PONG") << "a seated session is served";
+    }
+    EXPECT_EQ(SendAndReceiveLine(waiting, "PING"), "PONG") << "the listener was re-armed";
+
+    EXPECT_EQ(SendAndReceiveLine(held, "STOP"), "OK bye");
+    server_thread.join();
+    ::close(held);
+    ::close(waiting);
+    EXPECT_EQ(std::count_if(sink.lines.begin(), sink.lines.end(),
+                            [](const std::string& line) {
+                                return line.find("accept failed") != std::string::npos;
+                            }),
+              1)
+        << sink.lines.size() << " lines";
 }
 
 TEST_F(TcpServerTest, AnAcceptedConnectionCarriesTcpKeepalive) {

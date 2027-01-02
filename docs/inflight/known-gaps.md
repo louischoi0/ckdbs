@@ -5785,7 +5785,11 @@ Verified on `dj-connections-sessions-cursors` at `69d754ae` (DJ-S1). Owned by
   accept's state and at most the 4 KiB pre-auth inbox, and is ended only by
   keepalive once its peer is gone or by `idle_session_timeout_s` where that
   is set; with the key at `0` a live peer that never says hello stays. A
-  descriptor limit is the host's, not the engine's.
+  descriptor limit is the host's, not the engine's. Where such peers reach
+  it, listeners back off and the log rolls on descriptors it kept
+  (`protocol.md` §10, `wal.md` §5.2), but new clients wait and a log that
+  outlasts its sixteen without a reclaim still stops. A cap or a handshake
+  deadline for them is the operator's to choose (AUDIT_001 07-1).
 - **KG-371. A refused session has paid for its handshake**, TLS and SCRAM included:
   the refusal is a KWP frame, given where the handshake ends. DJ-S0 priced a
   plain connect, statement and close at about 68 us of its core.
