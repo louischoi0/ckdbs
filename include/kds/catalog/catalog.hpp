@@ -1216,8 +1216,12 @@ public:
     // them, and dropping them late costs memory and never an answer, because
     // a set nothing consults is inert. Bumps the catalog version.
     //
-    // Fails with NotFound when no row carries `cabin_id`.
-    Status DropCabin(std::uint64_t cabin_id);
+    // Fails with NotFound when no row carries `cabin_id`. **Refuses a row an
+    // open transaction wrote** - a `CREATE TABLE`'s `CABIN` column, a `DROP
+    // TABLE`'s mark - since that transaction's rollback must find it (AUDIT_001
+    // 15-1): `Unsupported` for `own_trx_id`, the asking session's explicit
+    // transaction, `TxnConflict` for any other.
+    Status DropCabin(std::uint64_t cabin_id, std::uint64_t own_trx_id = txn::kNoTrxId);
 
     // Every sys.cabins row, in page order. The inspection surface behind
     // `SHOW CABINS`.

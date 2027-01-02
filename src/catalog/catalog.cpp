@@ -3993,12 +3993,23 @@ Status Catalog::InsertCabinRow(const SysCabinRow& row, std::uint64_t trx_id,
     return Status::OK();
 }
 
-Status Catalog::DropCabin(std::uint64_t cabin_id) {
+Status Catalog::DropCabin(std::uint64_t cabin_id, std::uint64_t own_trx_id) {
     auto acted = ForFirstRow<SysCabinRow>(
         store_, kCatalogPageCabins,
         [&](SysCabinRow& row, heap::PageView& page, PageId page_id, std::uint16_t i,
-            const heap::PageView::Tuple&) -> StatusOr<bool> {
+            const heap::PageView::Tuple& tuple) -> StatusOr<bool> {
         if (row.cabin_id != cabin_id) return false;
+
+        if (txn_ != nullptr && txn_->IsInFlight(tuple.trx_id)) {
+            const std::string what = "cabin " + std::to_string(cabin_id);
+            if (tuple.trx_id == own_trx_id) {
+                return Status::Unsupported(what + " was written by this transaction, and DROP "
+                                           "CABIN is not undone by its rollback - end the "
+                                           "transaction first");
+            }
+            return Status::TxnConflict(what + " is being created or dropped by another open "
+                                       "transaction - retry once it ends");
+        }
 
         // **Retired, not delete-marked**, and this is where the argument
         // lives (catalog.hpp restates it for the two other removers): a

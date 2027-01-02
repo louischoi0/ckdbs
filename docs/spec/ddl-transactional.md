@@ -204,7 +204,13 @@ Built, and what each gets:
 **Not transactional:** `ALTER TABLE`'s renames, `CREATE CABIN` and
 `DROP CABIN`, and assertions.
 Their catalog writes are logged and durable (§7) but not undone by
-`ROLLBACK`. (A foreign key exists only as a `CREATE TABLE ...
+`ROLLBACK`. **`DROP CABIN` therefore takes no row an open transaction
+wrote**, since that transaction's rollback, live or at a mount, must find
+it: one its own session's transaction wrote - a `CREATE TABLE`'s `CABIN`
+column - is refused `Unsupported`, and one another's wrote `TxnConflict`, each
+at the key's byte. The Cabin controller, which finds a Cabin by its id and so
+meets one an open `DROP TABLE` has marked, leaves it for a later tick. (A
+foreign key exists only as a `CREATE TABLE ...
 REFERENCES` clause and is that statement's, above; no statement adds or
 drops one alone.) **The renames still take the relation `X`** (the operator's
 ruling of 2026-10-21, `alter.md` AL4a), under §5f's holder - a transaction

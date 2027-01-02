@@ -8089,7 +8089,7 @@ DispatchOutcome CommandDispatcher::HandleCabin(std::string_view line, Session& s
         return {"ERR expected a CREATE CABIN or DROP CABIN statement", false};
     }
     const auto& stmt = std::get<parser::CabinStmt>(parsed.value());
-    if (stmt.shape == catalog::kCabinShapeColumn) return RunCabinDdl(stmt, session.default_namespace());
+    if (stmt.shape == catalog::kCabinShapeColumn) return RunCabinDdl(stmt, session);
 
     // ---- AQ-S1: an expression or predicate Cabin takes the relation `X` --
     //
@@ -8113,12 +8113,13 @@ DispatchOutcome CommandDispatcher::HandleCabin(std::string_view line, Session& s
                 return Refused(*held);
             }
         }
-        return RunCabinDdl(stmt, session.default_namespace());
+        return RunCabinDdl(stmt, session);
     });
 }
 
 DispatchOutcome CommandDispatcher::RunCabinDdl(const parser::CabinStmt& stmt,
-                                             catalog::Oid default_namespace) {
+                                               const Session& session) {
+    const catalog::Oid default_namespace = session.default_namespace();
     // One handler for both, because the two statements share a parse and a
     // reply shape and differ only in which catalog call they reach - the same
     // reason CabinStmt is one struct (ast.hpp).
@@ -8145,7 +8146,10 @@ DispatchOutcome CommandDispatcher::RunCabinDdl(const parser::CabinStmt& stmt,
             }
         }
         auto cabin_id =
-            exec::DropCabin(catalog_, page_store_, wal_, stmt, default_namespace);
+            exec::DropCabin(catalog_, page_store_, wal_, stmt, default_namespace,
+                            session.in_explicit_txn() && session.transaction() != nullptr
+                                ? session.transaction()->id()
+                                : txn::kNoTrxId);
         if (!cabin_id.ok()) {
             return Refused(cabin_id.status());
         }

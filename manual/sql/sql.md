@@ -1232,6 +1232,8 @@ DROP CABIN ON trades (DATE(ts));
   dropped until the Cabin is.
 - The expression and predicate forms wait for open writes to the relation,
   as `DROP INDEX` does.
+- `DROP CABIN` is refused inside the transaction that created the table with
+  the Cabin; commit it first.
 - **A join on a cabined column.** `ON i.k = o.k` with a Cabin on `i(k)`
   answers each outer row whose key the Cabin has seen from its set. Every
   other outer row is answered from an in-memory copy of the inner table,
