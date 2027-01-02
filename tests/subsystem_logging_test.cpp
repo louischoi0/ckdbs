@@ -13,8 +13,6 @@
 #include "kds/storage/in_memory_page_store.hpp"
 #include "kds/storage/memory_page_device.hpp"
 #include "kds/storage/page_header.hpp"
-#include "kds/storage/page_mgr/page_mgr.hpp"
-#include "kds/wal/durability.hpp"
 
 // What every subsystem owes the log, in one place: the events that change
 // what is on disk are reported, and the failures that have no caller to
@@ -89,122 +87,6 @@ catalog::Schema TwoColumnSchema() {
     amount_col.notnull = false;
     schema.columns.push_back(amount_col);
     return schema;
-}
-
-// A log whose durability point only moves when a test says so.
-class ScriptedWal final : public wal::WalDurability {
-public:
-    wal::Lsn durable_lsn() const noexcept override { return durable_; }
-    Status EnsureDurable(wal::Lsn lsn) override {
-        durable_ = lsn + 1;
-        return Status::OK();
-    }
-    void SetDurable(wal::Lsn lsn) noexcept { durable_ = lsn; }
-
-private:
-    wal::Lsn durable_ = 0;
-};
-
-// ---- Buffer pool: the page-modification journal -------------------------
-
-TEST(SubsystemLoggingTest, DirtyingAPageIsLogged) {
-    storage::InMemoryPageStore backing;
-    storage::BufferPool pool(backing, /*nr_frames=*/4);
-    CapturedLog log;
-    pool.SetLogger(log.get());
-
-    auto frame = pool.AllocNew(7);
-    ASSERT_TRUE(frame.ok()) << frame.status().message();
-    storage::FormatPage(frame.value()->bytes(), PageType::kHeap);
-    frame.value()->MarkDirty(/*record_lsn=*/42);
-    pool.Unpin(*frame.value());
-
-    EXPECT_TRUE(log.Has("buffer", {"alloc", "page=7"}));
-    // The page-modification line carries both LSNs: page_lsn is what the
-    // flush gate waits on, rec_lsn is what a checkpoint's redo start is
-    // computed from, and reading one without the other explains nothing.
-    EXPECT_TRUE(log.Has("page", {"dirty", "page=7", "lsn=42", "rec_lsn=42"}));
-}
-
-TEST(SubsystemLoggingTest, PageEventsAreSilentBelowTraceLevel) {
-    storage::InMemoryPageStore backing;
-    storage::BufferPool pool(backing, /*nr_frames=*/4);
-    CapturedLog log(LogLevel::kInfo);
-    pool.SetLogger(log.get());
-
-    auto frame = pool.AllocNew(7);
-    ASSERT_TRUE(frame.ok()) << frame.status().message();
-    frame.value()->MarkDirty(/*record_lsn=*/42);
-    pool.Unpin(*frame.value());
-
-    // One line per page touch is a journal at Trace and noise at Info.
-    EXPECT_TRUE(log.lines().empty());
-}
-
-TEST(SubsystemLoggingTest, LoggerReachesFramesRegisteredBeforeItWasSet) {
-    storage::InMemoryPageStore backing;
-    storage::BufferPool pool(backing, /*nr_frames=*/4);
-
-    auto frame = pool.AllocNew(3);
-    ASSERT_TRUE(frame.ok()) << frame.status().message();
-
-    CapturedLog log;
-    pool.SetLogger(log.get());  // after the frame is already resident
-    frame.value()->MarkDirty(/*record_lsn=*/9);
-    pool.Unpin(*frame.value());
-
-    EXPECT_TRUE(log.Has("page", {"dirty", "page=3"}));
-}
-
-TEST(SubsystemLoggingTest, GateRefusalIsLoggedAtError) {
-    storage::InMemoryPageStore backing;
-    storage::BufferPool pool(backing, /*nr_frames=*/4);
-    CapturedLog log(LogLevel::kError);
-    pool.SetLogger(log.get());  // no WalDurability injected
-
-    auto frame = pool.AllocNew(5);
-    ASSERT_TRUE(frame.ok()) << frame.status().message();
-    storage::FormatPage(frame.value()->bytes(), PageType::kHeap);
-    frame.value()->MarkDirty(/*record_lsn=*/11);
-    pool.Unpin(*frame.value());
-
-    EXPECT_FALSE(pool.Flush(*frame.value()).ok());
-    // A missing seam is a wiring fault whose Status surfaces far from the
-    // SetWalDurability() call that was never made, so it is an Error even
-    // though nothing was lost.
-    EXPECT_TRUE(log.Has("buffer", {"flush refused", "page 5"}));
-}
-
-TEST(SubsystemLoggingTest, WalWaitAndFlushBatchAreLoggedAtDebug) {
-    storage::InMemoryPageStore backing;
-    storage::BufferPool pool(backing, /*nr_frames=*/4);
-    ScriptedWal wal;
-    pool.SetWalDurability(&wal);
-    CapturedLog log(LogLevel::kDebug);
-    pool.SetLogger(log.get());
-
-    auto frame = pool.AllocNew(6);
-    ASSERT_TRUE(frame.ok()) << frame.status().message();
-    storage::FormatPage(frame.value()->bytes(), PageType::kHeap);
-    frame.value()->MarkDirty(/*record_lsn=*/20);
-    pool.Unpin(*frame.value());
-
-    ASSERT_TRUE(pool.Flush(*frame.value()).ok());
-    EXPECT_TRUE(log.Has("buffer", {"wal wait", "page 6", "20"}));
-    EXPECT_TRUE(log.Has("buffer", {"flushed", "1 page"}));
-    // Debug is a per-batch level: no per-page Trace lines leak into it.
-    EXPECT_TRUE(log.Matching("page", {"dirty"}).empty());
-}
-
-TEST(SubsystemLoggingTest, FrameExhaustionIsLoggedAtWarn) {
-    storage::InMemoryPageStore backing;
-    storage::BufferPool pool(backing, /*nr_frames=*/1);
-    CapturedLog log(LogLevel::kWarn);
-    pool.SetLogger(log.get());
-
-    ASSERT_TRUE(pool.AllocNew(1).ok());
-    EXPECT_FALSE(pool.AllocNew(2).ok());
-    EXPECT_TRUE(log.Has("buffer", {"frame table full"}));
 }
 
 // ---- Device page store: what actually reaches the device ----------------

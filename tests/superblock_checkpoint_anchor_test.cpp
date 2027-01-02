@@ -21,10 +21,11 @@
 #include "kds/sched/io_backend.hpp"
 #include "kds/sched/scheduler.hpp"
 #include "kds/txn/trx_id.hpp"
+#include "kds/storage/device_page_store.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
+#include "kds/storage/memory_page_device.hpp"
 #include "kds/storage/page_header.hpp"
-#include "kds/storage/page_mgr/checkpoint_target.hpp"
-#include "kds/storage/page_mgr/page_mgr.hpp"
+#include "kds/storage/page_store_checkpoint_target.hpp"
 #include "kds/wal/checkpointer.hpp"
 #include "kds/wal/file_log_device.hpp"
 #include "kds/wal/memory_log_device.hpp"
@@ -123,21 +124,25 @@ TEST_F(SuperBlockAnchorTest, APublishedAnchorIsInThePageBytes) {
 }
 
 TEST_F(SuperBlockAnchorTest, ACheckpointsRedoStartSurvivesARestart) {
-    storage::InMemoryPageStore backing;
-    storage::BufferPool pool(backing, 8);
-    pool.SetWalDurability(wal_.get());
-    storage::BufferPoolCheckpointTarget target(pool);
+    auto device = storage::MemoryPageDevice::Create(/*extent_pages=*/8);
+    ASSERT_TRUE(device.ok());
+    auto pool = storage::DevicePageStore::Open(*device.value(), storage::FrameCapacity{64});
+    ASSERT_TRUE(pool.ok()) << pool.status().message();
+    ASSERT_TRUE(pool.value()->Sync().ok());
+    pool.value()->SetWalGate(wal_.get());
+    storage::PageStoreCheckpointTarget target(*pool.value());
     SuperBlockCheckpointAnchor anchor(superblock_, store_);
 
     // A logged page mutation, in the engine's order: append, then mutate
     // under the record's LSN.
-    auto frame = pool.AllocNew(1);
-    ASSERT_TRUE(frame.ok());
-    storage::FormatPage(frame.value()->bytes(), PageType::kHeap);
-    auto lsn = wal_->Append({wal::RecordType::kHeapInsert, 5, 1, 0});
-    ASSERT_TRUE(lsn.ok());
-    frame.value()->MarkDirty(lsn.value());
-    pool.Unpin(*frame.value());
+    {
+        auto frame = pool.value()->CreateAt(10);
+        ASSERT_TRUE(frame.ok());
+        storage::FormatPage(frame.value().bytes(), PageType::kHeap);
+        auto lsn = wal_->Append({wal::RecordType::kHeapInsert, 5, 10, 0});
+        ASSERT_TRUE(lsn.ok());
+        ASSERT_TRUE(pool.value()->StampPageLsn(10, lsn.value()).ok());
+    }
 
     wal::Checkpointer checkpointer(*wal_, target, txns_, anchor);
     ASSERT_TRUE(checkpointer.RunToCompletion().ok());
@@ -155,10 +160,13 @@ TEST_F(SuperBlockAnchorTest, ACheckpointsRedoStartSurvivesARestart) {
 }
 
 TEST_F(SuperBlockAnchorTest, ASecondCheckpointAdvancesTheAnchorOnDisk) {
-    storage::InMemoryPageStore backing;
-    storage::BufferPool pool(backing, 8);
-    pool.SetWalDurability(wal_.get());
-    storage::BufferPoolCheckpointTarget target(pool);
+    auto device = storage::MemoryPageDevice::Create(/*extent_pages=*/8);
+    ASSERT_TRUE(device.ok());
+    auto pool = storage::DevicePageStore::Open(*device.value(), storage::FrameCapacity{64});
+    ASSERT_TRUE(pool.ok()) << pool.status().message();
+    ASSERT_TRUE(pool.value()->Sync().ok());
+    pool.value()->SetWalGate(wal_.get());
+    storage::PageStoreCheckpointTarget target(*pool.value());
     SuperBlockCheckpointAnchor anchor(superblock_, store_);
     wal::Checkpointer checkpointer(*wal_, target, txns_, anchor);
 

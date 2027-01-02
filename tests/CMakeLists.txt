@@ -227,7 +227,6 @@ add_executable(kds_tests
     insert_wal_test.cpp
     bootstrap_test.cpp
     page_latch_test.cpp
-    page_mgr_test.cpp
     command_dispatcher_test.cpp
     supplied_key_test.cpp
     sorted_leaf_named_keys_test.cpp
@@ -327,7 +326,6 @@ add_executable(kds_tests
     wal_manager_test.cpp
     strict_commit_wait_test.cpp
     bytes_fold_equivalence_test.cpp
-    page_mgr_wal_gate_test.cpp
     wal_checkpointer_test.cpp
     checkpoint_census_test.cpp
     wait_event_test.cpp

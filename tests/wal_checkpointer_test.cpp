@@ -10,10 +10,10 @@
 
 #include "kds/base/current_core.hpp"
 #include "kds/sched/clock.hpp"
-#include "kds/storage/in_memory_page_store.hpp"
+#include "kds/storage/device_page_store.hpp"
+#include "kds/storage/memory_page_device.hpp"
 #include "kds/storage/page_header.hpp"
-#include "kds/storage/page_mgr/checkpoint_target.hpp"
-#include "kds/storage/page_mgr/page_mgr.hpp"
+#include "kds/storage/page_store_checkpoint_target.hpp"
 #include "kds/wal/memory_log_device.hpp"
 #include "kds/wal/record.hpp"
 #include "segment_key.hpp"
@@ -373,49 +373,56 @@ TEST_F(CheckpointerTest, PagesDirtiedDuringTheCheckpointAreNotItsProblem) {
 // ---- Over a real buffer pool ---------------------------------------------
 
 TEST_F(CheckpointerTest, OverARealPoolTheFlushedPagesGoOutUnderTheWalGate) {
-    storage::InMemoryPageStore backing;
-    storage::BufferPool pool(backing, 8);
-    pool.SetWalDurability(wal_.get());
-    storage::BufferPoolCheckpointTarget target(pool);
+    auto device = storage::MemoryPageDevice::Create(/*extent_pages=*/8);
+    ASSERT_TRUE(device.ok());
+    auto pool = storage::DevicePageStore::Open(*device.value(), storage::FrameCapacity{64});
+    ASSERT_TRUE(pool.ok()) << pool.status().message();
+    ASSERT_TRUE(pool.value()->Sync().ok());
+    pool.value()->SetWalGate(wal_.get());
+    storage::PageStoreCheckpointTarget target(*pool.value());
 
     // Two pages, each mutated by a real record, in the order the engine
     // does it: append the record, then mutate the page under its LSN.
-    for (PageId page_id : {PageId{1}, PageId{2}}) {
-        auto frame = pool.AllocNew(page_id);
+    for (PageId page_id : {PageId{10}, PageId{11}}) {
+        auto frame = pool.value()->CreateAt(page_id);
         ASSERT_TRUE(frame.ok()) << frame.status().message();
-        storage::FormatPage(frame.value()->bytes(), PageType::kHeap);
+        storage::FormatPage(frame.value().bytes(), PageType::kHeap);
         auto lsn = wal_->Append({RecordType::kHeapInsert, 5, page_id, 0});
         ASSERT_TRUE(lsn.ok()) << lsn.status().message();
-        frame.value()->MarkDirty(lsn.value());
-        pool.Unpin(*frame.value());
+        ASSERT_TRUE(pool.value()->StampPageLsn(page_id, lsn.value()).ok());
     }
-    ASSERT_EQ(pool.DirtyTable().size(), 2u);
+    ASSERT_EQ(target.DirtyTable().size(), 2u);
 
     Checkpointer checkpointer(*wal_, target, txns_, anchor_);
     ASSERT_TRUE(checkpointer.RunToCompletion().ok());
 
     // Every page written back, and the log durable past all of them -
     // WAL-before-data held for the whole checkpoint.
-    EXPECT_TRUE(pool.DirtyTable().empty());
-    EXPECT_EQ(pool.stats().flushes, 2u);
+    EXPECT_TRUE(target.DirtyTable().empty());
     EXPECT_TRUE(wal_->IsDurable(checkpointer.redo_start_lsn()));
     EXPECT_GT(checkpointer.last_checkpoint_lsn(), checkpointer.redo_start_lsn());
 }
 
 TEST_F(CheckpointerTest, ASecondCheckpointOverACleanPoolAnchorsItself) {
-    storage::InMemoryPageStore backing;
-    storage::BufferPool pool(backing, 8);
-    pool.SetWalDurability(wal_.get());
-    storage::BufferPoolCheckpointTarget target(pool);
+    auto device = storage::MemoryPageDevice::Create(/*extent_pages=*/8);
+    ASSERT_TRUE(device.ok());
+    auto pool = storage::DevicePageStore::Open(*device.value(), storage::FrameCapacity{64});
+    ASSERT_TRUE(pool.ok()) << pool.status().message();
+    ASSERT_TRUE(pool.value()->Sync().ok());
+    pool.value()->SetWalGate(wal_.get());
+    storage::PageStoreCheckpointTarget target(*pool.value());
     Checkpointer checkpointer(*wal_, target, txns_, anchor_);
 
-    auto frame = pool.AllocNew(1);
-    ASSERT_TRUE(frame.ok());
-    storage::FormatPage(frame.value()->bytes(), PageType::kHeap);
-    auto lsn = wal_->Append({RecordType::kHeapInsert, 5, 1, 0});
-    ASSERT_TRUE(lsn.ok());
-    frame.value()->MarkDirty(lsn.value());
-    pool.Unpin(*frame.value());
+    auto lsn = [&]() -> StatusOr<Lsn> {
+        auto frame = pool.value()->CreateAt(10);
+        if (!frame.ok()) return frame.status();
+        storage::FormatPage(frame.value().bytes(), PageType::kHeap);
+        auto logged = wal_->Append({RecordType::kHeapInsert, 5, 10, 0});
+        if (!logged.ok()) return logged.status();
+        if (Status st = pool.value()->StampPageLsn(10, logged.value()); !st.ok()) return st;
+        return logged.value();
+    }();
+    ASSERT_TRUE(lsn.ok()) << lsn.status().message();
 
     ASSERT_TRUE(checkpointer.RunToCompletion().ok());
     const Lsn first_redo_start = checkpointer.redo_start_lsn();

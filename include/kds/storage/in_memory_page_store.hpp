@@ -26,7 +26,7 @@ public:
 
     // Public on purpose where the base is protected: this store never
     // evicts, so its raw spans are permanently valid, and the forwarding
-    // test doubles (mount_recovery, page_mgr_wal_gate, ...) reach the raw
+    // test doubles (mount_recovery, ...) reach the raw
     // seam through this concrete type rather than through the base.
     // The inherited defaults re-published alongside the overrides below:
     // this store never evicts, so its raw seam is permanently safe, and the
