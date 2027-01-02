@@ -10868,11 +10868,14 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
             // transaction has not committed.
             // `REFERENCES orders.customer` names where the parent lives; an
             // unqualified parent is in the session's namespace (NS5).
-            auto parent_oid = ResolveNames(session, [&](const txn::ReadView* v) {
-                return catalog_.ResolveRelation(col.references_schema, col.references_table,
-                                                session.default_namespace(),
-                                                col.references_byte_offset, v);
-            });
+            const auto resolve_parent = [&] {
+                return ResolveNames(session, [&](const txn::ReadView* v) {
+                    return catalog_.ResolveRelation(col.references_schema, col.references_table,
+                                                    session.default_namespace(),
+                                                    col.references_byte_offset, v);
+                });
+            };
+            auto parent_oid = resolve_parent();
             if (!parent_oid.ok()) {
                 return Refused(parent_oid.status());
             }
@@ -10881,10 +10884,7 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
             // so a refusal leaves no rows and a wait can re-run: a drop of
             // the parent holding `X` refuses this create, and one arriving
             // after waits for it and then finds the foreign key on its
-            // second RESTRICT ask. A drop that committed between the lookup
-            // above and this grant is not closed here; the pages stay
-            // allocated while this statement runs (BF-R9's epoch), and a
-            // later bind of the dangling parent is refused (BF-R10).
+            // second RESTRICT ask.
             if (std::optional<Status> held =
                     BorrowRelationForDdl(scope.txn, parent_oid.value(), /*poisons=*/true,
                                          txn::LockMode::kIntentionShared);
@@ -10894,6 +10894,20 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
             auto parent = catalog_.InitTableAccess(parent_oid.value());
             if (!parent.ok()) {
                 return Refused(parent.status());
+            // **The memo made current and the name asked again under the
+            // `IS`**, as the other DDL do under theirs: a drop or a rename
+            // that committed between the lookup above and an uncontended
+            // grant would leave a foreign key to a relation that is gone, or
+            // to one the statement did not name.
+            catalog_.Revalidate();
+            auto settled = resolve_parent();
+            if (!settled.ok()) return Refused(settled.status());
+            if (settled.value() != parent_oid.value()) {
+                return Refused(Status::TxnConflict(
+                    "relation '" + col.references_table +
+                    "' changed while the CREATE TABLE waited for it (byte " +
+                    std::to_string(col.references_byte_offset) + ") - retry"));
+            }
             }
 
             // The shared declaration checks (catalog/foreign_key.hpp) - the same
