@@ -171,12 +171,12 @@ TEST(CabinOptimizerTest, TheBudgetInvariantHoldsAndSwapEvictsTheWeakest) {
         EXPECT_LE(opt.pages_committed(), 6u);
     }
 
-    // C, past the swap bar (B_C = 20 x 98 = 1960 > 2 x 380): the weakest
+    // C, past the swap bar (B_C = 50 x 38 = 1900 > 2 x 380): the weakest
     // ACTIVE is dropped *first in the set*, then the CREATE - so executing
     // the set in order lands back under budget.
     const auto stronger = [&](std::uint64_t v) {
         return Snap(v, 0,
-                    {Fp(7, 10, 400, kRel, kCol, 42), Fp(9, 20, 2000, kRel + 2, kCol)},
+                    {Fp(7, 10, 400, kRel, kCol, 42), Fp(9, 50, 2000, kRel + 2, kCol)},
                     {Quality(42, 10, 0)});
     };
     ActionSet swap;
@@ -204,7 +204,7 @@ TEST(CabinOptimizerTest, ASwapWhoseVictimIsTooSmallAdmitsNothing) {
         const ActionSet actions = opt.Decide(
             Snap(v, 0,
                  {Fp(7, 10, 400, kRel, kCol, 42), Fp(8, 20, 2000, kRel + 1, kCol, 43),
-                  Fp(9, 20, 2000, kRel + 2, kCol)},
+                  Fp(9, 50, 2000, kRel + 2, kCol)},
                  {Quality(42, 10, 0), Quality(43, 10, 0)}));
         for (const ActionItem& action : actions) {
             EXPECT_NE(action.action, CabinAction::kCreate) << "snapshot " << v;
@@ -374,7 +374,7 @@ TEST(CabinOptimizerTest, ASwapVictimSortingAfterTheCandidateIsDroppedOnce) {
     for (std::uint64_t v = 4; swap.empty() && v <= 8; ++v) {
         swap = opt.Decide(Snap(v, kEpoch,
                                {Fp(7, 3, 30, kVictimRel, kCol, 42),
-                                Fp(9, 20, 2000, kCandRel, kCol)},
+                                Fp(9, 50, 2000, kCandRel, kCol)},
                                {Quality(42, 10, 0)}));
     }
 
@@ -614,7 +614,7 @@ TEST(CabinOptimizerTest, TheSwapEvictsTheColdestEvenWhenBothHaveUnderflowed) {
             Snap(v, kEpoch,
                  {faded(7, kWarmRel, kWarmCabin, /*mean_log=*/Log2Q16{3} << 16),
                   faded(8, kColdRel, kColdCabin, /*mean_log=*/Log2Q16{2} << 16),
-                  Fp(9, 400, 16000, kNewRel, kCol)},
+                  Fp(9, 400, 3600, kNewRel, kCol)},
                  {Quality(kWarmCabin, 0, 0), Quality(kColdCabin, 0, 0)}));
         for (const ActionItem& a : actions) {
             if (a.action != CabinAction::kDrop) continue;
