@@ -1731,7 +1731,7 @@ private:
     DispatchOutcome HandleCabin(std::string_view line, Session& session);
     // Both statements' catalog half and reply, under whatever hold
     // `HandleCabin` took.
-    DispatchOutcome RunCabinDdl(const parser::CabinStmt& stmt, catalog::Oid default_namespace);
+    DispatchOutcome RunCabinDdl(const parser::CabinStmt& stmt, const Session& session);
 
     // `ALTER TABLE ... RENAME TO | RENAME COLUMN` (docs/spec/alter.md,
     // workplan ALT03). One handler for both forms, for HandleCabin's

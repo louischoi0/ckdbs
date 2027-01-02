@@ -15,6 +15,7 @@
 #include "kds/storage/keystone.hpp"
 #include "kds/storage/varheap.hpp"
 #include "kds/txn/undo_page.hpp"
+#include "kds/txn/varheap_release.hpp"
 #include "kds/wal/analysis.hpp"
 
 // RC05 - recovery's undo phase (docs/workplan-wal-recovery.md).
@@ -273,6 +274,63 @@ TEST_F(RecoveryUndoTest, RunningTwiceIsAByteForByteNoOp) {
     EXPECT_EQ(second.already_done(), 1u);
 }
 
+// ---- A row the loser inserted and then wrote again (AUDIT_001 18-1) -------
+//
+// The chain is newest first, so the newer write is met before the insert that
+// explains why its row is gone: an earlier pass, or the live rollback the
+// crash cut off before its TXN_ABORT, retired the slot.
+
+TEST_F(RecoveryUndoTest, AWriteOverTheLosersOwnRetiredInsertIsWorkAlreadyDone) {
+    for (const UndoRecordType newer : {UndoRecordType::kOverwrite, UndoRecordType::kDeleteMark}) {
+        heap::PageView view(Heap());
+        auto placed = view.InsertTuple(Payload(42, 0xA1), kLoser, kNoUndoPtr);
+        ASSERT_TRUE(placed.ok());
+        const std::uint16_t slot = placed.value();
+        std::uint64_t head = Record(UndoRecordType::kInsert, slot, 42, kNoUndoPtr);
+        // Written twice: both records are explained by the one insert.
+        head = Record(UndoRecordType::kOverwrite, slot, 42, head, Payload(42, 0xA1), kLoser);
+        head = Record(newer, slot, 42, head,
+                      newer == UndoRecordType::kOverwrite ? Payload(42, 0xA2)
+                                                          : std::vector<std::byte>{},
+                      kLoser);
+        RecoveryUndo first(undo_);
+        ASSERT_TRUE(first.RollBack(store_, Losing(head)).ok());
+        EXPECT_EQ(first.compensations(), 3u);
+
+        RecoveryUndo second(undo_);
+        const Status s = second.RollBack(store_, Losing(head));
+        ASSERT_TRUE(s.ok()) << s.message();
+        EXPECT_EQ(second.already_done(), 3u);
+        EXPECT_EQ(second.compensations(), 0u);
+        EXPECT_EQ(second.transactions(), 1u);
+    }
+}
+
+TEST_F(RecoveryUndoTest, AMissingRowNoOlderInsertOfItExplainsFailsTheMount) {
+    // Slots 0 and 1 dead, nothing at either.
+    heap::PageView view(Heap());
+    ASSERT_TRUE(view.InsertTuple(Payload(42, 0xA1), kLoser, kNoUndoPtr).ok());
+    ASSERT_TRUE(view.InsertTuple(Payload(43, 0xA1), kLoser, kNoUndoPtr).ok());
+    ASSERT_TRUE(view.RetireSlot(0).ok());
+    ASSERT_TRUE(view.RetireSlot(1).ok());
+    const auto refused = [&](std::uint64_t head, const char* what) {
+        RecoveryUndo undo(undo_);
+        const Status s = undo.RollBack(store_, Losing(head));
+        EXPECT_EQ(s.code(), StatusCode::kCorruption) << what << ": " << s.message();
+        EXPECT_NE(s.message().find("row id 42"), std::string::npos) << what << ": " << s.message();
+        EXPECT_EQ(undo.transactions(), 0u) << what;
+    };
+    for (const UndoRecordType lost : {UndoRecordType::kOverwrite, UndoRecordType::kDeleteMark}) {
+        refused(Record(lost, 0, 42, kNoUndoPtr), "no insert at all");
+        refused(Record(lost, 0, 42, Record(UndoRecordType::kInsert, 1, 43, kNoUndoPtr)),
+                "an older insert of another key");
+        refused(Record(lost, 0, 42, Record(UndoRecordType::kInsert, 1, 42, kNoUndoPtr)),
+                "an older insert of the key at another slot");
+        refused(Record(UndoRecordType::kInsert, 0, 42, Record(lost, 0, 42, kNoUndoPtr)),
+                "the insert is the newer record");
+    }
+}
+
 // ---- Who undo owes nothing to -------------------------------------------
 
 TEST_F(RecoveryUndoTest, AWinnerAndAnAbortedTransactionAreLeftAlone) {
@@ -464,11 +522,43 @@ TEST_F(RecoveryUndoTest, AnOverwriteWhosePageIsMissingStillFailsTheMount) {
         << "a missing page was excused for a record type that cannot explain it";
 }
 
-TEST_F(RecoveryUndoTest, ASpillNamingANonVarHeapPageStillFailsTheMount) {
-    // The distinction the arm above must not swallow: "the append was never
-    // applied" is a legitimate recovery state, "this record names a page of
-    // the wrong class" is damage. The heap page is the dangerous case -
-    // it holds `nr_slots` at the same body offset - so it is the one tested.
+TEST_F(RecoveryUndoTest, ASpillOnAPageStillItsFormerOwnersIsWorkAlreadyDone) {
+    // AUDIT_001 32-1: the chain grew onto a freed btree leaf and the log ends
+    // between the undo record and the PAGE_INIT, so the device still holds the
+    // leaf. Its directory has slot 0, where a var-heap page keeps its count.
+    constexpr PageId kFreedLeaf = server::kFirstUserPageId + 2;
+    auto page = store_.CreateAt(kFreedLeaf);
+    ASSERT_TRUE(page.ok());
+    auto leaf = heap::PageView::CreateEmptyAs(page.value().bytes(), /*min_key=*/1,
+                                              PageType::kBtreeLeaf);
+    ASSERT_TRUE(leaf.ok());
+    ASSERT_TRUE(leaf.value().InsertTuple(Payload(42, 0xA1), /*trx_id=*/5, kNoUndoPtr).ok());
+    ASSERT_TRUE(leaf.value().RetireSlot(0).ok());
+    const std::vector<std::byte> before(page.value().bytes().begin(), page.value().bytes().end());
+    page.value().Release();
+    const std::uint64_t head = VarHeapRecord(kFreedLeaf, /*slot=*/0, /*tuple_key=*/1, kNoUndoPtr);
+
+    RecoveryUndo undo(undo_);
+    const Status s = undo.RollBack(store_, Losing(head));
+    ASSERT_TRUE(s.ok()) << s.message();
+    EXPECT_EQ(undo.already_done(), 1u);
+    EXPECT_EQ(undo.compensations(), 0u);
+    auto after = store_.GetForRead(kFreedLeaf);
+    ASSERT_TRUE(after.ok());
+    EXPECT_TRUE(std::equal(before.begin(), before.end(), after.value().bytes().begin()))
+        << "undo wrote another relation's page";
+    after.value().Release();
+
+    // Recovery's reading alone: a live rollback placed the value moments ago
+    // (`TransactionManager::Compensate` calls this), and reports it.
+    EXPECT_EQ(ReleaseVarHeapSlot(store_, nullptr, kLoser, kFreedLeaf, 0).status().code(),
+              StatusCode::kCorruption);
+}
+
+TEST_F(RecoveryUndoTest, ASpillNamingACatalogPageStillFailsTheMount) {
+    // The distinction the arm above must not swallow: a catalog page is never
+    // freed, so no spill's page can have been one and the record is damage.
+    // It holds `nr_slots` at the same body offset a var-heap page does.
     heap::PageView view(Heap());
     ASSERT_TRUE(view.InsertTuple(Payload(42, 0xA1), kLoser, kNoUndoPtr).ok());
     const std::uint64_t head = VarHeapRecord(kHeapPage, /*slot=*/0, /*tuple_key=*/42, kNoUndoPtr);
@@ -720,6 +810,42 @@ TEST_F(RecoveryUndoLeafTest, AnInsertWhoseLeafIsAStaleImageWithABrokenChainIsWor
     }
 }
 
+// 18-1 on a leaf: the insert is matched by its key and its leaf's owner, since
+// a leaf's slots and a row's leaf both move.
+TEST_F(RecoveryUndoLeafTest, AWriteOverTheLosersOwnRetiredInsertIsWorkAlreadyDone) {
+    for (const UndoRecordType newer : {UndoRecordType::kOverwrite, UndoRecordType::kDeleteMark}) {
+        std::uint64_t head = Record(UndoRecordType::kInsert, /*slot=*/0, 50, kNoUndoPtr);
+        head = Record(newer, /*slot=*/3, 50, head,
+                      newer == UndoRecordType::kOverwrite ? Payload(50, 0x50)
+                                                          : std::vector<std::byte>{},
+                      kLoser);
+        RecoveryUndo undo(undo_);
+        const Status s = undo.RollBack(store_, Losing(head));
+        ASSERT_TRUE(s.ok()) << s.message();
+        EXPECT_EQ(undo.already_done(), 2u);
+        EXPECT_EQ(undo.transactions(), 1u);
+
+        RecoveryUndo alone(undo_);
+        EXPECT_EQ(alone.RollBack(store_, Losing(Record(newer, 0, 50, kNoUndoPtr))).code(),
+                  StatusCode::kCorruption);
+    }
+}
+
+TEST_F(RecoveryUndoLeafTest, AnInsertOfTheKeyIntoAnotherRelationExplainsNothing) {
+    auto other = store_.CreateAt(kRightLeaf);
+    ASSERT_TRUE(other.ok()) << other.status().message();
+    ASSERT_TRUE(heap::PageView::CreateEmptyAs(other.value().bytes(), /*min_key=*/1,
+                                              PageType::kBtreeLeaf, /*owner_oid=*/9)
+                    .ok());
+    other.value().Release();
+    const std::uint64_t insert =
+        RecordOnPage(kRightLeaf, UndoRecordType::kInsert, /*slot=*/0, /*tuple_key=*/50);
+    const std::uint64_t head = Record(UndoRecordType::kOverwrite, 0, 50, insert);
+
+    RecoveryUndo undo(undo_);
+    EXPECT_EQ(undo.RollBack(store_, Losing(head)).code(), StatusCode::kCorruption);
+}
+
 // ---- KEY-AA-001: an insert placed over a tombstone, undone ----------------
 //
 // `instructions/v3.6.0/key-aa-001-s1-proof.md` §3.4 (IO-6, IO-7, N-2, N-3).
@@ -828,6 +954,17 @@ TEST_F(RecoveryUndoInsertOverTest, AKeyInNoLeafIsWorkAlreadyDoneAndTheMountGoesO
     ASSERT_TRUE(s.ok()) << s.message();
     EXPECT_EQ(undo.already_done(), 1u);
     EXPECT_EQ(Keys(kHeapPage), (std::vector<std::uint64_t>{40}));
+}
+
+TEST_F(RecoveryUndoInsertOverTest, AWriteOverAnInsertOverWhoseKeyIsInNoLeafIsDoneToo) {
+    // The same crash with the loser's row updated after it was placed (18-1).
+    std::uint64_t head = InsertOver(Payload(kKey, 0xD1), kDeleter, kNoUndoPtr, kNoUndoPtr);
+    head = Record(UndoRecordType::kOverwrite, 0, kKey, head, Payload(kKey, 0xA7), kLoser);
+
+    RecoveryUndo undo(undo_);
+    const Status s = undo.RollBack(store_, Losing(head));
+    ASSERT_TRUE(s.ok()) << s.message();
+    EXPECT_EQ(undo.already_done(), 2u);
 }
 
 TEST_F(RecoveryUndoInsertOverTest, ADeleteAndAnInsertOverItByOneLoserRestoreTheFirstRow) {

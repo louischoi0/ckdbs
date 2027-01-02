@@ -785,7 +785,8 @@ the tag that marks a Cabin the engine may drop on its own judgement.
 **A column Cabin an enabled administrator's plan names is dropped by
 nobody** (CX-Q4 (a); `parser-v2.md` I12): `DROP CABIN ON t(c)` is refused
 naming the plan, and the controller's DROP is skipped, until `DROP PLAN`
-or `ALTER PLAN ... DISABLE`.
+or `ALTER PLAN ... DISABLE`. **Nor is one whose row an open transaction
+wrote** (`ddl-transactional.md` §5), until that transaction ends.
 `SHOW CABINS` gives each Cabin's `shape` and `key`.
 
 ## 11. Out of scope / open

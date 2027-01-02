@@ -32,9 +32,10 @@ namespace {
 
 class VolumeCensusTest : public ::testing::Test {
 protected:
-    void Boot(bool waystone = false) {
+    void Boot(bool waystone = false, bool unlink_emptied_leaves = false) {
         sim::SimInstance::Options options;
         options.waystone = waystone;
+        options.unlink_emptied_leaves = unlink_emptied_leaves;
         options.lock_table = true;
         auto created = sim::SimInstance::Create(options);
         ASSERT_TRUE(created.ok()) << created.status().message();
@@ -385,6 +386,56 @@ TEST_F(VolumeCensusTest, ACrashLosersReclaimSparesARelationThatTookItsOid) {
     }
     const std::string count = Run("SELECT COUNT(*) FROM taker");
     EXPECT_NE(count.find("300"), std::string::npos) << count;
+}
+
+// AUDIT_001 06-1, `[quiet-wrong]`: the leaves the taker itself unlinked are
+// queued under that oid too. The loser's job does not own them, and a walk
+// through their right links is a walk over the taker's live leaves.
+TEST_F(VolumeCensusTest, ACrashLosersReclaimLeavesItsOidsTakersUnlinkedLeavesAlone) {
+    Boot(/*waystone=*/false, /*unlink_emptied_leaves=*/true);
+    Ok("BEGIN", "BEGIN");
+    Ok("CREATE TABLE loser (id int64, v int64, s varchar)", "CREATED");
+    for (int k = 1; k <= 300; ++k) {
+        Ok("INSERT INTO loser VALUES (" + std::to_string(k) + ", 1, '" + std::string(400, 'z') +
+               "')",
+           "INSERTED");
+    }
+    ASSERT_EQ(Run("SYNC"), "OK synced");
+    db_->Crash();
+    Status s = db_->Reboot();
+    ASSERT_TRUE(s.ok()) << s.message();
+    ASSERT_EQ(db_->recovery().undone_creates.size(), 1u);
+    const PageId losers_root = db_->recovery().undone_creates.front().roots.anchor;
+
+    Ok("CREATE TABLE taker (id int64, v int64, s varchar(400))", "CREATED");
+    auto taker = db_->catalog().FindTableOidByName(catalog::kNamespacePublic, "taker");
+    ASSERT_TRUE(taker.ok());
+    ASSERT_EQ(taker.value(), db_->recovery().undone_creates.front().oid)
+        << "the premise moved: the burned oid was not issued again";
+    for (int k = 1; k <= 300; ++k) {
+        Ok("INSERT INTO taker VALUES (" + std::to_string(k) + ", " + std::to_string(k) + ", '" +
+               std::string(390, 'y') + "')",
+           "INSERTED");
+    }
+    Ok("DELETE FROM taker WHERE id >= 60 AND id <= 120", "DELETED");
+    for (int step = 0; step < 40; ++step) {
+        ASSERT_TRUE(db_->dispatcher().StepTombstoneRetire(16).ok());
+    }
+    ASSERT_GT(db_->dispatcher().retire_queue().counters().leaves_unlinked, 0u);
+
+    ASSERT_TRUE(db_->SettleReclaim().ok());
+    EXPECT_EQ(db_->reclaim_counters().refused.load(), 0u);
+    EXPECT_FALSE(db_->store().IsAllocated(losers_root)) << "the loser's pages were not freed";
+    const std::string count = Run("SELECT COUNT(*) FROM taker");
+    EXPECT_NE(count.find("239"), std::string::npos) << count;
+    for (int k : {1, 59, 121, 290, 300}) {
+        const std::string reply = Run("SELECT s FROM taker WHERE id = " + std::to_string(k));
+        EXPECT_NE(reply.find(std::string(390, 'y')), std::string::npos)
+            << k << ": " << reply.substr(0, 80);
+    }
+    const VolumeCensus c = Census();
+    Print("a loser's reclaim beside its oid's taker with unlinked leaves", c);
+    EXPECT_EQ(c.unmarked, 0u);
 }
 
 // §1: a failed `CREATE INDEX`'s pages - a unique build over duplicates.

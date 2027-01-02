@@ -32,7 +32,27 @@ StatusOr<std::optional<std::uint64_t>> TupleKeyAt(heap::PageView& view, std::uin
     return std::optional<std::uint64_t>{id.value()};
 }
 
+Status NotWhereRecorded(std::uint64_t tuple_key, PageId page, std::uint16_t slot,
+                        std::optional<std::uint64_t> found) {
+    return Status::Corruption(
+        "undo: row id " + std::to_string(tuple_key) + " is no longer at page " +
+        std::to_string(page) + " slot " + std::to_string(slot) + " (found " +
+        (found.has_value() ? std::to_string(*found) : std::string("nothing")) +
+        "); a heap or catalog page never moves a row, so the page is not the one "
+        "the record was written against - "
+        "docs/spec/wal.md");
+}
+
 }  // namespace
+
+void RecoveryUndo::FoundNoRow(const UndoVersion& rec, const RowName& row) {
+    ++already_done_;
+    if (rec.type == UndoRecordType::kInsert || rec.type == UndoRecordType::kInsertOver) {
+        missing_.erase(row);
+    } else {
+        missing_.try_emplace(row, Address{rec.target_page_id, rec.target_slot});
+    }
+}
 
 Status RecoveryUndo::Compensate(storage::PageStore& store, std::uint64_t txn_id,
                                 const UndoVersion& rec) {
@@ -49,6 +69,23 @@ Status RecoveryUndo::Compensate(storage::PageStore& store, std::uint64_t txn_id,
     // write leaves a value nothing points at, and the append is now a link
     // in the loser's own chain, so undo reaches it like any other write.
     if (rec.type == UndoRecordType::kVarHeapAppend) {
+        // **A page still its former owner's** (AUDIT_001 32-1) is the append
+        // that was never redone, met on a reused id: the chain grew onto a
+        // page freed since, and the log ends before its PAGE_INIT, so the
+        // device holds what the last owner wrote. An append that was redone
+        // is on a var-heap page, and that page is freed only by its
+        // relation's drop, which waits for this transaction's end. A catalog
+        // chain's page (`kHeap`) is never freed, so it is no such page and the
+        // release refuses it below; so does a live rollback, whose append is
+        // moments old, for every class.
+        if (auto page = store.GetForRead(rec.target_page_id); page.ok()) {
+            const std::uint8_t type = storage::RawPageType(page.value().bytes());
+            if (type != static_cast<std::uint8_t>(PageType::kVarHeap) &&
+                type != static_cast<std::uint8_t>(PageType::kHeap)) {
+                ++already_done_;
+                return Status::OK();
+            }
+        }
         auto released =
             ReleaseVarHeapSlot(store, wal_, txn_id, rec.target_page_id, rec.target_slot);
         if (!released.ok()) {
@@ -110,8 +147,9 @@ Status RecoveryUndo::Compensate(storage::PageStore& store, std::uint64_t txn_id,
     // Heap and catalog pages never shift, and keep the exact check below.
     if (storage::RawPageType(bytes.value().bytes()) ==
         static_cast<std::uint8_t>(PageType::kBtreeLeaf)) {
+        const std::uint64_t owner = storage::GetOwnerOid(bytes.value().bytes());
         bytes.value().Release();
-        return CompensateOnLeaf(store, txn_id, rec);
+        return CompensateOnLeaf(store, txn_id, rec, owner);
     }
 
     // An insert over a tombstone is written on a btree leaf only
@@ -132,9 +170,9 @@ Status RecoveryUndo::Compensate(storage::PageStore& store, std::uint64_t txn_id,
 
     // ---- Nothing to retire? ---------------------------------------------
     //
-    // Only kInsert can look like this, and **the one rule covers two
-    // causes** - which is the point of stating it as one (H1/CH1, and the
-    // rule `kVarHeapAppend` above already holds). Either the previous undo
+    // For a kInsert, **the one rule covers two causes** - which is the point
+    // of stating it as one (H1/CH1, and the rule `kVarHeapAppend` above
+    // already holds). Either the previous undo
     // attempt retired the slot, after which no tuple key is readable there; or
     // redo never created it, because the UNDO_WRITE is written *before*
     // the HEAP_INSERT it can undo and the log's readable prefix ended
@@ -150,23 +188,21 @@ Status RecoveryUndo::Compensate(storage::PageStore& store, std::uint64_t txn_id,
     // already answers nullopt for out-of-range, dead and too-short alike,
     // and its own comment says why it does not distinguish them: every one
     // of them answers "not the row I meant".
-    if (rec.type == UndoRecordType::kInsert && !here.has_value()) {
-        ++already_done_;
+    //
+    // For an overwrite or a delete mark it is done only if an older insert of
+    // this row finds it gone too (recovery_undo.hpp, AUDIT_001 18-1).
+    if (!here.has_value()) {
+        FoundNoRow(rec, {rec.tuple_key, /*on_leaf=*/false,
+                         std::uint64_t{rec.target_page_id} << 16 | rec.target_slot});
         return Status::OK();
     }
 
     // ---- The identity check (§4a) ----------------------------------------
-    if (!here.has_value() || here.value() != rec.tuple_key) {
+    if (here.value() != rec.tuple_key) {
         // Reported, never guessed - the live path's no-locator branch, and
         // recovery has no locator at all (recovery_undo.hpp). Compensating
         // here would write a row this transaction never touched.
-        return Status::Corruption(
-            "undo: row id " + std::to_string(rec.tuple_key) + " is no longer at page " +
-            std::to_string(rec.target_page_id) + " slot " + std::to_string(rec.target_slot) +
-            " (found " + (here.has_value() ? std::to_string(here.value()) : std::string("nothing")) +
-            "); a heap or catalog page never moves a row, so the page is not the one "
-            "the record was written against - "
-            "docs/spec/wal.md");
+        return NotWhereRecorded(rec.tuple_key, rec.target_page_id, rec.target_slot, here);
     }
 
     // DV-S2: the row's bytes, copied before its slot is retired, for the
@@ -186,7 +222,7 @@ Status RecoveryUndo::Compensate(storage::PageStore& store, std::uint64_t txn_id,
 }
 
 Status RecoveryUndo::CompensateOnLeaf(storage::PageStore& store, std::uint64_t txn_id,
-                                      const UndoVersion& rec) {
+                                      const UndoVersion& rec, std::uint64_t owner) {
     // A leaf walk like every other (`storage::PageChainGuard`, the audit's
     // G19): bounded by a cycle check, not a budget - the row may have been
     // pushed past any number of leaves by splits while its loser was live,
@@ -237,9 +273,10 @@ Status RecoveryUndo::CompensateOnLeaf(storage::PageStore& store, std::uint64_t t
         page_id = next;
     }
     // In no leaf on the path. An insert that redo never placed, or that an
-    // earlier pass retired, has nothing left to undo (H1's reading); a row
-    // the loser overwrote or delete-marked is a committed row, and its
-    // absence means the log and the tree disagree.
+    // earlier pass retired, has nothing left to undo (H1's reading). A row
+    // the loser overwrote or delete-marked is its own, gone with an insert
+    // further down the chain (recovery_undo.hpp, AUDIT_001 18-1), or a
+    // committed row, whose absence means the log and the tree disagree.
     //
     // **An insert over a tombstone whose key is in no leaf is done too**
     // (KEY-AA-001, proof IO-7, N-3). A slot is retired only as a tombstone
@@ -248,13 +285,8 @@ Status RecoveryUndo::CompensateOnLeaf(storage::PageStore& store, std::uint64_t t
     // key is gone only if the tombstone was back, which means the loser's
     // compensation ran and is in the log ahead of the retire: the abort
     // record alone was lost.
-    if (rec.type == UndoRecordType::kInsert || rec.type == UndoRecordType::kInsertOver) {
-        ++already_done_;
-        return Status::OK();
-    }
-    return Status::Corruption("undo: row id " + std::to_string(rec.tuple_key) +
-                              " is in no leaf from page " + std::to_string(rec.target_page_id) +
-                              " rightward, where its key sorts");
+    FoundNoRow(rec, {rec.tuple_key, /*on_leaf=*/true, owner});
+    return Status::OK();
 }
 
 Status RecoveryUndo::Apply(storage::PageStore& store, std::uint64_t txn_id,
@@ -305,6 +337,7 @@ Status RecoveryUndo::Apply(storage::PageStore& store, std::uint64_t txn_id,
 Status RecoveryUndo::RollBackOne(storage::PageStore& store, std::uint64_t txn_id,
                                  std::uint64_t head) {
     storage::RequireNoPinsHeld("RecoveryUndo::RollBackOne");  // DX-R2
+    missing_.clear();
     // The chain is fixed under the walk: a compensation writes the page its
     // record targets - a heap page, a leaf or a var-heap page - and never an
     // undo page, so the step from a pointer to the next is a function of the
@@ -328,6 +361,14 @@ Status RecoveryUndo::RollBackOne(storage::PageStore& store, std::uint64_t txn_id
                                       "'s chain revisits record " + std::to_string(ptr) +
                                       "; it does not terminate");
         }
+    }
+
+    if (!missing_.empty()) {
+        const auto& [row, at] = *missing_.begin();
+        if (!row.on_leaf) return NotWhereRecorded(row.tuple_key, at.page, at.slot, std::nullopt);
+        return Status::Corruption("undo: row id " + std::to_string(row.tuple_key) +
+                                  " is in no leaf from page " + std::to_string(at.page) +
+                                  " rightward, where its key sorts");
     }
 
     // **Last, and after every compensation.** A durable TXN_ABORT is what

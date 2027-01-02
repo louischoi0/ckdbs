@@ -48,7 +48,8 @@ Status CabinOptimizerExecutor::Tick(stats::OptimizerSignals& signals,
 
 Status CabinOptimizerExecutor::Apply(const stats::ActionSet& actions,
                                      const std::function<bool()>& enabled) {
-    // A budget swap's DROP that a plan RESTRICTs (CX-S3b): the CREATE it was
+    // A budget swap's DROP that a plan RESTRICTs (CX-S3b), or an open
+    // transaction holds off: the CREATE it was
     // to pay for does not run, or the budget would grow by a Cabin at every
     // such swap.
     bool swap_refused = false;
@@ -90,6 +91,13 @@ Status CabinOptimizerExecutor::Apply(const stats::ActionSet& actions,
                     break;
                 }
                 applied = ApplyDrop(action);
+                // An open transaction's rollback still needs the row - a
+                // `DROP TABLE` that marked it (AUDIT_001 15-2). Left like a
+                // restricted one: kept, and asked again at a later tick.
+                if (applied.code() == StatusCode::kTxnConflict) {
+                    swap_refused = action.reason == stats::ActionReason::kBudgetSwap;
+                    applied = Status::OK();
+                }
                 break;
         }
         if (!applied.ok()) return applied;

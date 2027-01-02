@@ -186,7 +186,11 @@ durability class to ride on. It is **not** undone by `ROLLBACK`: `ALTER
 TABLE` is outside the transactional-DDL set (`ddl-transactional.md` §5).
 It is admitted inside an explicit transaction - unless that transaction
 holds the relation in a mode weaker than `X` (AL4a) - and the rename stands
-whichever way that transaction ends.
+whichever way that transaction ends. **A column whose row that transaction
+has rewritten is not renamed** (`Unsupported`, at the old name's byte): a
+raised precision (§12.1) is undone by putting the row's prior image back, the
+name with it. A column the transaction made - its own `CREATE TABLE`'s, or an
+added one - is renamed, and goes with the rollback.
 
 ## 7. AL7 — Grammar and refusal bytes
 

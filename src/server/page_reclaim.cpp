@@ -37,6 +37,7 @@ Status PageReclaimer::CollectAtMount(wal::Lsn gate_lsn,
         Job job = MakeJob(create.oid, /*index_oid=*/0, create.roots,
                           std::max(gate_lsn, undone_gate), /*word=*/0);
         job.undone_create = true;
+        job.oid_reissuable = true;
         jobs_.push_back(std::move(job));
     }
     // BY-R1: the trees live relations owe - dropped indexes, rolled-back
@@ -129,7 +130,7 @@ void PageReclaimer::DropIndexJobsOfRelationJobs() {
     // step, so no plan of the dropped job runs after this.
     std::unordered_set<catalog::Oid> relations;
     for (const Job& job : jobs_) {
-        if (job.index_oid == 0) relations.insert(job.oid);
+        if (job.index_oid == 0 && !job.oid_reissuable) relations.insert(job.oid);
     }
     if (relations.empty()) return;
     const auto before = jobs_.size();
@@ -218,7 +219,8 @@ Status PageReclaimer::Step(wal::Lsn durable_redo_start, const StatementEpochs* e
             log_->Info("reclaim", JobName(job) + " reclaimed: " +
                                       std::to_string(job.plan.size()) + " page(s) freed");
         }
-        const catalog::Oid reclaimed = job.index_oid == 0 ? job.oid : 0;
+        const catalog::Oid reclaimed =
+            job.index_oid == 0 && !job.oid_reissuable ? job.oid : 0;
         it = jobs_.erase(it);
         if (reclaimed != 0 && on_relation_reclaimed_ && !on_relation_reclaimed_(reclaimed)) {
             forgets_owed_.push_back(reclaimed);
@@ -325,7 +327,7 @@ bool PageReclaimer::VisitOne(Job& job, const Visit& visit) {
             // BTREE-AB-001 F3: the unlinked leaves, as leaves reached by a
             // link - one a removed leaf's kept link also names is taken once.
             // Pushed first, so they are walked after the tree.
-            if (pending_leaves_of_) {
+            if (pending_leaves_of_ && !job.oid_reissuable) {
                 for (const PageId page : pending_leaves_of_(job.oid)) {
                     Visit leaf{page, Expect::kBtree, job.oid, 0};
                     leaf.by_link = true;
@@ -463,7 +465,7 @@ void PageReclaimer::BuildPlan(Job& job) {
     // Memory given back: no append names a dropped oid, and the driver forgets
     // one it meets (`varheap_reuse.hpp`).
     if (varheap::PageReuse* const reuse = store_.varheap_reuse();
-        reuse != nullptr && job.index_oid == 0) {
+        reuse != nullptr && job.index_oid == 0 && !job.oid_reissuable) {
         reuse->Forget(job.oid);
     }
 }
@@ -498,18 +500,20 @@ bool PageReclaimer::FreeSome(Job& job, std::size_t& budget) {
     return true;
 }
 
-std::vector<catalog::Catalog::PendingReclaim> PageReclaimer::UndoneCreates() const {
-    std::vector<catalog::Catalog::PendingReclaim> out;
+std::vector<PageReclaimer::UndoneCreate> PageReclaimer::UndoneCreates() const {
+    std::vector<UndoneCreate> out;
     for (const Job& job : jobs_) {
-        if (job.undone_create) out.push_back({job.oid, job.roots});
+        if (job.undone_create) out.push_back({job.oid, job.roots, job.oid_reissuable});
     }
     return out;
 }
 
 StatusOr<PageReclaimer::Reach> PageReclaimer::ReachFrom(catalog::Oid oid,
-                                                        catalog::PendingRoots roots) {
+                                                        catalog::PendingRoots roots,
+                                                        bool oid_reissuable) {
     Job job;
     job.oid = oid;
+    job.oid_reissuable = oid_reissuable;
     job.roots = roots;
     job.census = true;
     job.frontier.push_back(Visit{roots.anchor, Expect::kAnchor, oid, kAnyLevel});

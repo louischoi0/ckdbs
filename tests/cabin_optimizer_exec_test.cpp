@@ -329,6 +329,97 @@ TEST(CabinOptimizerExecTest, DropRemovesTheRowTheSetsAndTheControllerEntry) {
     EXPECT_EQ(controller.pages_committed(), 0u);
 }
 
+// ---- A Cabin row an open transaction's rollback still needs ---------------
+//
+// A Cabin's row is retired outside any transaction, and a rollback that then
+// misses it halts the instance (AUDIT_001 15-1, 15-2).
+
+bool CabinExists(Instance& db, std::uint64_t cabin_id) {
+    auto rows = db.catalog().ListCabins();
+    EXPECT_TRUE(rows.ok()) << rows.status().message();
+    if (!rows.ok()) return false;
+    return std::ranges::any_of(rows.value(), [&](const catalog::SysCabinRow& row) {
+        return row.cabin_id == cabin_id;
+    });
+}
+
+TEST(CabinOptimizerExecTest, DropCabinIsRefusedOnARowItsOwnTransactionWrote) {
+    Instance db;
+    LoadBtree(db);
+    Session s;
+    const auto run = [&](const char* sql) { return db.dispatcher().Dispatch(sql, &s).response; };
+    ASSERT_EQ(run("BEGIN").substr(0, 5), "BEGIN");
+    ASSERT_EQ(run("CREATE TABLE t (id int64, v varchar CABIN)").substr(0, 7), "CREATED");
+    const std::string refused = run("DROP CABIN ON t(v)");
+    EXPECT_EQ(refused.substr(0, 3), "ERR") << refused;
+    EXPECT_NE(refused.find("(byte 16)"), std::string::npos) << refused;
+    const std::string ended = run("ROLLBACK");
+    EXPECT_EQ(ended.substr(0, 8), "ROLLBACK") << ended;
+    EXPECT_EQ(db.Run("INSERT INTO b VALUES ('ddd', 50)").substr(0, 8), "INSERTED");
+
+    // Decided, the row is nobody's.
+    ASSERT_EQ(run("BEGIN").substr(0, 5), "BEGIN");
+    ASSERT_EQ(run("CREATE TABLE t (id int64, v varchar CABIN)").substr(0, 7), "CREATED");
+    ASSERT_EQ(run("COMMIT").substr(0, 6), "COMMIT");
+    EXPECT_EQ(run("DROP CABIN ON t(v)").substr(0, 7), "DROPPED");
+}
+
+TEST(CabinOptimizerExecTest, TheControllerLeavesACabinAnOpenDropTableMarked) {
+    Instance db;
+    LoadBtree(db);
+    const std::uint64_t cabin_id = MakeAutoCabin(db, "b");
+    stats::CabinOptimizer controller;
+    exec::CabinOptimizerExecutor executor(db.catalog(), db.store(), db.cabins(), controller);
+    const auto oid = db.catalog().FindTableOidByName(::kds::catalog::kNamespacePublic, "b").value();
+    controller.NoteCreated(oid, 1, cabin_id, 3);
+
+    Session dropper;
+    const auto run = [&](const char* sql) {
+        return db.dispatcher().Dispatch(sql, &dropper).response;
+    };
+    ASSERT_EQ(run("BEGIN").substr(0, 5), "BEGIN");
+    ASSERT_EQ(run("DROP TABLE b").substr(0, 7), "DROPPED");
+
+    // A statement no longer finds the table by its name; the controller holds
+    // the Cabin's id.
+    EXPECT_EQ(db.catalog().DropCabin(cabin_id).code(), StatusCode::kTxnConflict);
+    EXPECT_TRUE(CabinExists(db, cabin_id));
+
+    // The tick goes on past it, and the entry is kept for a later one.
+    stats::ActionItem drop{};
+    drop.action = stats::CabinAction::kDrop;
+    drop.reason = stats::ActionReason::kSustainedDecay;
+    drop.cabin_id = cabin_id;
+    drop.rel_oid = oid;
+    drop.col_pos = 1;
+    const Status applied = executor.Apply({drop, drop}, kAlwaysOn);
+    EXPECT_TRUE(applied.ok()) << applied.message();
+    EXPECT_EQ(executor.counters().drops, 0u);
+    EXPECT_EQ(controller.pages_committed(), 3u);
+    EXPECT_TRUE(CabinExists(db, cabin_id));
+
+    // A budget swap whose DROP is held off builds nothing in its place.
+    stats::ActionItem swap = drop;
+    swap.reason = stats::ActionReason::kBudgetSwap;
+    stats::ActionItem create;
+    create.action = stats::CabinAction::kCreate;
+    create.reason = stats::ActionReason::kSustainedBenefit;
+    create.rel_oid = oid;
+    create.col_pos = 2;
+    ASSERT_TRUE(executor.Apply({swap, create}, kAlwaysOn).ok());
+    EXPECT_EQ(executor.counters().builds_deferred, 1u);
+    EXPECT_EQ(executor.counters().creates, 0u);
+
+    const std::string ended = run("ROLLBACK");
+    EXPECT_EQ(ended.substr(0, 8), "ROLLBACK") << ended;
+    EXPECT_TRUE(CabinExists(db, cabin_id));
+    EXPECT_EQ(db.Run("INSERT INTO b VALUES ('ddd', 50)").substr(0, 8), "INSERTED");
+
+    ASSERT_TRUE(executor.Apply({drop}, kAlwaysOn).ok());
+    EXPECT_EQ(executor.counters().drops, 1u);
+    EXPECT_FALSE(CabinExists(db, cabin_id));
+}
+
 // ---- PHY06: the view, the counters, the completion edges -----------------
 
 TEST(CabinOptimizerExecTest, AnExtendReportsItsNewPageTotalToTheBudget) {
