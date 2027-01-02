@@ -9,6 +9,7 @@
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -19,6 +20,9 @@
 #include <thread>
 #include <vector>
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <gtest/gtest.h>
@@ -1490,6 +1494,543 @@ TEST(PageChecksumTest, ABackupsLogMustDecodeToItsStop) {
     const Status torn = VerifyDataFilePages((dir / kBackupDataFileName).string());
     EXPECT_EQ(torn.code(), StatusCode::kCorruption) << torn.message();
     EXPECT_NE(torn.message().find("page 7"), std::string::npos) << torn.message();
+}
+
+// ---- AUDIT_001: a history short of what was asked ------------------------------
+
+// Seals the segment being written with a throwaway backup's stop.
+void Seal(Expeditor& db, const fs::path& scratch) {
+    ASSERT_TRUE(StartsWith(Reply(db, "BACKUP START 'seal'"), "OK "));
+    ASSERT_TRUE(StartsWith(Reply(db, "BACKUP STOP TO '" + scratch.string() + "'"), "OK "));
+    db.backup().WaitIdle();
+}
+
+// A backup holding rows 1 to 10 and three archived segments past its stop,
+// each ten more rows and then a checkpoint's mark.
+struct ArchivedHistory {
+    static constexpr std::uint64_t kSegments = 3;
+    TempDir live, archive, backups;
+    fs::path dir = backups.path / "b";
+    BaseBackup b;
+    std::uint64_t lineage = 0, volume = 0, stop_segment = 0;
+    std::uint64_t after_mark[kSegments] = {};  // a time past segment i's mark
+    wal::Lsn rows_end[kSegments] = {};         // past segment i's rows, below its mark
+
+    fs::path Archived(std::uint64_t i) const {
+        return archive.path / ArchiveName(lineage, stop_segment + 1 + i);
+    }
+
+    void Build() {
+        auto opened = Mount(live.path, archive.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        lineage = db.superblock().lineage_id();
+        volume = db.superblock().volume_id();
+        Ok(db, "CREATE TABLE t (id int64, v int64)");
+        Insert(db, "t", 1, 10);
+        CleanCheckpoint(db);
+        b = TakeBaseBackup(db, dir, [] {});
+        stop_segment = ReadManifest(dir.string()).value().stop_segment;
+        for (std::uint64_t i = 0; i < kSegments; ++i) {
+            Insert(db, "t", 11 + 10 * i, 20 + 10 * i);
+            ASSERT_TRUE(db.Sync().ok());
+            rows_end[i] = db.wal().durable_lsn();
+            ASSERT_EQ(rows_end[i] / wal::kDefaultSegmentSize, stop_segment + 1 + i);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            CleanCheckpoint(db);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            after_mark[i] = NowUs();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            Seal(db, backups.path / ("seal" + std::to_string(i)));
+        }
+        Ok(db, "CREATE TABLE pad (id int64)");
+        ASSERT_TRUE(db.Sync().ok());
+        db.archiver()->Kick();
+        ASSERT_TRUE(WaitFor(
+            [&] { return db.archiver()->next_segment() > stop_segment + kSegments; }));
+        for (std::uint64_t i = 0; i < kSegments; ++i) ASSERT_TRUE(fs::exists(Archived(i)));
+    }
+
+    RestoreRequest To(const TempDir& target) const {
+        RestoreRequest r{dir.string(), (target.path / "kds.db").string(),
+                         (target.path / "wal").string()};
+        r.archive_dir = archive.path.string();
+        return r;
+    }
+
+    // Archived segment `i`'s first record of `type` at or past `from`.
+    wal::Lsn FirstRecord(std::uint64_t i, wal::RecordType type, wal::Lsn from) const {
+        TempDir one;
+        const std::uint64_t segment = stop_segment + 1 + i;
+        fs::copy_file(Archived(i), one.path / SegmentFileName(segment));
+        auto log = wal::FileLogDevice::OpenReadOnly(volume, one.path.string(), 0,
+                                                    wal::kDefaultSegmentSize, segment);
+        EXPECT_TRUE(log.ok()) << log.status().message();
+        wal::Lsn found = 0;
+        (void)wal::ScanLog(*log.value(), 0,
+                           segment * wal::kDefaultSegmentSize + wal::kSegmentHeaderSize,
+                           [&](const wal::DecodedRecord& r) {
+                               if (found == 0 && r.type() == type && r.header.lsn >= from) {
+                                   found = r.header.lsn;
+                               }
+                               return Status::OK();
+                           });
+        EXPECT_NE(found, 0u);
+        return found;
+    }
+
+    // Archived segment `i` with one more record, in the place of its PAD, that
+    // leaves a tail too short for one: the seal that has no marker.
+    void FillToAnUnmarkedSeal(std::uint64_t i) const {
+        constexpr std::size_t kTail = 8;
+        std::fstream f(Archived(i), std::ios::binary | std::ios::in | std::ios::out);
+        std::vector<std::byte> bytes(wal::kDefaultSegmentSize);
+        f.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        auto header = wal::DecodeSegmentHeader(
+            std::span<const std::byte>(bytes).first(wal::kSegmentHeaderSize));
+        ASSERT_TRUE(header.ok()) << header.status().message();
+        const wal::Lsn start = (stop_segment + 1 + i) * wal::kDefaultSegmentSize;
+        wal::RecordReader records(header.value().record_key,
+                                  std::span(bytes).subspan(wal::kSegmentHeaderSize),
+                                  start + wal::kSegmentHeaderSize);
+        wal::Lsn pad = 0;
+        while (auto r = records.Next()) {
+            pad = r->header.lsn;
+            if (r->type() == wal::RecordType::kPad) break;
+        }
+        const std::span<std::byte> room =
+            std::span(bytes).subspan(pad - start, wal::kDefaultSegmentSize - kTail - (pad - start));
+        const std::vector<std::byte> payload(room.size() - wal::kRecordHeaderSize);
+        auto written = wal::EncodeRecord(
+            header.value().record_key, room,
+            {wal::RecordType::kBackupBegin, wal::kNoTxnId, kInvalidPageId, 0}, pad, payload);
+        ASSERT_TRUE(written.ok()) << written.status().message();
+        ASSERT_EQ(written.value(), room.size());
+        f.seekp(0);
+        f.write(reinterpret_cast<const char*>(bytes.data()),
+                static_cast<std::streamsize>(bytes.size()));
+        ASSERT_TRUE(f.good());
+    }
+
+    // Archived segment `i` with its bytes from `lsn` on gone to zeroes: what a
+    // copy that was cut short leaves.
+    void ZeroFrom(std::uint64_t i, wal::Lsn lsn) const {
+        std::fstream f(Archived(i), std::ios::binary | std::ios::in | std::ios::out);
+        f.seekp(static_cast<std::streamoff>(lsn % wal::kDefaultSegmentSize));
+        const std::string zeros(wal::kDefaultSegmentSize - lsn % wal::kDefaultSegmentSize, '\0');
+        f.write(zeros.data(), static_cast<std::streamsize>(zeros.size()));
+        ASSERT_TRUE(f.good());
+    }
+};
+
+void ExpectNothingLaidOut(const TempDir& target) {
+    EXPECT_FALSE(fs::exists(target.path / "kds.db"));
+    EXPECT_FALSE(fs::exists(target.path / "kds.db.restoring"));
+    EXPECT_FALSE(fs::exists(target.path / "wal"));
+}
+
+// 08-1: a segment missing below ones the archive holds is a hole, not the
+// archive's end: `latest` and a time it may hide are refused naming it, and a
+// target the log below it reaches restores.
+TEST(PointInTimeTest, AHoleInTheArchiveIsRefusedByNameAndATargetBelowItRestores) {
+    ArchivedHistory h;
+    h.Build();
+    if (HasFatalFailure()) return;
+    ASSERT_TRUE(fs::remove(h.Archived(1)));
+    const std::string missing = "segment " + std::to_string(h.stop_segment + 2);
+
+    TempDir to_latest, past, lsn_past, reached, to_lsn;
+    RestoreRequest latest = h.To(to_latest);
+    latest.target_latest = true;
+    const Status refused = LayOutRestore(latest);
+    EXPECT_EQ(refused.code(), StatusCode::kNotFound) << refused.message();
+    EXPECT_NE(refused.message().find(missing), std::string::npos) << refused.message();
+    ExpectNothingLaidOut(to_latest);
+
+    RestoreRequest later = h.To(past);
+    later.target_time_us = h.after_mark[2];
+    const Status hidden = LayOutRestore(later);
+    EXPECT_EQ(hidden.code(), StatusCode::kNotFound) << hidden.message();
+    EXPECT_NE(hidden.message().find(missing), std::string::npos) << hidden.message();
+    ExpectNothingLaidOut(past);
+
+    RestoreRequest beyond = h.To(lsn_past);
+    beyond.target_lsn = h.rows_end[2];
+    EXPECT_EQ(LayOutRestore(beyond).code(), StatusCode::kNotFound);
+
+    RestoreRequest below = h.To(to_lsn);
+    below.target_lsn = h.rows_end[0];
+    const Status laid = LayOutRestore(below);
+    ASSERT_TRUE(laid.ok()) << laid.message();
+    auto restored = Mount(to_lsn.path);
+    ASSERT_TRUE(restored.ok()) << restored.status().message();
+    CurrentCoreGuard as(0);
+    EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t"), Range(1, 20));
+}
+
+// The highest target the refusal of a hole offers is the start of the missing
+// segment, and it restores however the one before it was sealed.
+TEST(PointInTimeTest, ATargetAtTheStartOfTheMissingSegmentRestores) {
+    ArchivedHistory h;
+    h.Build();
+    if (HasFatalFailure()) return;
+    ASSERT_TRUE(fs::remove(h.Archived(1)));
+    const wal::Lsn offered = (h.stop_segment + 2) * wal::kDefaultSegmentSize;
+    for (const bool marked : {true, false}) {
+        SCOPED_TRACE(marked ? "sealed by a PAD" : "sealed by a tail too short for one");
+        if (!marked) h.FillToAnUnmarkedSeal(0);
+        if (HasFatalFailure()) return;
+        TempDir to_latest, target;
+        RestoreRequest latest = h.To(to_latest);
+        latest.target_latest = true;
+        const Status refused = LayOutRestore(latest);
+        EXPECT_NE(refused.message().find("at or below " + std::to_string(offered)),
+                  std::string::npos)
+            << refused.message();
+        RestoreRequest request = h.To(target);
+        request.target_lsn = offered;
+        RestoreLayout layout;
+        const Status laid = LayOutRestore(request, &layout);
+        EXPECT_TRUE(laid.ok()) << laid.message();
+        EXPECT_EQ(layout.last_segment, h.stop_segment + 1);
+    }
+}
+
+// The same of a time: one a later mark below the hole settles is restored.
+TEST(PointInTimeTest, ATimeSettledBelowAHoleInTheArchiveRestores) {
+    ArchivedHistory h;
+    h.Build();
+    if (HasFatalFailure()) return;
+    ASSERT_TRUE(fs::remove(h.Archived(2)));
+    // A later segment past the hole, so that the third is one.
+    fs::copy_file(h.Archived(1), h.Archived(3));
+    TempDir target;
+    RestoreRequest request = h.To(target);
+    request.target_time_us = h.after_mark[0];
+    RestoreLayout layout;
+    const Status laid = LayOutRestore(request, &layout);
+    ASSERT_TRUE(laid.ok()) << laid.message();
+    EXPECT_TRUE(layout.time_notice.empty()) << layout.time_notice;
+    auto restored = Mount(target.path);
+    ASSERT_TRUE(restored.ok()) << restored.status().message();
+    CurrentCoreGuard as(0);
+    EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t"), Range(1, 20));
+}
+
+// 08-5: a time the archive ends before is restored to the last mark, and the
+// layout says so: the time asked, the mark reached, and where the log ends.
+TEST(PointInTimeTest, ATimePastTheArchivesEndSaysWhatPointWasReached) {
+    ArchivedHistory h;
+    h.Build();
+    if (HasFatalFailure()) return;
+    TempDir target;
+    RestoreRequest request = h.To(target);
+    request.target_time_us =
+        ParseTargetTime("2099-01-02T03:04:05Z").value();
+    RestoreLayout layout;
+    const Status laid = LayOutRestore(request, &layout);
+    ASSERT_TRUE(laid.ok()) << laid.message();
+    EXPECT_GT(layout.mark_time_us, h.after_mark[1]);
+    EXPECT_LE(layout.mark_time_us, h.after_mark[2]);
+    EXPECT_NE(layout.time_notice.find("2099-01-02T03:04:05"), std::string::npos)
+        << layout.time_notice;
+    EXPECT_NE(layout.time_notice.find("ends before the time asked"), std::string::npos)
+        << layout.time_notice;
+    EXPECT_NE(layout.time_notice.find("lsn " + std::to_string(layout.cut_lsn)), std::string::npos)
+        << layout.time_notice;
+    EXPECT_NE(
+        layout.time_notice.find("segment " + std::to_string(h.stop_segment + h.kSegments)),
+        std::string::npos)
+        << layout.time_notice;
+}
+
+// 18-2 in an archive: a middle segment that reads as zeroes from a record on
+// ended the scan as a log's end does, with the segments after it unread.
+TEST(PointInTimeTest, AnArchivedSegmentZeroedInTheMiddleIsRefusedForLatest) {
+    ArchivedHistory h;
+    h.Build();
+    if (HasFatalFailure()) return;
+    h.ZeroFrom(0, h.FirstRecord(0, wal::RecordType::kCheckpointEnd, 0));
+    TempDir target;
+    RestoreRequest request = h.To(target);
+    request.target_latest = true;
+    const Status refused = LayOutRestore(request);
+    EXPECT_EQ(refused.code(), StatusCode::kCorruption) << refused.message();
+    EXPECT_NE(refused.message().find("segment " + std::to_string(h.stop_segment + 1)),
+              std::string::npos)
+        << refused.message();
+    ExpectNothingLaidOut(target);
+}
+
+// 18-3: the last archived segment. An archive holds sealed segments only, so
+// one that ends with no seal is damaged, though its end reads as zeroes.
+TEST(PointInTimeTest, TheLastArchivedSegmentZeroedIsRefusedNotRestoredToAnEarlierMark) {
+    ArchivedHistory h;
+    h.Build();
+    if (HasFatalFailure()) return;
+    h.ZeroFrom(2, h.FirstRecord(2, wal::RecordType::kCheckpointEnd, 0));
+    const std::string damaged = "segment " + std::to_string(h.stop_segment + 3);
+    for (const int which : {0, 1, 2}) {
+        SCOPED_TRACE(which == 0 ? "a time" : which == 1 ? "latest" : "an lsn past the damage");
+        TempDir target;
+        RestoreRequest request = h.To(target);
+        if (which == 0) request.target_time_us = h.after_mark[2];
+        if (which == 1) request.target_latest = true;
+        if (which == 2) {
+            request.target_lsn = (h.stop_segment + 4) * wal::kDefaultSegmentSize - 8;
+        }
+        const Status refused = LayOutRestore(request);
+        EXPECT_EQ(refused.code(), StatusCode::kCorruption) << refused.message();
+        EXPECT_NE(refused.message().find(damaged), std::string::npos) << refused.message();
+        ExpectNothingLaidOut(target);
+    }
+}
+
+// 18-2 at a mount: the log of a crash image damaged in a segment that a later
+// one follows. It opened, with every transaction past the damage gone.
+TEST(MountLogDamageTest, AnEarlierSegmentDamagedRefusesTheMount) {
+    TempDir live, backups, crash;
+    wal::Lsn from = 0;
+    std::uint64_t volume = 0;
+    {
+        auto opened = Mount(live.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        volume = db.superblock().volume_id();
+        Ok(db, "CREATE TABLE t (id int64, v int64)");
+        Insert(db, "t", 1, 10);
+        CleanCheckpoint(db);
+        from = db.wal().durable_lsn();  // past the anchor's durable point
+        Insert(db, "t", 11, 20);
+        Seal(db, backups.path / "seal");
+        Insert(db, "t", 21, 30);
+        ASSERT_TRUE(db.Sync().ok());
+        ASSERT_EQ(db.wal().durable_lsn() / wal::kDefaultSegmentSize, 1u);
+        fs::copy(live.path, crash.path, fs::copy_options::recursive);
+    }
+    TempDir damaged;
+    fs::copy(crash.path, damaged.path, fs::copy_options::recursive);
+    {
+        // The control: the crash image as it is mounts whole.
+        auto whole = Mount(crash.path);
+        ASSERT_TRUE(whole.ok()) << whole.status().message();
+        CurrentCoreGuard as(0);
+        EXPECT_EQ(Ids(*whole.value(), "SELECT id FROM t"), Range(1, 30));
+    }
+    ASSERT_LT(from, wal::kDefaultSegmentSize);
+    wal::Lsn commit = 0;
+    {
+        auto log = wal::FileLogDevice::OpenReadOnly(volume, (damaged.path / "wal").string(), 0,
+                                                    wal::kDefaultSegmentSize, 0);
+        ASSERT_TRUE(log.ok()) << log.status().message();
+        ASSERT_TRUE(wal::ScanLog(*log.value(), 0, 0, [&](const wal::DecodedRecord& r) {
+                        if (commit == 0 && r.header.lsn >= from &&
+                            r.type() == wal::RecordType::kTxnCommit) {
+                            commit = r.header.lsn;
+                        }
+                        return Status::OK();
+                    }).ok());
+    }
+    ASSERT_NE(commit, 0u);
+    {
+        std::fstream f(damaged.path / "wal" / SegmentFileName(0),
+                       std::ios::binary | std::ios::in | std::ios::out);
+        f.seekp(static_cast<std::streamoff>(commit) + 8);
+        f.put('\x7f');
+        ASSERT_TRUE(f.good());
+    }
+    auto refused = Mount(damaged.path);
+    if (refused.ok()) {
+        CurrentCoreGuard as(0);
+        FAIL() << "the damaged log mounted with "
+               << Ids(*refused.value(), "SELECT id FROM t").size() << " of 30 rows";
+    }
+    EXPECT_EQ(refused.status().code(), StatusCode::kCorruption) << refused.status().message();
+    EXPECT_NE(refused.status().message().find("segment 0"), std::string::npos)
+        << refused.status().message();
+}
+
+// ---- AUDIT_001 08-3: a restore cut short ---------------------------------------
+
+// Runs the layout in a child process and kills it as it opens `fifo`, which
+// stands for an archived segment: a crash at that point of the layout.
+void KillTheLayoutAt(const RestoreRequest& request, const fs::path& fifo) {
+    const ::pid_t child = ::fork();
+    ASSERT_GE(child, 0);
+    if (child == 0) {
+        (void)LayOutRestore(request);
+        ::_exit(0);
+    }
+    // A writer opens once the child has the pipe open to read.
+    int fd = -1;
+    bool ended = false;
+    WaitFor([&] {
+        fd = ::open(fifo.c_str(), O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+        ended = fd < 0 && ::waitpid(child, nullptr, WNOHANG) == child;
+        return fd >= 0 || ended;
+    });
+    if (!ended) {
+        ::kill(child, SIGKILL);
+        ::waitpid(child, nullptr, 0);
+    }
+    if (fd >= 0) ::close(fd);
+    ASSERT_GE(fd, 0) << "the layout never reached " << fifo;
+}
+
+// Cut with two archived segments laid out and the log not yet cut, the layout
+// leaves a volume no plain start opens - it opened past the time asked - and
+// the same restore run again clears what the first left and completes. What
+// is not that restore's is never cleared.
+TEST(PointInTimeTest, ARestoreCutShortIsNotOpenedByAPlainStartAndRunsAgain) {
+    ArchivedHistory h;
+    h.Build();
+    if (HasFatalFailure()) return;
+    const fs::path held = h.backups.path / "held.log";
+    fs::rename(h.Archived(2), held);
+    ASSERT_EQ(::mkfifo(h.Archived(2).c_str(), 0600), 0);
+    TempDir target;
+    RestoreRequest request = h.To(target);
+    request.target_time_us = h.after_mark[0];
+    KillTheLayoutAt(request, h.Archived(2));
+    if (HasFatalFailure()) return;
+    fs::remove(h.Archived(2));
+    fs::rename(held, h.Archived(2));
+    ASSERT_TRUE(fs::exists(target.path / "wal" / SegmentFileName(h.stop_segment + 2)))
+        << "the cut is not where the cell puts it";
+
+    {
+        auto opened = Mount(target.path);
+        if (opened.ok()) {
+            CurrentCoreGuard as(0);
+            ADD_FAILURE() << "a plain start opened it with "
+                          << Ids(*opened.value(), "SELECT id FROM t").size()
+                          << " rows; the time asked has 20";
+            return;
+        }
+        EXPECT_NE(opened.status().message().find("restore"), std::string::npos)
+            << opened.status().message();
+        EXPECT_FALSE(fs::exists(target.path / "kds.db"));
+    }
+
+    // Another log directory holding something is not this restore's to clear.
+    TempDir other;
+    std::ofstream(other.path / SegmentFileName(7)) << "another volume's";
+    RestoreRequest elsewhere = request;
+    elsewhere.wal_dir = other.path.string();
+    EXPECT_EQ(LayOutRestore(elsewhere).code(), StatusCode::kAlreadyExists);
+    EXPECT_TRUE(fs::exists(other.path / SegmentFileName(7)));
+
+    const Status again = LayOutRestore(request);
+    ASSERT_TRUE(again.ok()) << again.message();
+    EXPECT_FALSE(fs::exists(target.path / "kds.db.restoring"));
+    for (const auto& entry : fs::directory_iterator(target.path / "wal")) {
+        EXPECT_TRUE(StartsWith(entry.path().filename().string(), "wal-0-")) << entry.path();
+    }
+    auto restored = Mount(target.path);
+    ASSERT_TRUE(restored.ok()) << restored.status().message();
+    CurrentCoreGuard as(0);
+    EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t"), Range(1, 20));
+}
+
+// Cut inside the data file's own copy: no fresh volume is made in its place.
+TEST(BaseBackupTest, ARestoreCutInItsDataCopyIsNotStartedAsAFreshVolume) {
+    for (const char* left : {"kds.db.restoring.tmp", "kds.db.restoring"}) {
+        TempDir target;
+        std::ofstream(target.path / left) << "a part of a volume";
+        auto opened = Mount(target.path);
+        ASSERT_FALSE(opened.ok()) << left;
+        EXPECT_NE(opened.status().message().find(left), std::string::npos)
+            << opened.status().message();
+        EXPECT_FALSE(fs::exists(target.path / "kds.db"));
+    }
+}
+
+// ---- AUDIT_001 08-2: a snapshot from outside the backup's window ----------------
+
+// A path D backup restored over a snapshot older than its start, newer than
+// its stop, and the two a snapshot is taken at. The older one's pages lack
+// changes no record of the backup's log holds; the newer one's carry changes
+// redo does not undo. `u` shows both: nothing inside the window touches it.
+TEST(PageChecksumTest, ASnapshotFromOutsideTheWindowIsRefusedInBothDirections) {
+    TempDir live, archive, backups, snapshots;
+    const fs::path dir = backups.path / "d";
+    const fs::path old = snapshots.path / "old.db", at_start = snapshots.path / "start.db",
+                   inside = snapshots.path / "inside.db", late = snapshots.path / "late.db";
+    wal::Lsn past_late = 0;
+    {
+        auto opened = Mount(live.path, archive.path);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        Ok(db, "CREATE TABLE t (id int64, v int64)");
+        Ok(db, "CREATE TABLE u (id int64, v int64)");
+        Insert(db, "t", 1, 20);
+        Insert(db, "u", 1, 5);
+        CleanCheckpoint(db);
+        fs::copy_file(live.path / "kds.db", old);
+        Insert(db, "t", 21, 40);
+        Insert(db, "u", 6, 10);
+        CleanCheckpoint(db);
+        // Before START, over the same redo start: recovery from that start
+        // replays all it lacks, so it is a snapshot the backup restores.
+        fs::copy_file(live.path / "kds.db", at_start);
+        ASSERT_TRUE(StartsWith(Reply(db, "BACKUP START 'd'"), "OK "));
+        Insert(db, "t", 41, 50);
+        ASSERT_TRUE(db.store().Sync().ok());
+        fs::copy_file(live.path / "kds.db", inside);
+        ASSERT_TRUE(StartsWith(Reply(db, "BACKUP STOP TO '" + dir.string() + "'"), "OK "));
+        db.backup().WaitIdle();
+        Insert(db, "u", 11, 15);
+        ASSERT_TRUE(db.store().Sync().ok());
+        fs::copy_file(live.path / "kds.db", late);
+        ASSERT_TRUE(db.Sync().ok());
+        past_late = db.wal().durable_lsn();
+        Insert(db, "t", 61, 61);
+        SealAndArchive(db, backups.path / "seal");
+    }
+    const auto restore = [&](const fs::path& snapshot, const TempDir& target, wal::Lsn lsn) {
+        RestoreRequest r{dir.string(), (target.path / "kds.db").string(),
+                         (target.path / "wal").string(), snapshot.string()};
+        r.archive_dir = archive.path.string();
+        r.target_lsn = lsn;
+        return LayOutRestore(r);
+    };
+    const auto expect_rows = [](const TempDir& target, std::uint64_t last_u) {
+        auto restored = Mount(target.path);
+        ASSERT_TRUE(restored.ok()) << restored.status().message();
+        CurrentCoreGuard as(0);
+        EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t"), Range(1, 50));
+        EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM u"), Range(1, last_u));
+    };
+    for (const bool older : {true, false}) {
+        SCOPED_TRACE(older ? "older than the start" : "newer than the stop");
+        const fs::path& snapshot = older ? old : late;
+        TempDir target;
+        const Status s = restore(snapshot, target, 0);
+        EXPECT_EQ(s.code(), StatusCode::kInvalidArgument) << s.message();
+        EXPECT_NE(s.message().find(older ? "taken before" : "taken after"), std::string::npos)
+            << s.message();
+        EXPECT_NE(s.message().find(snapshot.string()), std::string::npos) << s.message();
+        if (s.ok()) {
+            expect_rows(target, 10);  // what the accepted snapshot serves
+        } else {
+            ExpectNothingLaidOut(target);
+        }
+    }
+    for (const fs::path& good : {at_start, inside}) {
+        SCOPED_TRACE(good);
+        TempDir target;
+        const Status s = restore(good, target, 0);
+        ASSERT_TRUE(s.ok()) << s.message();
+        expect_rows(target, 10);
+    }
+    // The newer one is inside the history a target past it replays.
+    TempDir target;
+    const Status s = restore(late, target, past_late);
+    ASSERT_TRUE(s.ok()) << s.message();
+    expect_rows(target, 15);
 }
 
 }  // namespace

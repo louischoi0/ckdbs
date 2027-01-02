@@ -23,6 +23,18 @@ reads slot 0 - starts at the start and refuses short of the stop, named
 first anchor published after a completed recovery clears
 `restore_backup_id` in the same page image (`SuperBlockCheckpointAnchor`).
 
+**B2a - A restore cut short does not open at all** `[quiet-wrong]` guard.
+B2's mark carries the stop and no target, and a log laid out in part, or not
+yet cut, would pass it at the wrong point. So the data file is laid out as
+`<data_file>.restoring` and takes its own name last, after every segment is
+in place and the log is cut (`LayOutRestore`); a start that finds no
+`data_file` and that name, or its copy's `.tmp`, is refused, naming it, and
+makes no fresh volume (`RefuseUnfinishedRestore`). The restore run again
+clears what the first left and starts over: the log directory only where a
+mark in it, `restoring-<lineage>`, names the lineage page 0 of the
+unfinished data file carries - any other directory that is not empty is
+refused as before.
+
 **B3 - The start is the durable redo start `D` at `BACKUP START`, pinned.**
 `D` is what a crash mount starts from, so it is a valid start; no other LSN
 is (analysis seeds losers only from `CHECKPOINT_BEGIN`s in range). `D` is
@@ -61,7 +73,8 @@ closed by every mount discarding Waystone, `waystone-concpets.md`).
 
 **B6a - A restore makes unlogged state unreachable** (`restore.hpp`).
 Marking the restore owed is the layout's first write after the data copy,
-so an interrupted layout never mounts from the copied anchor. Then every
+and the copy takes the volume's name last of all (B2a), so an interrupted
+layout never mounts. Then every
 user page the copied maps call allocated whose bytes are all zero is given
 back (`ForgetUnwrittenPages`): a logged one is recreated by its record, an
 unlogged one was never written. At the restore's mount - as at every mount
@@ -155,6 +168,21 @@ still fail its checksum, exits naming it rather than serve the volume.
 That last check runs after the completion checkpoint cleared the restore's
 owed mark, so a later plain start of that volume would open it; the page
 is still refused at its first read by its checksum, never served.
+
+**B9c - A data file from outside the backup's window is refused**
+`[quiet-wrong]` guard (`restore.hpp`). Path D's file is the operator's to
+name, and the page checks above pass another day's: every page of it is whole.
+**Too old**: page 0's redo start below the backup's start. START pinned the
+durable redo start, which never moves back, so the file was written before
+START, and a page changed between the two has no record in the backup's log.
+A file with the same redo start is accepted, whenever it was taken: recovery
+from there replays what it lacks. **Too new**: a whole page of a logged
+class whose `page_lsn` is at or past the end of the log restored - the stop,
+a target's cut, or the archive's end - since recovery undoes nothing past
+that end. Both are `InvalidArgument`, naming the file, from the layout, which
+is taken back, and from `--verify-backup`, which asks with the stop. What
+neither shows is a newer file in which no logged page was written after the
+end.
 
 **B10 - One backup at a time.** An open backup is ended by `BACKUP ABORT`,
 by an hour idle with nothing running (`[provisional]`), or by a restart;
@@ -295,13 +323,22 @@ segment in that test: it is a segment's space already in hand.
 record carries no time - a time names a checkpoint mark, B14a). The restore reads the archive's segments after the
 stop under the backup's lineage, cuts the log at the first record at or past
 the target (`LayOutRestore`), and recovers; a transaction open at the cut is
-a loser. `latest` reads every archived segment. **An archive that is not
+a loser. `latest` reads every archived segment. **An archived segment that does not
+read to its seal is refused**, `Corruption`, naming it, by every target whose
+point was not met before the damage `[quiet-wrong]`: an archive holds sealed
+segments only, so an end short of one is damage whatever its bytes read as,
+the last segment's included. **An archive that is not
 there is refused, never read as an empty one**: a named archive that does
 not exist is `NotFound`, one that cannot be read `IoError`, one that is not
 a directory `InvalidArgument`, each before anything is laid out - under
 `latest` a mistyped or unmounted archive would otherwise restore to the
-backup's stop and answer OK. An existing archive holding no later segment
-restores to the stop. A target equal to the stop still names an archive,
+backup's stop and answer OK. **A segment of the lineage missing below
+one the archive holds is a hole and not the archive's end** `[quiet-wrong]`:
+`latest` is refused `NotFound`, naming the missing segment and the ones after
+it, before anything is laid out; so is a time that no mark below the hole
+settles, its layout taken back; an LSN at or below the missing segment's
+start restores. An existing archive holding no later segment restores to the
+stop. A target equal to the stop still names an archive,
 and it must exist.
 
 **B14a - A target may be a time, resolved to a checkpoint mark** (ED-S1,
@@ -325,7 +362,12 @@ what committed between that record and the time is not restored. **A period
 the idle test did not take leaves no mark** (`wal.md` §11, "A period not
 taken"; WAL-AG-001): where the log moved, a run is forced within four
 periods, so the resolution is up to four periods under a trickle; where
-nothing was appended there is nothing past the last mark to restore. A run asked for by the log accumulated (`wal.md` §11; WAL-AH-001) is a mark as the clock's is, so marks are never further apart for it. A time that resolves below the stop is refused
+nothing was appended there is nothing past the last mark to restore. A run asked for by the log accumulated (`wal.md` §11; WAL-AH-001) is a mark as the clock's is, so marks are never further apart for it. **None of this bounds a time past the archive's
+end**: where no later mark is met, nothing shows that the log reaches the time
+asked - an archive that stopped hours before it and an instance idle up to it
+read the same - so the restore opens at the last mark and its reply and the
+restored instance's log, at `warn`, say that the archive ends before the time
+asked, name the mark reached, and give the gap. A time that resolves below the stop is refused
 `InvalidArgument` - a time after the stop but before the first mark past it
 included, since the stop carries no time - a time before every mark
 `NotFound`, a time of 0 and two targets at once `InvalidArgument`, and

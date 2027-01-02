@@ -1143,6 +1143,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // Before the data file is opened: a mount of a standby's volume would undo
     // and append where only following may (`standby.hpp`, `[quiet-wrong]`).
     if (Status s = RefuseStandbyVolume(config.data_file); !s.ok()) return s;
+    if (Status s = RefuseUnfinishedRestore(config.data_file); !s.ok()) return s;
 
     auto device = storage::FilePageDevice::Open(config.data_file);
     if (!device.ok()) return device.status();
