@@ -1,0 +1,14 @@
+> CREATE TABLE big (id int64 PRIMARY KEY, x int64, pad varchar(200)) 
+     CREATED oid=4000 rows=[]
+> CREATE TABLE w (id int64 PRIMARY KEY, n int64) 
+     CREATED oid=4004 rows=[]
+> INSERT INTO w VALUES (1,0) 
+     INSERTED oid=4004 id=1 page=138 slot=0 rows=[]
+> CREATE TEMPLATE tt (k int64) AS UPDATE w SET n = n + 1 WHERE id = $k; SELECT id, x, pad FROM big WHERE x >= 0; END 
+     CREATED TEMPLATE name=tt statements=2 parameters=1 rows=[]
+client waits 0 s: rows 30000 COMPLETE CALLED tt statements=2 rows=1,30000
+> SELECT n FROM w 
+     SELECT rows=[['1']]
+client waits 2 s: rows 30000 COMPLETE CALLED tt statements=2 rows=1,30000
+> SELECT n FROM w 
+     SELECT rows=[['2']]

@@ -3630,6 +3630,12 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   - **Searches beside C02 at ten warehouses stalled**, 200 a second of 1,000 resident rows: p95 0.87 s where the p50 is 2.6 ms, and 0.93 s on the build
     before PLAN-AF-001, whose query layer answered them; at one warehouse 2.7 ms. Not looked for
     (`bench/v3.7.11/results-plan-af-001-s5-v3.7.11-156-gc65df56c4.md`).
+- **KG-560. A debug build aborts on a join of more nested walks than its pin ceiling** (found with AUDIT_001, verified on `audit-001-integration`
+  at `ffc460aa9`; owner `docs/spec/page.md` §3). Each step answered by a walk keeps its leaf's pin while the deeper steps run (`parser-v2.md` I15
+  R1), so nine relations joined by walks (`join_build_max_rows = 0`, no index on the key) pass `DevicePageStore::kPinCeiling` (8) at `cores = 1`
+  and the process aborts, naming the count. Nine joined by key aborted too before that order, and do not now: a descent's page is given back.
+  A release build checks nothing and answers both. Curing it is a `PinAllowance` per walking step past the first.
+  The script is `AUDIT/AUDIT_001_20270102_1143/repro/r_pins.py`.
 - **KG-118. What the suite does not cover:**
   - the race BN-S3's review found and the order fixed - an assertion adopted
     on another core between a statement's refused `IS` and its row's `IX` -

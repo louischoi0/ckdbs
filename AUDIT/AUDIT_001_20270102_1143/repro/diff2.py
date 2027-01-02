@@ -1,5 +1,5 @@
 import sys,random,sqlite3; from srv import *
-seed=int(sys.argv[1]); OUT=len(sys.argv)>2; R=random.Random(seed); s=Srv(f'diff{seed}',port=26200+seed)
+seed=int(sys.argv[1]); OUT=len(sys.argv)>2; R=random.Random(seed); s=Srv(f'diff{seed}',port=26200+seed,cores=int(os.environ.get('CORES','1')))
 T={'a':['id','x','y','z'],'b':['id','x','y','z'],'d':['id','x','y','z']}
 L=sqlite3.connect(':memory:'); c=s.c(); 
 def both(sql):

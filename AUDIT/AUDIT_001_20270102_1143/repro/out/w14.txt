@@ -1,0 +1,1 @@
+write seed=14 n=185713 matched_some=87488 refused=0 diffs=0

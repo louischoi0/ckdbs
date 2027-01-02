@@ -10,7 +10,7 @@ def one(i,kind,delay):
     def rb(): q(c,"ROLLBACK",True); done.append(time.time()-t0)
     th=threading.Thread(target=rb); th.start(); time.sleep(delay)
     alive=not done; s.kill(); th.join()
-    s.p=subprocess.Popen([B+'/build/kds_server','--config',s.d+'/k.conf'],stdout=open(s.d+'/out2.txt','w'),stderr=subprocess.STDOUT,cwd=s.d)
+    s.p=subprocess.Popen([B+'/'+os.environ.get('KB','build')+'/kds_server','--config',s.d+'/k.conf'],stdout=open(s.d+'/out2.txt','w'),stderr=subprocess.STDOUT,cwd=s.d)
     for _ in range(60):
         time.sleep(0.2)
         if s.p.poll() is not None: break
