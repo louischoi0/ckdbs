@@ -176,6 +176,10 @@ inline std::uint32_t VectorPagesRead(const catalog::Schema& schema,
 // both headers - pins the two together so neither can move alone. row_codec does not depend on step_chain, and should not -
 // a decoder needs no opinion about chains.
 inline constexpr std::uint64_t kAllColumnsMask = ~std::uint64_t{0};
+// Column `col`'s bit in such a mask; every column's where `col` is past bit 63.
+constexpr std::uint64_t ColumnMaskOf(std::size_t col) noexcept {
+    return col < 64 ? std::uint64_t{1} << col : kAllColumnsMask;
+}
 
 // **A slot a partial decode deliberately left out** (BN-R2,
 // `workorder-bn-opt-read-update-path.md`): an UPDATE with
