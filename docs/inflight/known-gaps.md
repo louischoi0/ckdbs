@@ -2476,10 +2476,21 @@ pages and the cases it does not reach.
   verifier also checks every remembered location. Neither is the
   authority, which is the replay gate and the statement epoch.
 - **KG-082. An orphan Cabin set lives until a restart.** A probe compiled before a
-  drop may bank a set of the dropped relation's locations after it; only a
-  stale memo naming that `cabin_id` can reach it, and the statement epoch
-  covers that. A rolled-back `CREATE TABLE` whose `CABIN` column observed
-  values leaves its set the same way: the rollback retires the
+  drop may bank a set of the dropped relation's locations after it, where it
+  announces after the drop too (one that announced before it banks nothing,
+  `cabin.md` §6). No write compiled after the drop appends to that set, and
+  only a stale memo naming that `cabin_id` can reach it. **The statement
+  epoch does not cover that**: it gates page reclaim and is asked by no Cabin
+  probe (AUDIT_001 24-1). What does is narrower - a foreign key's reverse
+  check runs in a transaction whose open id declines every bank, and which
+  runs again where the schema word moved before its first intention; a
+  `SELECT` mints its snapshot just after it reads the schema word and before
+  it compiles, so the drop, the bank and a later write's commit would all
+  have to fall between those two, on other cores. Read, not reproduced. A
+  store that refused an announce for a dropped `cabin_id` would end both, and
+  would have to forget that refusal when a `DROP TABLE` rolls back. A
+  rolled-back `CREATE TABLE` whose `CABIN` column observed values leaves
+  its set the same way: the rollback retires the
   `sys.cabins` row and nothing forgets the set, but no row names the
   `cabin_id` afterwards and the id is never reissued. Read on
   `fix-rolled-back-cabin` off `f2ef45c1`.
