@@ -17437,7 +17437,16 @@ void CommandDispatcher::NoteCabinWrite(const catalog::TableAccess& access,
         if (!changed) continue;
         const std::optional<parser::AstValue> value = exec::CabinKeyOf(*ref.f, row);
         if (!value.has_value()) continue;
-        if (auto key = stats::MakeCabinKey(ref.id, *value); key.has_value()) append(*key);
+        auto key = stats::MakeCabinKey(ref.id, *value);
+        if (!key.has_value()) continue;
+        // An input moved and the key did not (a predicate's key is one
+        // constant; a NULL input compares as moved): the row is in the set
+        // under this key already, as for a column that kept its value.
+        if (previous.size() == row.size()) {
+            const std::optional<parser::AstValue> old = exec::CabinKeyOf(*ref.f, previous);
+            if (old.has_value() && stats::MakeCabinKey(ref.id, *old) == key) continue;
+        }
+        append(*key);
     }
 }
 

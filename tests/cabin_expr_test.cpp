@@ -648,6 +648,21 @@ TEST_F(CabinPredicateTest, AnUpdateOfAColumnPNeverReadsAppendsNothing) {
     EXPECT_TRUE(ServedAsWalked(kExact));
 }
 
+// An input moved and the predicate still holds: the key is the one constant
+// it was, and the set has the row (AUDIT_001 03-3).
+TEST_F(CabinPredicateTest, AnUpdateThatMovesAnInputAndNotTheKeyAppendsNothing) {
+    ASSERT_FALSE(ServedAsWalked(kExact));
+    for (int amount = 1501; amount < 1510; ++amount) {
+        Both("UPDATE t SET amount = " + std::to_string(amount) + " WHERE id = 2");
+    }
+    EXPECT_EQ(Entries(), "2");
+    EXPECT_TRUE(ServedAsWalked(kExact));
+    Both("UPDATE t SET amount = 10 WHERE id = 2");    // out of p
+    Both("UPDATE t SET amount = 1700 WHERE id = 2");  // and back: appended
+    EXPECT_EQ(Entries(), "3");
+    EXPECT_TRUE(ServedAsWalked(kExact));
+}
+
 // Two predicates differing only in a literal share an `expr_id` (literals
 // fold out of it, AR1 §6): each statement is served from its own Cabin's set,
 // never from the other's - the serve-time half of AQ-R2.
