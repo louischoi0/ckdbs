@@ -437,6 +437,29 @@ TEST(CabinStoreTest, AnUnobserveDuringABuildRefusesTheCommit) {
         << "a refused commit leaves the value unobserved, which is where it started";
 }
 
+TEST(CabinStoreTest, ADropDuringABuildRefusesTheCommitAndEndsItsMark) {
+    CabinStore store;
+    const CabinKey key = KeyFor(1, Str("aaa"));
+    ASSERT_TRUE(store.BeginRecording(key));
+    // A row the walk cannot see: appended to the announced set, which the
+    // drop then takes with everything in it.
+    store.NoteWrite(key, EntryFor(77));
+    store.Forget(1);
+    EXPECT_FALSE(store.Commit(key, {EntryFor(1)}, /*banked_lsn=*/0))
+        << "a set without row 77 was banked, and a statement compiled before the drop reads it";
+    EXPECT_FALSE(store.Find(key, stats::CabinStore::kAnySnapshot).valid());
+    EXPECT_EQ(store.observed_value_count(), 0u);
+
+    // The mark outlived the drop and not its walk: ended by the refused
+    // commit here, and by a cancel below.
+    ASSERT_TRUE(store.BeginRecording(key));
+    store.Forget(1);
+    EXPECT_FALSE(store.BeginRecording(key)) << "the first walk's mark still stands";
+    store.CancelRecording(key);
+    ASSERT_TRUE(store.BeginRecording(key));
+    store.CancelRecording(key);
+}
+
 // ---- The batch heal's write-back (PHY04, and the same hazard) -----------
 
 TEST(CabinStoreTest, AHealKeepsWhatTheWriteHookAppendedWhileItWalked) {

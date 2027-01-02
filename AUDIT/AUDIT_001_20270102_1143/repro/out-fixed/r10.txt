@@ -1,0 +1,3 @@
+writer=True join=False window=1.50s [] {'R0': '1ms', 'R1': '2ms', 'R2': '2ms', 'R3': '2ms', 'R4': '2ms', 'R5': '2ms', 'W0': '16ms', 'W1': '17ms'}
+writer=False join=True window=0.12s SELECT rows=[['0']] {'R0': '1ms', 'R1': '1ms', 'R2': '122ms', 'R3': '1ms', 'R4': '122ms', 'R5': '122ms'}
+writer=True join=True window=0.12s SELECT rows=[['0']] {'R0': '1ms', 'R1': '1ms', 'R2': '0ms', 'R3': '0ms', 'R4': '0ms', 'R5': '122ms', 'W0': '135ms', 'W1': '25ms'}

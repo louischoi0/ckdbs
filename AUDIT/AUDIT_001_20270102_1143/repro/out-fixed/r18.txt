@@ -1,0 +1,8 @@
+HEAP delay=0.01 rollback_running_at_kill=True INSERTED oid=4000 id=500000 pa UPDATED 1 rows=[] -> MOUNTED
+HEAP delay=0.03 rollback_running_at_kill=False INSERTED oid=4000 id=500000 pa UPDATED 1 rows=[] -> MOUNTED
+HEAP delay=0.08 rollback_running_at_kill=False INSERTED oid=4000 id=500000 pa UPDATED 1 rows=[] -> MOUNTED
+HEAP delay=0.2 rollback_running_at_kill=False INSERTED oid=4000 id=500000 pa UPDATED 1 rows=[] -> MOUNTED
+BTREE delay=0.01 rollback_running_at_kill=True INSERTED oid=4000 id=500000 pa UPDATED 1 rows=[] -> MOUNTED
+BTREE delay=0.03 rollback_running_at_kill=False INSERTED oid=4000 id=500000 pa UPDATED 1 rows=[] -> MOUNTED
+BTREE delay=0.08 rollback_running_at_kill=False INSERTED oid=4000 id=500000 pa UPDATED 1 rows=[] -> MOUNTED
+BTREE delay=0.2 rollback_running_at_kill=False INSERTED oid=4000 id=500000 pa UPDATED 1 rows=[] -> MOUNTED

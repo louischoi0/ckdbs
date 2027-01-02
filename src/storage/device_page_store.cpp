@@ -3567,6 +3567,25 @@ void DevicePageStore::UnpinFrameAt(PageId page_id, void* handle_frame) noexcept 
     UncountPin(frame);
 }
 
+bool DevicePageStore::DropSharedLatch(PageId page_id, void* handle_frame) noexcept {
+#ifdef NDEBUG
+    (void)page_id;
+#endif
+    if (handle_frame == nullptr) return false;  // unarmed (`UnpinFrameAt`)
+#ifndef NDEBUG
+    // The never-upgrade detector's record goes with the share, as an unpin's.
+    if (auto held = SharedHoldsHere().find(page_id); held != SharedHoldsHere().end()) {
+        SharedHoldsHere().erase(held);
+    }
+#endif
+    PageLatch::Release(static_cast<Frame*>(handle_frame)->latch, CurrentCore());
+    return true;
+}
+
+void DevicePageStore::RetakeSharedLatch(PageId page_id, void* handle_frame) noexcept {
+    AcquirePageLatch(page_id, *static_cast<Frame*>(handle_frame), PinMode::kShared);
+}
+
 void DevicePageStore::UnpinUnlatchedFrame(PageId page_id) noexcept {
     // `UnpinFrame` without the page latch, which a `kUnlatched` pin never took.
     LatchGuard stripe(page_stripe(page_id));

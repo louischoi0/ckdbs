@@ -346,6 +346,7 @@ void TcpServer::Detach() noexcept {
         for (const auto& [fd, conn] : clients_) fds.push_back(fd);
         for (int fd : fds) CloseClient(fd);
 
+        accept_backoff_.Cancel(*scheduler_);
         if (listen_fd_ >= 0) {
             (void)scheduler_->UnregisterIoHandler(listen_fd_);
         }
@@ -381,7 +382,17 @@ void TcpServer::OnListenerReadable() {
     // keeps a burst of connections from starving the timers.
     for (int i = 0; i < kMaxAcceptsPerEvent; ++i) {
         int client_fd = ::accept4(listen_fd_, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
-        if (client_fd < 0) return;  // EAGAIN, EINTR, or a broken listener
+        if (client_fd < 0) {
+            // Read before anything else can move it.
+            const int err = errno;
+            if (AcceptBackoff::Short(err)) {
+                accept_backoff_.Pause(*scheduler_, listen_fd_, err, log_, "client",
+                                      [this](const sched::IoEvent&) { OnListenerReadable(); });
+            } else if (err == EAGAIN || err == EWOULDBLOCK) {
+                accept_backoff_.CaughtUp();
+            }
+            return;  // drained, interrupted, backed off, or a broken listener
+        }
         SetUpAccepted(client_fd);
     }
 }

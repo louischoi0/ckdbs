@@ -1,7 +1,9 @@
 #pragma once
 
+#include <compare>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <span>
 #include <vector>
 
@@ -71,6 +73,14 @@
 // mark re-clears, and a retired slot is recognised as already retired
 // rather than mistaken for a missing row.
 //
+// **A row the loser inserted and then wrote again** (AUDIT_001 18-1) is gone
+// once that prefix, or a live rollback cut off before its `TXN_ABORT`,
+// reached the insert - and the chain meets the newer write first. So an
+// overwrite or a delete mark that finds no row waits for an older insert of
+// the same row, found gone as well, and is work already done only then. At
+// the chain's end one still waiting is `Corruption`: a committed row is
+// missing (`missing_`).
+//
 // `TXN_ABORT` is what ends the loop for good: once it is durable, analysis
 // classifies the transaction `kAborted` and undo is never asked again.
 //
@@ -119,12 +129,33 @@ private:
     Status RollBackOne(storage::PageStore& store, std::uint64_t txn_id, std::uint64_t head);
     Status Compensate(storage::PageStore& store, std::uint64_t txn_id, const UndoVersion& rec);
     // A record whose page is a B+ tree leaf: the row re-found by its key
-    // (BD-R3 E1, BD-Q8 (a); recovery_undo.cpp states the walk).
+    // (BD-R3 E1, BD-Q8 (a); recovery_undo.cpp states the walk). `owner` is
+    // the recorded leaf's.
     Status CompensateOnLeaf(storage::PageStore& store, std::uint64_t txn_id,
-                            const UndoVersion& rec);
+                            const UndoVersion& rec, std::uint64_t owner);
     // The compensation itself, at the row's page and slot as found.
     Status Apply(storage::PageStore& store, std::uint64_t txn_id, const UndoVersion& rec,
                  PageId page_id, heap::PageView& view, std::uint16_t slot);
+
+    // A row as the records of one chain name it: by page and slot on a heap or
+    // catalog page, which moves none; by key and the recorded leaf's owner on a
+    // B+ tree leaf, whose rows move.
+    struct RowName {
+        std::uint64_t tuple_key = 0;
+        bool on_leaf = false;
+        std::uint64_t place = 0;  // the page and slot, or the owner's oid
+        auto operator<=>(const RowName&) const = default;
+    };
+    struct Address {
+        PageId page = kInvalidPageId;
+        std::uint16_t slot = 0;
+    };
+    // A record that found no row, its type saying whether it explains one
+    // (an insert) or needs one explained.
+    void FoundNoRow(const UndoVersion& rec, const RowName& row);
+
+    // The rows this chain's newer writes found gone, no older insert met yet.
+    std::map<RowName, Address> missing_;
 
     UndoLog& undo_;
     wal::WalManager* wal_;

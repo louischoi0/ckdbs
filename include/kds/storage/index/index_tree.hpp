@@ -165,7 +165,9 @@ Status FormatRoot(std::span<std::byte, kPageSize> page, const IndexLayout& layou
 //   InvalidArgument  a width disagrees with `layout`
 //   Corruption       a page of the wrong type, widths disagreeing with
 //                    `layout`, or a descent past kMaxBtreeDepth
-//   OutOfSpace       a layout no page could split (CheckIndexLayout)
+//   OutOfSpace       a layout no page could split (CheckIndexLayout), or a
+//                    growth past the kMaxBtreeDepth levels a descent reads:
+//                    nothing is written and the index stays readable
 //   ...              whatever the store reports when a page cannot be
 //                    allocated
 //

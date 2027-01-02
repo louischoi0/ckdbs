@@ -118,6 +118,10 @@ from the page image the log holds for it.
 window's segments into the backup after the snapshot, so a separate WAL
 volume needs no second snapshot and no ordering.
 
+**The snapshot is the one taken between START and STOP.** One from before
+START's redo start, or with a page written after the point restored to, is
+refused by the restore, and by `--verify-backup` with `--restore-data`.
+
 ## 4. The WAL archive
 
 Set one of these in `kds.conf`:
@@ -283,15 +287,21 @@ tools/kds_backup.py restore /backups/2026-10-12 --config /etc/kds/new.conf
 kds_server --restore-from /backups/2026-10-12 --config /etc/kds/new.conf
 ```
 
-The configured `data_file` and `wal_dir` **must hold nothing**. The restore
-checks the manifest, verifies every file, copies the data file and marks the
-restore owed in it at once (a restore interrupted after that never opens
-short of the stop), gives back the pages the copy holds as never written (a
-second read of the data file), copies the segments, and mounts it: recovery
+The configured `data_file` and `wal_dir` **must hold nothing**, but what an interrupted
+restore of them left (below). The restore checks the manifest, verifies every file, copies the data file as
+`<data_file>.restoring` and marks the restore owed in it, gives back the
+pages the copy holds as never written (a second read of the data file),
+copies the segments, cuts the log at the target, gives the data file its
+name, and mounts it: recovery
 replays from the backup's start, and the instance opens only once it has
 passed the stop. It then serves, or exits with `--restore-only`. Path D: name
 the snapshot's data file with `--restore-data <file>` when the backup does
 not hold one.
+
+**A restore interrupted before the data file has its name does not open**: a
+plain start is refused while `<data_file>.restoring` is there and
+`<data_file>` is not. Run the restore again; it removes what the first one
+left, in the same `data_file` and `wal_dir`, and starts over.
 
 `SHOW META` on the restored instance prints `recovery_restore_backup=`,
 `recovery_restore_start=` and `recovery_restore_stop=` for the mount that
@@ -312,7 +322,8 @@ A target is an **LSN**, `latest`, or a **time**. The restore reads the archived 
 stop under the backup's lineage, cuts the log at the first record at or past
 the target, and recovers: everything committed before that record is there,
 nothing after it is, and a transaction open at the cut is rolled back.
-`latest` replays every archived segment. A target below the stop is refused.
+`latest` replays every archived segment, and is refused where one is missing
+below another that is there. A target below the stop is refused.
 
 To find an LSN: `SHOW META` prints `wal_durable_lsn`, the log's durable end;
 note it before an operation you may want to undo, and restore to it.
@@ -323,7 +334,12 @@ restore cuts at the start of the last checkpoint whose mark is at or before
 the time. It never restores past the time asked, and it may stop short of
 it by up to one checkpoint interval (`checkpoint_interval_ms`) and the time
 a checkpoint takes to write its pages (nine tenths of
-`checkpoint_spread_percent` of the interval): that is the resolution. The restore prints the LSN it cut at and the mark's time. A time
+`checkpoint_spread_percent` of the interval): that is the resolution. The restore prints the LSN it cut at and the mark's time.
+**Where the archive ends before the time asked**, that bound does not hold:
+the restore opens at the last mark the archive holds, however old, and prints
+`WARNING: the archive ends before the time asked`, with the point reached and
+the gap, which the instance's log repeats. An instance that was idle up to
+the time asked prints the same. A time
 whose mark is below the backup's stop, or earlier than every mark, is
 refused before anything is laid out; a backup taken by a build before this
 one has no marks in its own log, so its time targets resolve only to marks
@@ -337,6 +353,7 @@ in the archive written since.
 | `BACKUP ... inside a transaction is not implemented` | inside `BEGIN` | run it in autocommit |
 | `BACKUP STOP: ...'s data copy has X of Y pages` | the copy is still running | wait for `copying=0` |
 | `BACKUP STOP: ...'s data copy failed` | the copier hit an I/O error | `BACKUP ABORT`, fix the target, take a new backup |
+| `BACKUP ABORT: backup N is already being aborted` | another session's abort is waiting for the copier | nothing; that one ends it |
 | `BACKUP STOP: <dir> holds <name>` | the directory is not new | a new directory |
 | `backup: <dir> has no backup_manifest` | not a backup, or STOP never finished | take a new backup |
 | `backup: manifest format N is not this build's` | another build's backup | restore with the build that wrote it |
@@ -344,10 +361,14 @@ in the archive written since.
 | `backup N: wal/wal-0-K.log is ... the manifest says ...` | a file was changed or damaged | use another backup; the restore wrote nothing |
 | `backup N: segment K (lsn ...) is not in the backup` | a segment is missing | use another backup |
 | `data file: N of M written page(s) fail their checksum (page ...)` | a torn page (a snapshot that did not freeze the filesystem) or damage | take the backup again; for path D use a freezing snapshot |
+| `...: the data file was taken before backup N started` / `after the point restored to` | `--restore-data` names a snapshot from another day | name the snapshot taken between this backup's START and STOP; for a later one, a target past the LSN the message gives also works |
 | `backup N: its log decodes only to lsn ...` | a damaged segment the manifest's checksum did not catch | use another backup |
 | `restore: ... already holds data` | the target is not empty | an empty target |
+| `<data_file>.restoring is the data file of a restore that did not finish` | the restore was interrupted | run the restore again |
 | `restore: target lsn T is below ... stop lsn` | the target precedes the backup's stop | an older backup |
 | `restore: the archive's history ... ends at lsn E ... segment K is missing` | the archive does not reach the target | a lower target, or find segment K |
+| `restore: segment K is missing from <dir>, which holds segment(s) ... after it` | a hole in the archive: a segment was deleted, or the server ran for a time with the archive off | find segment K, or name a target LSN at or below the one the message gives |
+| `restore: ... does not decode past lsn ...; an archived segment is damaged` / `ScanLog: segment K is damaged` | an archived segment does not read to its seal | find a whole copy of that segment, or name a target below the LSN given |
 | `restore: the WAL archive <dir> does not exist` / `cannot be read` / `is not a directory` | the archive path is mistyped, not mounted, or not readable | fix or mount the archive path; the restore wrote nothing |
 | `archive_command: its exit could not be read (waitpid: ...)` in `wal_archive_last_error` | the server was started with SIGCHLD ignored and it was set so again after start | start the server with SIGCHLD at its default; the segment is retried |
 | `archive_command ran past archive_command_timeout_s = N and was ended` in `wal_archive_last_error` | the command hung, or the bound is shorter than one segment's upload | fix the destination, or raise the bound; the segment is retried |

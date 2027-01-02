@@ -1,0 +1,47 @@
+> CREATE TABLE w (id int64 PRIMARY KEY, a int64) 
+     CREATED oid=4000 rows=[]
+> INSERT INTO w VALUES (1,1) 
+     INSERTED oid=4000 id=1 page=134 slot=0 rows=[]
+> BEGIN 
+     BEGIN trx_id=4 isolation=read committed durability=group rows=[]
+> CREATE TABLE t (id int64 PRIMARY KEY, v varchar(32) CABIN) 
+     CREATED oid=4003 rows=[]
+> DROP CABIN ON t(v) 
+     ERR cabin 1 was written by this transaction, and DROP CABIN is not undone by its rollback - end the transaction first (byte 16)
+> ROLLBACK 
+     ROLLBACK trx_id=4 rows=[]
+--- is another session able to write?
+> INSERT INTO w VALUES (2,2) 
+     INSERTED oid=4000 id=2 page=134 slot=1 rows=[]
+> SELECT * FROM w 
+     SELECT rows=[['1', '1'], ['2', '2']]
+--- after restart
+> SELECT * FROM w 
+     SELECT rows=[['1', '1'], ['2', '2']]
+> INSERT INTO w VALUES (3,3) 
+     INSERTED oid=4000 id=3 page=134 slot=2 rows=[]
+--- 15-4
+> CREATE TABLE t (id int64 PRIMARY KEY, x int64, d decimal(10,2)) 
+     CREATED oid=4000 rows=[]
+> INSERT INTO t VALUES (1,5,1.25) 
+     INSERTED oid=4000 id=1 page=134 slot=0 rows=[]
+> BEGIN 
+     BEGIN trx_id=4 isolation=read committed durability=group rows=[]
+> ALTER TABLE t ALTER COLUMN d TYPE decimal(12,2) 
+     ALTERED COLUMN t.d TYPE decimal(12,2) rows=[]
+> ALTER TABLE t RENAME COLUMN d TO e 
+     ERR column 'd' was altered by this transaction, whose rollback would undo the rename - end the transaction first (byte 28)
+> ALTER TABLE t RENAME COLUMN x TO d 
+     ERR the relation already has a column named 'd' (names are unique ignoring case) (byte 33)
+> ROLLBACK 
+     ROLLBACK trx_id=4 rows=[]
+> SELECT * FROM t 
+     SELECT rows=[['1', '5', '1.25']]
+> SELECT d FROM t 
+     SELECT rows=[['1.25']]
+> SELECT e FROM t 
+     ERR no relation in scope has a column 'e' at byte 7
+> SELECT x FROM t 
+     SELECT rows=[['5']]
+> ALTER TABLE t RENAME COLUMN d TO z 
+     RENAMED COLUMN t.d TO z rows=[]

@@ -241,7 +241,12 @@ StatusOr<CabinDdlResult> CreateCabin(catalog::Catalog& catalog, storage::PageSto
 
 StatusOr<std::uint64_t> DropCabin(catalog::Catalog& catalog, storage::PageStore& store,
                                   wal::WalManager* wal, const parser::CabinStmt& stmt,
-                                  catalog::Oid default_namespace) {
+                                  catalog::Oid default_namespace, std::uint64_t own_trx_id) {
+    const auto drop_row = [&](std::uint64_t cabin_id, std::uint32_t byte) {
+        const Status s = catalog.DropCabin(cabin_id, own_trx_id);
+        if (s.code() != StatusCode::kUnsupported && s.code() != StatusCode::kTxnConflict) return s;
+        return s.WithMessage(s.message() + " (byte " + std::to_string(byte) + ")");
+    };
     if (stmt.shape != catalog::kCabinShapeColumn) {
         auto relation = ResolveRelation(catalog, stmt, default_namespace, nullptr);
         if (!relation.ok()) return relation.status();
@@ -272,7 +277,7 @@ StatusOr<std::uint64_t> DropCabin(catalog::Catalog& catalog, storage::PageStore&
         // Once the row is gone the Cabin is, so the text's removal cannot
         // fail the statement: a text no row names is read by nothing, and
         // `DROP TABLE` collects it (`ForgetCabinTexts`).
-        if (Status s = catalog.DropCabin(cabin_id); !s.ok()) return s;
+        if (Status s = drop_row(cabin_id, stmt.expr_byte_offset); !s.ok()) return s;
         (void)DeleteDeclaration(catalog, store, wal, catalog::kSysCabinExprsTable, "cabin",
                                 TextName(cabin_id));
         return cabin_id;
@@ -290,7 +295,7 @@ StatusOr<std::uint64_t> DropCabin(catalog::Catalog& catalog, storage::PageStore&
                                 "' (byte " + std::to_string(stmt.column_byte_offset) + ")");
     }
 
-    if (Status s = catalog.DropCabin(row.value()->cabin_id); !s.ok()) return s;
+    if (Status s = drop_row(row.value()->cabin_id, stmt.column_byte_offset); !s.ok()) return s;
     return row.value()->cabin_id;
 }
 

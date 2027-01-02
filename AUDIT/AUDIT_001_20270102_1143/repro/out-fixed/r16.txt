@@ -1,0 +1,10 @@
+> CREATE TABLE t (id int64 PRIMARY KEY, a int64) 
+     CREATED oid=4000 rows=[]
+> INSERT INTO t VALUES (1,1),(2,2) 
+     INSERTED oid=4000 rows=2 first_id=1 last_id=2 rows=[]
+refused 1 startup failed: the free map (page 1) of '/home/ukjin/bench-runs/audit-001/run/r16/kds.db' reads as never written, but page 0 is a superblock with a checkpoint in its log: the file holds a database that lost its free map, and nothing was written to it - restore the file from a backup
+
+pages rewritten: []
+page1 restored: MOUNTED
+> SELECT * FROM t 
+     SELECT rows=[['1', '1'], ['2', '2']]

@@ -3189,14 +3189,15 @@ bool SubChainEscapes(const SubChain& sub) {
 // A grandchild referring to the same chain carries a larger `up`, so the
 // walk descends with from_depth + 1 rather than ignoring it - otherwise a
 // correlated sub-sub-query would be placed a step too early, before the
-// row it reads exists.
-std::uint16_t DeepestReferenceIntoThisChain(const std::vector<Step>& steps,
-                                            std::uint16_t from_depth) {
+// row it reads exists. The projected value is such a reference too, and no
+// step holds it.
+std::uint16_t DeepestReferenceIntoThisChain(const SubChain& sub, std::uint16_t from_depth) {
     std::uint16_t deepest = 0;
     auto consider = [&](const ColumnRef& ref) {
         if (ref.up == from_depth) deepest = std::max(deepest, ref.rel_slot);
     };
-    for (const Step& step : steps) {
+    if (sub.has_value) consider(sub.value);
+    for (const Step& step : sub.steps) {
         for (const StepPredicate& pred : step.residual) {
             consider(pred.lhs);
             if (pred.rhs.kind == OperandKind::kColumn) consider(pred.rhs.column);
@@ -3206,12 +3207,11 @@ std::uint16_t DeepestReferenceIntoThisChain(const std::vector<Step>& steps,
         if (step.key.has_value() && step.key->kind == OperandKind::kColumn) {
             consider(step.key->column);
         }
-        for (const SubChain& sub : step.sub_chains) {
-            if (sub.has_value) consider(sub.lhs);
+        for (const SubChain& nested : step.sub_chains) {
+            if (nested.has_value) consider(nested.lhs);
             deepest = std::max(deepest,
-                               DeepestReferenceIntoThisChain(sub.steps,
-                                                             static_cast<std::uint16_t>(
-                                                                 from_depth + 1)));
+                               DeepestReferenceIntoThisChain(
+                                   nested, static_cast<std::uint16_t>(from_depth + 1)));
         }
     }
     return deepest;
@@ -3239,8 +3239,9 @@ bool ReferencesAnOuterChain(const std::vector<Step>& steps) {
             // Its tested column is written in this block's scope, so an
             // `up` above 0 is a reference past this block. `SubChainEscapes`
             // leaves it out for the sub-chain's *own* parent, which is the
-            // wrong scope for this question.
-            if (sub.has_value && sub.lhs.up > 0) return true;
+            // wrong scope for this question. Its projected column is written
+            // one block further in, so there an `up` of 1 is this block's.
+            if (sub.has_value && (sub.lhs.up > 0 || sub.value.up > 1)) return true;
         }
     }
     return false;
@@ -3467,7 +3468,7 @@ StatusOr<SubChain> LowerSubquery(catalog::Catalog& catalog, const Scope& scope,
         sub.value = inner.value().projection[0];
         sub.has_value = true;
     }
-    sub.correlated = SubChainEscapes(sub);
+    sub.correlated = SubChainEscapes(sub) || (sub.has_value && sub.value.up > 0);
     return sub;
 }
 
@@ -5070,7 +5071,7 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
         for (const SubChain& sub : conjunct.subs) {
             if (sub.has_value) ready_at = std::max(ready_at, AvailableAt(sub.lhs));
             ready_at = std::max(ready_at,
-                                DeepestReferenceIntoThisChain(sub.steps, /*from_depth=*/1));
+                                DeepestReferenceIntoThisChain(sub, /*from_depth=*/1));
         }
         AttachBoolConjunct(chain.steps[ready_at], std::move(conjunct));
     }
@@ -5097,7 +5098,7 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
             continue;
         }
         std::uint16_t ready_at = sub.has_value ? AvailableAt(sub.lhs) : 0;
-        ready_at = std::max(ready_at, DeepestReferenceIntoThisChain(sub.steps, /*from_depth=*/1));
+        ready_at = std::max(ready_at, DeepestReferenceIntoThisChain(sub, /*from_depth=*/1));
         chain.steps[ready_at].sub_chains.push_back(std::move(sub));
     }
     chain.empty = EmptyBy(chain);

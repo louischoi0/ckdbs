@@ -460,6 +460,58 @@ TEST_F(ExecSubqueryTest, ANestedChainWhoseValueColumnIsTheOutermostRowIsNotHoist
               (std::vector<std::string>{"alice", "carol"}));
 }
 
+TEST_F(ExecSubqueryTest, AValueSubqueryProjectingALaterRelationsColumnWaitsForThatRelation) {
+    // The projected column belongs to the join's second relation and nothing
+    // else in the subquery names it. Placed at the first relation's step it
+    // read that slot before the join had filled it: NULL, then the previous
+    // row's value.
+    EXPECT_EQ(Run("SELECT acct.name FROM acct JOIN trade ON trade.acct_id = acct.id "
+                  "WHERE acct.id IN (SELECT trade.acct_id FROM acct AS c WHERE c.tier = 'silver')"),
+              (std::vector<std::string>{"alice", "carol"}));
+    EXPECT_EQ(Run("SELECT acct.name FROM acct JOIN trade ON trade.acct_id = acct.id "
+                  "WHERE acct.id NOT IN (SELECT trade.id FROM acct AS c WHERE c.tier = 'silver')"),
+              (std::vector<std::string>{"carol"}));
+    EXPECT_EQ(Run("SELECT acct.name FROM acct JOIN trade ON trade.acct_id = acct.id "
+                  "WHERE acct.id = (SELECT trade.id FROM acct AS c WHERE c.tier = 'silver')"),
+              (std::vector<std::string>{"alice"}));
+    EXPECT_EQ(Run("SELECT acct.name FROM acct JOIN trade ON trade.acct_id = acct.id "
+                  "WHERE acct.tier = 'none' OR "
+                  "acct.id IN (SELECT trade.acct_id FROM acct AS c WHERE c.tier = 'silver')"),
+              (std::vector<std::string>{"alice", "carol"}));
+}
+
+TEST_F(ExecSubqueryTest, ANestedChainProjectingTheOutermostRowIsAnsweredPerRow) {
+    // Under an `OR` the block is not hoisted, and one read as uncorrelated
+    // was answered once: the first row's answer stood for every later one.
+    EXPECT_EQ(Run("SELECT acct.name FROM acct WHERE acct.tier = 'none' OR EXISTS ("
+                  "  SELECT t.id FROM trade AS t WHERE t.acct_id IN "
+                  "    (SELECT acct.id FROM trade AS d))"),
+              (std::vector<std::string>{"alice", "carol"}));
+    // As a flat conjunct it was hoisted, and ran with no outer row at all.
+    EXPECT_EQ(Run("SELECT acct.name FROM acct WHERE EXISTS ("
+                  "  SELECT t.id FROM trade AS t WHERE t.acct_id IN "
+                  "    (SELECT acct.id FROM trade AS d))"),
+              (std::vector<std::string>{"alice", "carol"}));
+    // Two levels further in, the reference still belongs to the outermost row.
+    EXPECT_EQ(Run("SELECT acct.name FROM acct WHERE EXISTS ("
+                  "  SELECT t.id FROM trade AS t WHERE EXISTS ("
+                  "    SELECT u.id FROM trade AS u WHERE u.acct_id IN "
+                  "      (SELECT acct.id FROM trade AS d)))"),
+              (std::vector<std::string>{"alice", "carol"}));
+}
+
+TEST_F(ExecSubqueryTest, ANestedChainProjectingItsOwnParentsRowStaysHoisted) {
+    // The reference ends inside the `EXISTS`, which so reads nothing of the
+    // outer row and runs once: itself, and its nested chain for its one row.
+    ExecStats stats;
+    EXPECT_EQ(Run("SELECT acct.name FROM acct WHERE EXISTS ("
+                  "  SELECT t.id FROM trade AS t WHERE t.acct_id IN "
+                  "    (SELECT t.acct_id FROM trade AS d))",
+                  &stats),
+              (std::vector<std::string>{"alice", "bob", "carol"}));
+    EXPECT_EQ(stats.Total().sub_chain_runs, 2u);
+}
+
 TEST_F(ExecSubqueryTest, AHoistedExistsInsideANotInOrScalarSubqueryIsEvaluated) {
     // The enclosing sub-chain is a value-bearing kind: a false hoisted
     // EXISTS must leave it with no rows, which is NOT IN's "matched nothing"

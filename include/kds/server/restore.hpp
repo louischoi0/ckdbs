@@ -34,6 +34,10 @@ struct DataFileCheck {
     // ED-S2 (B9b): pages that failed their checksum and were passed because
     // the backup's log rebuilds each whole, ascending.
     std::vector<PageId> torn_pages;
+    // The highest `page_lsn` a whole page of a logged class carries, and that
+    // page: what says a data file is newer than a log's end.
+    std::uint64_t newest_page_lsn = 0;
+    PageId newest_page = 0;
 };
 // Read-only: a backup on read-only media is checked, never written.
 // `whole_in_log` (ED-S2, B9b): the page ids a whole-page record of the
@@ -42,6 +46,14 @@ struct DataFileCheck {
 // `torn_pages`; a map page never passes - the maps are unlogged.
 Status VerifyDataFilePages(const std::string& data_file, DataFileCheck* out = nullptr,
                            const std::vector<PageId>* whole_in_log = nullptr);
+
+// That `data_file`, whose walk gave `pages`, is one the backup's log recovers
+// to its stop (backup.md B9c): the manifest's volume, no older than the
+// backup's start, and with no page stamped at or past the stop.
+// `--verify-backup`'s; the layout asks the same, with the target's end of the
+// log for the stop.
+Status CheckDataFileIsTheBackups(const std::string& data_file, const BackupManifest& manifest,
+                                 const DataFileCheck& pages);
 
 // ED-R2: after the restore's mount, every page the layout passed torn must
 // read whole from `data_file`; one that does not is `Corruption`, naming it.
@@ -141,7 +153,7 @@ Status MarkRestoreOwedOn(storage::PageDevice& device, const RestoreWindow& windo
 Status PrepareRestoredVolume(storage::PageDevice& device, const RestoreWindow& window,
                              std::uint64_t* lineage = nullptr,
                              const std::vector<PageId>* whole_in_log = nullptr,
-                             std::vector<PageId>* torn_pages = nullptr);
+                             DataFileCheck* pages = nullptr);
 
 // The backup's log, checked record by record: its segments decode - every
 // record's CRC32C - from its start LSN to at least its stop LSN (BR-R8).
@@ -161,8 +173,9 @@ struct RestoreRequest {
     std::string data_file_from;
     // PITR (BR-S7, BR-Q5 (b)): replay past the stop through the WAL archive
     // to the first record at or past `target_lsn` (refused below the stop),
-    // or through every archived segment (`target_latest`). Neither: the
-    // backup's own stop.
+    // or through every archived segment (`target_latest`), refused where one
+    // is missing below another the archive holds. Neither: the backup's own
+    // stop.
     std::string archive_dir;
     std::uint64_t target_lsn = 0;
     bool target_latest = false;
@@ -185,6 +198,10 @@ struct RestoreLayout {
     std::uint64_t stop_lsn = 0;
     std::uint64_t cut_lsn = 0;       // 0 when the log was not cut
     std::uint64_t mark_time_us = 0;  // a time target's resolving mark, else 0
+    // A time target with no mark later than it in the log: nothing shows that
+    // the log reached the time asked. The sentence the caller prints and logs
+    // - the time, the point reached, the gap; empty otherwise.
+    std::string time_notice;
     // ED-S2: pages laid out torn because the backup's log rebuilds them; the
     // caller checks them whole after the mount (`CheckTornPagesHealed`).
     std::vector<PageId> torn_pages;
@@ -195,18 +212,27 @@ struct RestoreLayout {
 // Lays a backup out as a new volume and marks its restore owed (BR-S6): the
 // manifest is checked (an unknown format or another build's superblock is
 // refused, BR-R7) and every file verified against it (a missing, short or
-// corrupt one is refused by name, BR-R8); the target must hold nothing; the
-// data file is copied, durably, and `PrepareRestoredVolume` run on the copy
-// before it takes its name; then the segments `[start, stop]` are copied,
-// durably; for a target past the stop the archive's segments under the
-// backup's lineage follow, and the log is cut at the first record at or
-// past the target. The next mount recovers, refuses to open short of the
+// corrupt one is refused by name, BR-R8); the target must hold nothing but
+// what a restore cut short left there, which is cleared; the data file is
+// copied, durably, as `<data_file>.restoring`, and `PrepareRestoredVolume`
+// run on the copy; then the segments `[start, stop]` are copied, durably;
+// for a target past the stop the archive's segments under the backup's
+// lineage follow, and the log is cut at the first record at or past the
+// target. **The data file takes its name last**, so a layout cut short
+// leaves no volume that mounts. The next mount recovers, refuses to open short of the
 // stop, and takes the fresh lineage (BR-R10). Nothing here replays.
 Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out = nullptr);
+
+// A start's question before it opens `data_file`, or makes a fresh volume
+// where there is none: refused, naming it, where that file does not exist
+// and one of `LayOutRestore`'s temporary names for it does `[quiet-wrong]`.
+Status RefuseUnfinishedRestore(const std::string& data_file);
 
 // `--restore-target-time`'s spelling, to Unix microseconds: a UTC
 // `YYYY-MM-DDTHH:MM:SS[.f..f]Z` (up to six fraction digits) or a whole
 // number of Unix seconds. Anything else is InvalidArgument.
 StatusOr<std::uint64_t> ParseTargetTime(std::string_view text);
+// The same spelling back, to the microsecond.
+std::string FormatTargetTime(std::uint64_t us);
 
 }  // namespace kds::server

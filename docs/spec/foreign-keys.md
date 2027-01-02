@@ -147,7 +147,9 @@ from **one** `sys.fkeys` scan when the relation is opened. Neither is
 consulted per tuple. Note the direction that forces a global
 invalidation rather than an in-place cache update: creating a *child*
 stales the **parent's** `fkeys_in`, a relation the DDL statement never
-names.
+names. A statement that bound the parent before the child's DDL committed
+still holds the older list, so the reverse check does not rest on it alone
+(§3a).
 
 Surface: `<col> <type> REFERENCES <parent>` at `CREATE TABLE`,
 unreserved like the `CABIN` suffix beside it and written before it when
@@ -386,6 +388,18 @@ constraint may not have.
 **So the check sees all of them.** `CheckNoChildReferences` walks the
 child relation whole - its clustered tree from `desc_page_id`, every user
 relation being one - on the core the statement runs on.
+
+**And it asks every child declared by then** `[quiet-wrong]`. `CREATE TABLE
+... REFERENCES` takes the parent's `IS`, which a parent writer's `IX`
+admits, so a child can be declared and filled after a statement bound the
+parent. The check therefore asks, per row and after the row's `X`, whether
+the schema word is still the one the statement's memo was built at; where
+it moved, the children are read from `sys.fkeys` instead of `fkeys_in`. That
+moment is late enough: a child row naming the parent row was written under
+the row's `S`, so its writer decided before the `X` was granted and its
+relation's DDL moved the word before that. The memo itself is not dropped,
+the statement holding pointers into it. A parent's key `UPDATE` (§3) asks
+the same way.
 
 **It runs per row inside the walk.**
 There is nothing to hoist: a check that asks nobody needs no answer in

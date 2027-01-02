@@ -1,10 +1,13 @@
 #include "kds/wal/file_log_device.hpp"
 
+#include <dirent.h>
+#include <dlfcn.h>
 #include <sys/resource.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -18,11 +21,29 @@
 
 #include <gtest/gtest.h>
 
+#include "descriptor_shortage.hpp"
 #include "kds/wal/record.hpp"
 
 // The on-disk half of the LogDevice contract. Every case that is not about
 // files themselves is deliberately the same case memory_log_device_test.cpp
 // asserts, because a simulator is only useful if it answers identically.
+
+// `readdir` as this process's libraries call it, `std::filesystem` among
+// them: passed through, until a cell arms it to fail on this thread after a
+// count of entries. The one way to meet a listing that fails part-way.
+namespace {
+thread_local int g_readdir_left = -1;  // -1: not armed
+}  // namespace
+extern "C" struct dirent* readdir(DIR* dir) {
+    using Readdir = struct dirent* (*)(DIR*);
+    static const auto real = reinterpret_cast<Readdir>(::dlsym(RTLD_NEXT, "readdir"));
+    if (g_readdir_left == 0) {
+        errno = EIO;
+        return nullptr;
+    }
+    if (g_readdir_left > 0) --g_readdir_left;
+    return real(dir);
+}
 
 namespace kds::wal {
 namespace {
@@ -69,6 +90,33 @@ TEST_F(FileLogDeviceTest, OpenCreatesTheDirectoryAndAdoptsNothing) {
     EXPECT_EQ(device->end_segment(), 0u);
     EXPECT_EQ(device->segment_size(), kSmallSegment);
     EXPECT_EQ(device->core_id(), 0u);
+}
+
+// AUDIT_001 17-1: a failed `increment` leaves the iterator at its end, so an
+// error tested only inside the loop was never seen, and a directory read
+// part-way opened as a shorter log.
+TEST_F(FileLogDeviceTest, AListingThatFailsPartWayRefusesTheOpen) {
+    {
+        auto device = OpenDevice();
+        ASSERT_NE(device, nullptr);
+        for (std::uint64_t n = 0; n < 4; ++n) ASSERT_TRUE(device->CreateSegment(n).ok());
+    }
+    // ".", ".." and four segments: failed after each count of entries short
+    // of the whole.
+    for (int entries = 0; entries <= 6; ++entries) {
+        g_readdir_left = entries;
+        auto opened = FileLogDevice::OpenReadOnly(kds::kUnnamedVolumeId, dir_, 0, kSmallSegment,
+                                                  /*first_needed=*/0);
+        g_readdir_left = -1;
+        ASSERT_FALSE(opened.ok()) << "after " << entries << " entries it opened with "
+                                  << opened.value()->end_segment() << " segments";
+        EXPECT_EQ(opened.status().code(), StatusCode::kIoError) << opened.status().message();
+        EXPECT_NE(opened.status().message().find("cannot scan directory"), std::string::npos)
+            << opened.status().message();
+    }
+    auto whole = OpenDevice();
+    ASSERT_NE(whole, nullptr);
+    EXPECT_EQ(whole->end_segment(), 4u);
 }
 
 TEST_F(FileLogDeviceTest, OpenRejectsZeroSegmentSize) {
@@ -540,6 +588,25 @@ TEST_F(FileLogDeviceTest, ARollAtTheDescriptorLimitStrandsNoFile) {
         << "the failed roll left a file the device does not hold: " << failed.message();
     EXPECT_TRUE(device->CreateSegment(device->end_segment()).ok())
         << "the next roll, with descriptors free again, is not blocked by a stranded name";
+}
+
+// AUDIT_001 07-1: a roll in a process out of descriptors - a flood of
+// connections nobody authenticated is enough - spends one the device kept,
+// and a retired segment's gives it back, so a log that recycles rolls for as
+// long as the shortage lasts.
+TEST_F(FileLogDeviceTest, ARollSurvivesAProcessOutOfDescriptors) {
+    auto device = OpenDevice();
+    ASSERT_NE(device, nullptr);
+    testing_descriptors::Shortage shortage;
+    for (std::uint64_t s = 0; s < 64; ++s) {
+        const Status rolled = device->CreateSegment(s);
+        ASSERT_TRUE(rolled.ok()) << "segment " << s << ": " << rolled.message();
+        if (s % 4 != 3) continue;
+        ASSERT_TRUE(device->DetachBelow(s).ok());
+        ASSERT_TRUE(device->ReclaimDetached().ok());
+    }
+    shortage.End();
+    EXPECT_EQ(SegmentsOnDisk(dir_), (std::vector<std::uint64_t>{63}));
 }
 
 

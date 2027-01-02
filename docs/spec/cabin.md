@@ -464,7 +464,11 @@ refuses to serve**, and merges its matches into that set at the end. The
 write hook appends into an announced set exactly as into an observed one,
 so every write on every core from the announce onward is in the set
 before the walk's own matches join it. A surplus entry is legal (§1); a
-missing one is the break. What an announce cannot cover — a write already
+missing one is the break. **A `DROP CABIN`, a discard or an un-observe
+during the walk takes the announced set with those appends in it, so the
+walk's commit then banks nothing**: the announce outlives the drop and ends
+with its walk, since a statement compiled before the drop may still probe
+the Cabin. What an announce cannot cover — a write already
 made when it ran — is the banking gate's, and §6a states the two halves
 as one rule.
 
@@ -776,12 +780,16 @@ the text is written before the row and removed after it.
 `CREATE CABIN ON trade(sym)`, `CREATE CABIN ON trade (DATE(ts))`, `CREATE
 CABIN ON trade (state = 'closed' AND amount > 1000)` and the matching `DROP
 CABIN` are the user path; an expression or predicate form takes the
-relation `X` (AQ-Q13). The cabin optimizer's rows carry `origin = auto`,
+relation `X` (AQ-Q13) and compiles its key against the schema as it stands
+under that grant - compiled from an older memo, a key could name a column a
+`DROP COLUMN` had just taken, and the relation's every later fill would be
+refused on it. The cabin optimizer's rows carry `origin = auto`,
 the tag that marks a Cabin the engine may drop on its own judgement.
 **A column Cabin an enabled administrator's plan names is dropped by
 nobody** (CX-Q4 (a); `parser-v2.md` I12): `DROP CABIN ON t(c)` is refused
 naming the plan, and the controller's DROP is skipped, until `DROP PLAN`
-or `ALTER PLAN ... DISABLE`.
+or `ALTER PLAN ... DISABLE`. **Nor is one whose row an open transaction
+wrote** (`ddl-transactional.md` §5), until that transaction ends.
 `SHOW CABINS` gives each Cabin's `shape` and `key`.
 
 ## 11. Out of scope / open

@@ -1088,6 +1088,51 @@ Status Expeditor::CheckMachine(const Config& config) {
     return Status::OK();
 }
 
+namespace {
+
+// **A free map that reads as never written is a first start's, or a volume's
+// that lost page 1** (AUDIT_001 16-1, `[quiet-wrong]`): the store reads both
+// as "nothing is allocated", and the bootstrap would write a new catalog over
+// the second. So a file that holds a database is refused before anything is
+// written to it. What tells them apart is what a first start cut short cannot
+// have left, since it syncs the volume once and only then opens the log:
+//   - a published anchor in page 0, which the first mount's completion
+//     checkpoint writes and every later one keeps;
+//   - a `page_lsn`, on any page: the bootstrap logs nothing (wal.md §4.1).
+// A file cut off before page 1 reads the same to the store, so it is asked
+// the same. One page is read on a volume whose map is there.
+Status RefuseLostFreeMap(storage::PageDevice& device, const std::string& file) {
+    const std::uint32_t pages = device.page_capacity();
+    if (pages == 0) return Status::OK();
+    std::array<std::byte, kPageSize> page{};
+    if (pages > storage::kFreeMapPageId) {
+        if (Status s = device.ReadPage(storage::kFreeMapPageId, page); !s.ok()) return s;
+        if (storage::RawPageType(page) != static_cast<std::uint8_t>(PageType::kInvalid)) {
+            return Status::OK();
+        }
+    }
+    const auto refused = [&](const std::string& holds) {
+        return Status::Corruption("the free map (page 1) of '" + file +
+                                  "' reads as never written, but " + holds +
+                                  ": the file holds a database that lost its free map, and "
+                                  "nothing was written to it - restore the file from a backup");
+    };
+    if (Status s = device.ReadPage(kSuperBlockPageId, page); !s.ok()) return s;
+    if (const auto superblock = SuperBlock::Decode(page);
+        superblock.ok() && superblock.value().wal_anchor(0).redo_start_lsn != 0) {
+        return refused("page 0 is a superblock with a checkpoint in its log");
+    }
+    for (PageId id = 0; id < pages; ++id) {
+        if (Status s = device.ReadPage(id, page); !s.ok()) return s;
+        if (storage::GetPageLsn(page) != 0) {
+            return refused("page " + std::to_string(id) + " carries a log record's lsn");
+        }
+    }
+    return Status::OK();
+}
+
+}  // namespace
+
 StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                                                      std::uint64_t now_unix_seconds) {
     if (config.wal_dir.empty()) {
@@ -1098,9 +1143,11 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // Before the data file is opened: a mount of a standby's volume would undo
     // and append where only following may (`standby.hpp`, `[quiet-wrong]`).
     if (Status s = RefuseStandbyVolume(config.data_file); !s.ok()) return s;
+    if (Status s = RefuseUnfinishedRestore(config.data_file); !s.ok()) return s;
 
     auto device = storage::FilePageDevice::Open(config.data_file);
     if (!device.ok()) return device.status();
+    if (Status s = RefuseLostFreeMap(*device.value(), config.data_file); !s.ok()) return s;
 
     auto store = storage::DevicePageStore::Open(
         *device.value(), storage::FrameCapacity{config.buffer_pool_frames}, kFirstUserPageId);

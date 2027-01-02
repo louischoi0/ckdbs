@@ -1248,11 +1248,22 @@ the walk's own `AppendUndo` takes it in. A version reached through undo is
 never written - `Claim` refuses one the conflict check would admit,
 `Corruption`, a state no view allows.
 
+**The collection pass** (a WHERE holding a subquery: an `UPDATE`, a
+`DELETE` and a locking read alike) judges a row by this table, and the walk
+that claims does not evaluate the WHERE again - its subquery would read the
+statement's own writes. So the pass also answers for the version the claim
+can be granted over `[quiet-wrong]`: where the page's version matched and
+its writer is one the view cannot see, the snapshot's version is resolved
+and tested too, and the row is collected with that answer
+(`WalkCursor::targets`). The claiming walk skips a row whose snapshot
+version did not match once the page's version is one the view sees: the
+writer rolled back, and what it uncovered is that version. Without it such
+a row, matching in no committed state, was written, deleted or returned.
+
 Two residues, each a retryable refusal where a skip was owed, never a
 wrong answer. First, a writer `IsInFlight` reads as undecided that commits
-before `Claim` asks is refused as committed-after-the-view. Second, the
-collection pass (a WHERE holding a subquery) collects a row by its
-snapshot's version, and the write walk does not test the WHERE again: if
+before `Claim` asks is refused as committed-after-the-view. Second, since
+the claiming walk does not test the WHERE of a collected row again, if
 the holder commits between the collection pass and the write walk's claim -
 a wait for it included - `READ COMMITTED` refuses the row instead of
 skipping it. That is the usual outcome for a statement that has written

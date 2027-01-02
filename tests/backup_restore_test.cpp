@@ -8,13 +8,18 @@
 // stop (BR-R2). BR-S2, the control points: START pins `D`, STOP logs the
 // stop and copies the window's log under a manifest.
 
+#include <algorithm>
 #include <array>
+#include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -25,6 +30,8 @@
 #include "kds/base/current_core.hpp"
 #include "kds/catalog/rows.hpp"
 #include "kds/parser/fingerprint.hpp"
+#include "kds/sched/clock.hpp"
+#include "kds/server/backup.hpp"
 #include "kds/server/backup_manifest.hpp"
 #include "kds/server/expeditor.hpp"
 #include "kds/server/restore.hpp"
@@ -35,6 +42,8 @@
 #include "kds/storage/page_header.hpp"
 #include "kds/wal/file_log_device.hpp"
 #include "kds/wal/log_scanner.hpp"
+#include "kds/wal/manager.hpp"
+#include "kds/wal/memory_log_device.hpp"
 #include "view_text.hpp"
 #include "pattern_rows.hpp"
 
@@ -587,6 +596,98 @@ TEST(BackupControlTest, AVersion32BackupIsRefused) {
             << laid.message();
     }
     EXPECT_FALSE(fs::exists(target.path / "kds.db")) << "a refused restore laid out a file";
+}
+
+// A data device whose reads wait at a gate, so a cell can hold the copier
+// inside one chunk.
+class GatedReadDevice final : public storage::PageDevice {
+public:
+    std::uint32_t page_capacity() const noexcept override {
+        return 2 * BackupControl::kCopyChunkPages;
+    }
+    Status ReadPage(PageId, std::span<std::byte, kPageSize> out) override {
+        std::fill(out.begin(), out.end(), std::byte{0});
+        std::unique_lock<std::mutex> lock(mu_);
+        reading_ = true;
+        cv_.notify_all();
+        cv_.wait(lock, [this] { return open_; });
+        return Status::OK();
+    }
+    Status WritePage(PageId, std::span<const std::byte, kPageSize>) override {
+        return Status::OK();
+    }
+    Status EnsureCapacity(std::uint32_t) override { return Status::OK(); }
+    Status Sync() override { return Status::OK(); }
+    bool WaitForARead() {
+        std::unique_lock<std::mutex> lock(mu_);
+        return cv_.wait_for(lock, std::chrono::seconds(30), [this] { return reading_; });
+    }
+    void Open() {
+        std::lock_guard<std::mutex> lock(mu_);
+        open_ = true;
+        cv_.notify_all();
+    }
+
+private:
+    std::mutex mu_;
+    std::condition_variable cv_;
+    bool reading_ = false;
+    bool open_ = false;
+};
+
+// AUDIT_001 08-4: one abort ends the backup, after its copier. The copier is
+// held in a read, so whichever abort answers first answers beside a running
+// copier: it must be a refusal, and the backup and its copy still open.
+TEST(BackupControlTest, ASecondAbortBesideTheFirstIsRefusedAndTheCopierIsWaitedFor) {
+    TempDir dir;
+    sched::ManualClock clock;
+    auto log = wal::MemoryLogDevice::Create(wal::kMinSegmentSize);
+    ASSERT_TRUE(log.ok()) << log.status().message();
+    auto wal = wal::WalManager::Open(log.value().get(), clock);
+    ASSERT_TRUE(wal.ok()) << wal.status().message();
+
+    GatedReadDevice device;
+    BackupControl::Wiring wiring;
+    wiring.segment_size = wal::kMinSegmentSize;
+    wiring.data_device = &device;
+    wiring.durable_redo_start = [] { return wal::Lsn{wal::kSegmentHeaderSize}; };
+    BackupControl control(std::move(wiring));
+    struct OpenAtExit {  // an early return must not leave the copier waiting
+        GatedReadDevice& device;
+        ~OpenAtExit() { device.Open(); }
+    } open_at_exit{device};
+
+    auto started = control.Start("two aborts", *wal.value());
+    ASSERT_TRUE(started.ok()) << started.status().message();
+    auto copying = control.Copy((dir.path / "b").string());
+    ASSERT_TRUE(copying.ok()) << copying.status().message();
+    ASSERT_TRUE(device.WaitForARead());
+
+    const auto abort = [&control] { return control.Abort(); };
+    auto one = std::async(std::launch::async, abort);
+    auto two = std::async(std::launch::async, abort);
+    std::future<StatusOr<std::string>>* first = nullptr;
+    for (int i = 0; i < 1000 && first == nullptr; ++i) {
+        if (one.wait_for(std::chrono::milliseconds(10)) == std::future_status::ready) first = &one;
+        else if (two.wait_for(std::chrono::seconds(0)) == std::future_status::ready) first = &two;
+    }
+    if (first == nullptr) device.Open();  // the futures below wait for both
+    ASSERT_NE(first, nullptr) << "neither abort answered while the copier ran";
+    const StatusOr<std::string> refused = first->get();
+    const std::string during = control.StatusLine();
+    device.Open();
+    const StatusOr<std::string> ended = (first == &one ? two : one).get();
+
+    EXPECT_FALSE(refused.ok()) << "an abort ended the backup under its copier: " << refused.value();
+    EXPECT_NE(during.find("state=open"), std::string::npos) << during;
+    EXPECT_NE(during.find("copying=1"), std::string::npos) << during;
+    EXPECT_TRUE(ended.ok()) << ended.status().message();
+    EXPECT_FALSE(control.active());
+    EXPECT_FALSE(fs::exists(dir.path / "b" / "kds.db.tmp"));
+
+    // And the next backup is aborted as the first was.
+    ASSERT_TRUE(control.Start("after", *wal.value()).ok());
+    EXPECT_TRUE(control.Abort().ok());
 }
 
 // A backup's directory is new: STOP refuses one holding another backup's

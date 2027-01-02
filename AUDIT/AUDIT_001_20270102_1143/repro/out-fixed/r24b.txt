@@ -1,0 +1,4 @@
+walk ms 7.4
+> EXPLAIN SELECT o.id, t.id FROM o JOIN t ON t.c = o.x 
+     ERR unknown command
+rounds 965 bad 0 last W finished before drop: False DROPPED CABIN on=t.c cabin_id=965 rows=[] {1: "SELECT rows=[['1931', '10000965']]", 0: "SELECT rows=[['1931', '10000965']]", 3: "SELECT rows=[['1931', '10000965']]", 'w': 'SELECT rows=[]', 2: "SELECT rows=[['1931', '10000965']]"}

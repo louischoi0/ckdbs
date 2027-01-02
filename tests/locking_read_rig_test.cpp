@@ -134,5 +134,151 @@ TEST_F(LockingReadRigTest, AReadCommittedReadRefusedInItsWindowFailsItsTransacti
     ASSERT_TRUE(StartsWith(Run(1, s, "COMMIT"), "COMMIT"));
 }
 
+TEST_F(LockingReadRigTest, AHoldersRollbackBetweenTheTwoPassesLeavesItsRowUnclaimed) {
+    // H2: the collection pass meets row 2 as the undecided holder wrote it,
+    // v = 10, and the holder takes that back before the claiming pass. The
+    // row is v = 20 in every committed state, so it is no answer - to the
+    // read, to an UPDATE or to a DELETE. Row 1 matches throughout.
+    ASSERT_TRUE(StartsWith(D(0).Dispatch("CREATE TABLE z (id int64, w int64) BTREE").response,
+                           "CREATED"));
+    ASSERT_TRUE(StartsWith(D(0).Dispatch("INSERT INTO z VALUES (1, 10)").response, "INSERTED"));
+    struct Arm {
+        const char* sql;
+        const char* reply;
+    };
+    for (const Arm& arm :
+         {Arm{"SELECT id, v FROM t WHERE v IN (SELECT w FROM z) FOR UPDATE", "id,v\\n1,10"},
+          Arm{"UPDATE t SET v = v WHERE v IN (SELECT w FROM z)", "UPDATED 1"},
+          Arm{"DELETE FROM t WHERE v IN (SELECT w FROM z)", "DELETED 1"},
+          // Correlated, so judged a row at a time.
+          Arm{"SELECT id FROM t WHERE EXISTS (SELECT id FROM z WHERE z.w = t.v) FOR UPDATE",
+              "id\\n1"}}) {
+        Session holder;
+        ASSERT_TRUE(StartsWith(Run(0, holder, "BEGIN"), "BEGIN"));
+        ASSERT_EQ(Run(0, holder, "UPDATE t SET v = 10 WHERE id = 2"), "UPDATED 1");
+        bool landed = false;
+        D(1).SetAfterCollectForTest([&] {
+            landed = true;
+            EXPECT_TRUE(StartsWith(Run(0, holder, "ROLLBACK"), "ROLLBACK"));
+        });
+        Session s;
+        ASSERT_TRUE(StartsWith(Run(1, s, "BEGIN"), "BEGIN"));
+        EXPECT_EQ(Run(1, s, arm.sql), arm.reply) << arm.sql;
+        D(1).SetAfterCollectForTest(nullptr);
+        ASSERT_TRUE(landed) << arm.sql;
+        // Row 2 is claimed by nobody.
+        Session other;
+        EXPECT_EQ(Run(0, other, "UPDATE t SET v = v WHERE id = 2"), "UPDATED 1") << arm.sql;
+        ASSERT_TRUE(StartsWith(Run(1, s, "ROLLBACK"), "ROLLBACK"));
+    }
+}
+
+TEST_F(LockingReadRigTest, ACollectedRowThatMatchesInBothVersionsStaysATarget) {
+    // The other side: row 2's holder leaves the column the WHERE reads as it
+    // was, so the version its rollback restores matches too.
+    ASSERT_TRUE(StartsWith(D(0).Dispatch("CREATE TABLE z (id int64, w int64) BTREE").response,
+                           "CREATED"));
+    ASSERT_TRUE(StartsWith(D(0).Dispatch("INSERT INTO z VALUES (1, 20)").response, "INSERTED"));
+    Session holder;
+    ASSERT_TRUE(StartsWith(Run(0, holder, "BEGIN"), "BEGIN"));
+    ASSERT_EQ(Run(0, holder, "UPDATE t SET v = v WHERE id = 2"), "UPDATED 1");
+    D(1).SetAfterCollectForTest(
+        [&] { EXPECT_TRUE(StartsWith(Run(0, holder, "ROLLBACK"), "ROLLBACK")); });
+    EXPECT_EQ(D(1).Dispatch("DELETE FROM t WHERE v IN (SELECT w FROM z)").response, "DELETED 1");
+    D(1).SetAfterCollectForTest(nullptr);
+    EXPECT_EQ(D(0).Dispatch("SELECT id FROM t").response, "id\\n1\\n3");
+}
+
+// What one collection pass answers for a row with two versions: the page's,
+// by a writer the view cannot see, and the view's own. `z` holds the one
+// value the subquery admits, 20, which row 2 of each relation carries.
+class CollectedVersionsRigTest : public LockingReadRigTest,
+                                 public ::testing::WithParamInterface<const char*> {
+protected:
+    void SetUp() override {
+        LockingReadRigTest::SetUp();
+        if (HasFatalFailure()) return;
+        for (const std::string& sql :
+             {"CREATE TABLE r (id int64, v int64) " + std::string(GetParam()),
+              std::string("INSERT INTO r VALUES (1, 10), (2, 20), (3, 30)"),
+              std::string("CREATE TABLE z (id int64, w int64) BTREE"),
+              std::string("INSERT INTO z VALUES (1, 20)")}) {
+            const std::string reply = D(0).Dispatch(sql).response;
+            ASSERT_FALSE(StartsWith(reply, "ERR")) << sql << ": " << reply;
+        }
+    }
+};
+
+TEST_P(CollectedVersionsRigTest, AnUndecidedWritersRollbackLeavesTheViewsVersionsAsTheTargets) {
+    // The holder takes row 2 out of the WHERE and puts row 1 into it, then
+    // rolls back between the two passes: row 2 is a target by the view's
+    // version alone (F4), and row 1, matched by the holder's alone, is none
+    // (H2). The last two arms fail the holder's row 2 by a conjunct that
+    // reads no subquery, and ask the subquery a row at a time.
+    struct Arm {
+        const char* sql;
+        const char* reply;
+    };
+    for (const Arm& arm :
+         {Arm{"UPDATE r SET v = v WHERE v IN (SELECT w FROM z)", "UPDATED 1"},
+          Arm{"DELETE FROM r WHERE v IN (SELECT w FROM z)", "DELETED 1"},
+          Arm{"SELECT id FROM r WHERE v IN (SELECT w FROM z) FOR UPDATE", "id\\n2"},
+          Arm{"SELECT id FROM r WHERE v < 50 AND v IN (SELECT w FROM z) FOR UPDATE", "id\\n2"},
+          Arm{"SELECT id FROM r WHERE EXISTS (SELECT id FROM z WHERE z.w = r.v) FOR UPDATE",
+              "id\\n2"}}) {
+        Session holder;
+        ASSERT_TRUE(StartsWith(Run(0, holder, "BEGIN"), "BEGIN"));
+        ASSERT_EQ(Run(0, holder, "UPDATE r SET v = 99 WHERE id = 2"), "UPDATED 1");
+        ASSERT_EQ(Run(0, holder, "UPDATE r SET v = 20 WHERE id = 1"), "UPDATED 1");
+        bool landed = false;
+        D(1).SetAfterCollectForTest([&] {
+            landed = true;
+            EXPECT_TRUE(StartsWith(Run(0, holder, "ROLLBACK"), "ROLLBACK"));
+        });
+        Session s;
+        ASSERT_TRUE(StartsWith(Run(1, s, "BEGIN"), "BEGIN"));
+        EXPECT_EQ(Run(1, s, arm.sql), arm.reply) << arm.sql;
+        D(1).SetAfterCollectForTest(nullptr);
+        ASSERT_TRUE(landed) << arm.sql;
+        ASSERT_TRUE(StartsWith(Run(1, s, "ROLLBACK"), "ROLLBACK"));
+    }
+}
+
+TEST_P(CollectedVersionsRigTest, AVersionCommittedAfterTheViewDecidesByTheIsolationLevel) {
+    // `txn.md` §5: a row whose newer committed version fails the WHERE is
+    // passed over under READ COMMITTED, and refused under REPEATABLE READ,
+    // whose state says it matches. Here it fails by the subquery.
+    const std::string sql = "UPDATE r SET v = v WHERE v IN (SELECT w FROM z)";
+    const auto commit = [&] {
+        EXPECT_EQ(D(0).Dispatch("UPDATE r SET v = 99 WHERE id = 2").response, "UPDATED 1");
+    };
+    Session rc;
+    ASSERT_TRUE(StartsWith(Run(1, rc, "BEGIN"), "BEGIN"));
+    bool landed = false;
+    D(1).SetAfterViewForTest([&] {
+        if (landed) return;
+        landed = true;
+        commit();
+    });
+    EXPECT_EQ(Run(1, rc, sql), "UPDATED 0");
+    D(1).SetAfterViewForTest(nullptr);
+    ASSERT_TRUE(landed);
+    ASSERT_TRUE(StartsWith(Run(1, rc, "ROLLBACK"), "ROLLBACK"));
+
+    ASSERT_EQ(D(0).Dispatch("UPDATE r SET v = 20 WHERE id = 2").response, "UPDATED 1");
+    Session rr;
+    ASSERT_FALSE(StartsWith(Run(1, rr, "SET ISOLATION LEVEL REPEATABLE READ"), "ERR"));
+    ASSERT_TRUE(StartsWith(Run(1, rr, "BEGIN"), "BEGIN"));
+    ASSERT_EQ(Run(1, rr, "SELECT id FROM r WHERE v = 20"), "id\\n2");
+    commit();
+    const std::string refused = Run(1, rr, sql);
+    EXPECT_TRUE(StartsWith(refused, "ERR TXN_CONFLICT")) << refused;
+    ASSERT_TRUE(StartsWith(Run(1, rr, "ROLLBACK"), "ROLLBACK"));
+}
+
+INSTANTIATE_TEST_SUITE_P(Organizations, CollectedVersionsRigTest,
+                         ::testing::Values("BTREE", "HEAP"),
+                         [](const auto& info) { return std::string(info.param); });
+
 }  // namespace
 }  // namespace kds::server

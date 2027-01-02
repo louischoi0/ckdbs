@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
+#include <pthread.h>
 
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -576,6 +578,129 @@ TEST_F(QueryLayerTest, ASetOperationPairsAStoredColumnWithAComputedValueOfItsTyp
     ExpectRows("SELECT c.id, x.n FROM cust AS c JOIN "
                "(SELECT cust_id, COUNT(*) AS n FROM ord GROUP BY cust_id) AS x ON x.n = c.id",
                {"c.id,x.n", "1,1", "1,1", "2,2", "2,2", "2,2"});
+}
+
+// A chain of set operations is compiled, run and freed with no stack frame
+// per operand.
+TEST_F(QueryLayerTest, ALongSetOperationChainIsAnswered) {
+    std::string all = "SELECT 1 AS a";
+    std::string distinct = "SELECT 0 AS a";
+    std::string mixed = "SELECT 0 AS a";
+    for (int i = 1; i <= 20000; ++i) {
+        all += " UNION ALL SELECT 1";
+        distinct += " UNION SELECT " + std::to_string(i % 10000);
+        mixed += i % 2 == 1 ? " UNION SELECT 7" : " EXCEPT SELECT 7";
+    }
+    ExpectRows("SELECT COUNT(*) AS n FROM (" + all + ") AS u", {"n", "20001"});
+    ExpectRows("SELECT COUNT(*) AS n, MAX(u.a) AS m FROM (" + distinct + ") AS u",
+               {"n,m", "10000,9999"});
+    ExpectRows(mixed, {"a", "0"});
+    // Under a correlated operand, whose outermost node is run per outer row.
+    ExpectRows("SELECT id AS i FROM cust WHERE 3 IN (" + all +
+                   " UNION ALL SELECT 2 EXCEPT SELECT 2 UNION ALL SELECT cust.id)",
+               {"i", "3"});
+    // A view's body: asked for a `*` besides, then refused for its length or
+    // kept, and answered either way.
+    Run("CREATE VIEW long_chain AS " + all);
+    ExpectRows("SELECT 5 AS a", {"a", "5"});
+}
+
+// Each form over each other, a parenthesized operand's own tail among them:
+// what one step leaves of the keys it has seen is the next one's to trust.
+TEST_F(QueryLayerTest, AChainOfDifferentSetOperationsIsLeftAssociative) {
+    ExpectRows("SELECT 1 AS a UNION SELECT 2 UNION ALL SELECT 2 UNION SELECT 3",
+               {"a", "1", "2", "3"});
+    ExpectRows("SELECT 1 AS a UNION SELECT 2 UNION ALL SELECT 2", {"a", "1", "2", "2"});
+    ExpectRows("SELECT 1 AS a UNION SELECT 2 EXCEPT SELECT 1 UNION SELECT 1 UNION SELECT 2",
+               {"a", "1", "2"});
+    ExpectRows("SELECT 1 AS a INTERSECT SELECT 1 INTERSECT ALL SELECT 1 UNION SELECT 1",
+               {"a", "1"});
+    ExpectRows("SELECT x.a FROM ((SELECT 1 AS a UNION SELECT 2 ORDER BY 1 LIMIT 1) "
+               "UNION SELECT 2) AS x",
+               {"x.a", "1", "2"});
+}
+
+// `USING` names any number of columns, and its conjunction is typed and
+// evaluated recursively.
+TEST_F(QueryLayerTest, AUsingListOfThousandsOfColumnsIsAnswered) {
+    std::string items;
+    std::string names;
+    for (int i = 0; i < 4000; ++i) {
+        const std::string c = "c" + std::to_string(i);
+        items += (i == 0 ? "" : ", ") + std::to_string(i) + " AS " + c;
+        names += (i == 0 ? "" : ", ") + c;
+    }
+    ExpectRows("SELECT x.c9 AS z FROM (SELECT " + items + ") AS x JOIN (SELECT " + items +
+                   ") AS y USING (" + names + ")",
+               {"z", "9"});
+    std::string other = items;
+    other.replace(other.find("3999 AS"), 4, "7777");
+    ExpectRows("SELECT x.c9 AS z FROM (SELECT " + items + ") AS x JOIN (SELECT " + other +
+                   ") AS y USING (" + names + ")",
+               {"z"});
+}
+
+// `IN ((SELECT ...))` is the table subquery, whatever its parentheses; a list
+// that holds more than it stays a list.
+TEST_F(QueryLayerTest, InOverAParenthesizedSubqueryIsTheTableSubquery) {
+    const std::string none = "SELECT cust_id FROM ord WHERE amount > 9000";
+    const std::string some = "SELECT cust_id FROM ord WHERE amount > 200";
+    for (const auto& [open, close] : {std::pair<std::string, std::string>{"(", ")"},
+                                      {"((", "))"},
+                                      {"(((", ")))"}}) {
+        ExpectRows("SELECT id FROM cust WHERE id NOT IN " + open + none + close,
+                   {"id", "1", "2", "3", "4", "5", "6"});
+        ExpectRows("SELECT id FROM cust WHERE id IN " + open + none + close, {"id"});
+        ExpectRows("SELECT id FROM cust WHERE id IN " + open + some + close,
+                   {"id", "1", "2", "4"});
+        ExpectRows("SELECT id FROM cust WHERE id NOT IN " + open + some + close,
+                   {"id", "3", "5", "6"});
+    }
+    ExpectRows("SELECT id FROM cust WHERE id IN ((SELECT MAX(tier) FROM cust), 5)",
+               {"id", "3", "5"});
+    ExpectRows("SELECT id FROM cust WHERE id IN ((SELECT MAX(tier) FROM cust) + 1)", {"id", "4"});
+    ExpectRefused("SELECT id FROM cust WHERE id IN ((SELECT cust_id FROM ord), 5)",
+                  "a subquery used as a value returned");
+}
+
+TEST_F(QueryLayerTest, AnOrderByPositionPastInt64IsRefusedNotWrapped) {
+    // 2^64 + 1, which wraps to position 1.
+    ExpectRefused("SELECT id, name FROM cust ORDER BY 18446744073709551617",
+                  "outside int64 (byte 35)");
+    ExpectRefused("SELECT id FROM cust UNION SELECT 9 ORDER BY 18446744073709551617",
+                  "outside int64 (byte 44)");
+}
+
+// A join descends one native call chain per relation, and a FROM list has no
+// cap: past what the thread's stack holds the statement is refused, never the
+// process lost. On a 1 MiB stack, so a length every build refuses compiles in time.
+TEST_F(QueryLayerTest, AJoinDeeperThanTheStackIsRefused) {
+    dispatcher_->set_join_order(exec::JoinOrder::kWritten);  // no search over its orders
+    std::string sql = "SELECT r0.id FROM cust AS r0";
+    for (int i = 1; i < 800; ++i) {
+        const std::string at = std::to_string(i);
+        sql += " JOIN cust AS r" + at + " ON r" + std::to_string(i - 1) + ".id = r" + at + ".id";
+    }
+    std::string reply;
+    std::function<void()> run = [&] { reply = Run(sql); };
+    pthread_attr_t attr;
+    ASSERT_EQ(pthread_attr_init(&attr), 0);
+    ASSERT_EQ(pthread_attr_setstacksize(&attr, std::size_t{1} << 20), 0);
+    pthread_t thread;
+    ASSERT_EQ(pthread_create(
+                  &thread, &attr,
+                  [](void* arg) -> void* {
+                      (*static_cast<std::function<void()>*>(arg))();
+                      return nullptr;
+                  },
+                  &run),
+              0);
+    ASSERT_EQ(pthread_join(thread, nullptr), 0);
+    pthread_attr_destroy(&attr);
+    EXPECT_EQ(reply.rfind("ERR", 0), 0u) << reply.substr(0, 200);
+    EXPECT_NE(reply.find("UNSUPPORTED"), std::string::npos) << reply.substr(0, 200);
+    ExpectRows("SELECT a.id FROM cust AS a JOIN cust AS b ON a.id = b.id WHERE a.id = 2",
+               {"a.id", "2"});
 }
 
 }  // namespace

@@ -343,6 +343,20 @@ private:
     // at `stopping_`: a shutdown that meets a cold read waits for it in the
     // preparer's join, as it waits for a build's zeroing.
     Status ReadWhole(int fd, std::uint64_t segment_no);
+    // **The descriptors a roll does not have to ask for** (AUDIT_001 07-1).
+    // A new segment needs one, a log that cannot create its next segment
+    // stops for good (wal.md §5.2), and the sockets of peers nobody has
+    // authenticated can take every one the process may hold. So the device
+    // keeps a few open on its own directory: a body's open that meets the
+    // limit closes one and opens again. Filled at `Open`, and by a reclaim,
+    // whose detached segments have just given theirs back. Sixteen is 1 GiB
+    // of log at the default segment size between two reclaims; a shortage
+    // that outlasts them stops the log as it did.
+    static constexpr std::size_t kReservedDescriptors = 16;
+    StatusOr<FileDescriptor> OpenBody(const std::string& path, bool create_exclusive);
+    void RefillReserve();  // best effort: what cannot be opened is not held
+    std::mutex reserve_mutex_;  // innermost
+    std::vector<FileDescriptor> reserve_;  // under reserve_mutex_
     // P5's take: the descriptor of the pool's newest file, renamed to
     // `temp` and opened by that name (P7), or none - an empty pool, or a
     // step that failed, after which the file is in no pool and under no
