@@ -18159,11 +18159,12 @@ bool WritesStar(const parser::FromItem& item) {
     return item.derived != nullptr && WritesStar(*item.derived);
 }
 bool WritesStar(const parser::Query& query) {
-    if (query.op != parser::Query::Op::kBlock) {
-        return (query.lhs != nullptr && WritesStar(*query.lhs)) ||
-               (query.rhs != nullptr && WritesStar(*query.rhs));
+    // Down the left operands, a chain of any length, in a loop.
+    const parser::Query* at = &query;
+    for (; at->op != parser::Query::Op::kBlock; at = at->lhs.get()) {
+        if (WritesStar(*at->rhs)) return true;
     }
-    const parser::QueryBlock& block = *query.block;
+    const parser::QueryBlock& block = *at->block;
     if (std::any_of(block.items.begin(), block.items.end(),
                     [](const parser::OutputItem& item) { return item.star; })) {
         return true;

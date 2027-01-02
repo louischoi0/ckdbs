@@ -578,5 +578,44 @@ TEST_F(QueryLayerTest, ASetOperationPairsAStoredColumnWithAComputedValueOfItsTyp
                {"c.id,x.n", "1,1", "1,1", "2,2", "2,2", "2,2"});
 }
 
+// A chain of set operations is compiled, run and freed with no stack frame
+// per operand.
+TEST_F(QueryLayerTest, ALongSetOperationChainIsAnswered) {
+    std::string all = "SELECT 1 AS a";
+    std::string distinct = "SELECT 0 AS a";
+    std::string mixed = "SELECT 0 AS a";
+    for (int i = 1; i <= 20000; ++i) {
+        all += " UNION ALL SELECT 1";
+        distinct += " UNION SELECT " + std::to_string(i % 10000);
+        mixed += i % 2 == 1 ? " UNION SELECT 7" : " EXCEPT SELECT 7";
+    }
+    ExpectRows("SELECT COUNT(*) AS n FROM (" + all + ") AS u", {"n", "20001"});
+    ExpectRows("SELECT COUNT(*) AS n, MAX(u.a) AS m FROM (" + distinct + ") AS u",
+               {"n,m", "10000,9999"});
+    ExpectRows(mixed, {"a", "0"});
+    // Under a correlated operand, whose outermost node is run per outer row.
+    ExpectRows("SELECT id AS i FROM cust WHERE 3 IN (" + all +
+                   " UNION ALL SELECT 2 EXCEPT SELECT 2 UNION ALL SELECT cust.id)",
+               {"i", "3"});
+    // A view's body: asked for a `*` besides, then refused for its length or
+    // kept, and answered either way.
+    Run("CREATE VIEW long_chain AS " + all);
+    ExpectRows("SELECT 5 AS a", {"a", "5"});
+}
+
+// Each form over each other, a parenthesized operand's own tail among them:
+// what one step leaves of the keys it has seen is the next one's to trust.
+TEST_F(QueryLayerTest, AChainOfDifferentSetOperationsIsLeftAssociative) {
+    ExpectRows("SELECT 1 AS a UNION SELECT 2 UNION ALL SELECT 2 UNION SELECT 3",
+               {"a", "1", "2", "3"});
+    ExpectRows("SELECT 1 AS a UNION SELECT 2 UNION ALL SELECT 2", {"a", "1", "2", "2"});
+    ExpectRows("SELECT 1 AS a UNION SELECT 2 EXCEPT SELECT 1 UNION SELECT 1 UNION SELECT 2",
+               {"a", "1", "2"});
+    ExpectRows("SELECT 1 AS a INTERSECT SELECT 1 INTERSECT ALL SELECT 1 UNION SELECT 1",
+               {"a", "1"});
+    ExpectRows("SELECT x.a FROM ((SELECT 1 AS a UNION SELECT 2 ORDER BY 1 LIMIT 1) "
+               "UNION SELECT 2) AS x",
+               {"x.a", "1", "2"});
+}
 }  // namespace
 }  // namespace kds::server

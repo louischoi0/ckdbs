@@ -1222,6 +1222,22 @@ struct Query {
     std::optional<std::uint64_t> limit;
     std::uint64_t offset = 0;
     std::uint32_t byte_offset = 0;
+
+    Query() = default;
+    Query(const Query&) = default;
+    Query(Query&&) = default;
+    Query& operator=(const Query&) = default;
+    Query& operator=(Query&&) = default;
+    // `a UNION b UNION c ...` leans left as long as the statement writes, and
+    // no cap bounds it: an operand this was the last holder of is freed here
+    // and not in a nested call. Every operand is made non-const
+    // (`Parser::ParseQueryExpr`), so its `lhs` may be taken.
+    ~Query() {
+        std::shared_ptr<const Query> next = std::move(lhs);
+        while (next != nullptr && next.use_count() == 1) {
+            next = std::move(const_cast<Query&>(*next).lhs);
+        }
+    }
 };
 
 struct HoleValue;  // `kept_parse.hpp`: one bound `?`

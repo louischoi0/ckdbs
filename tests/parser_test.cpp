@@ -746,5 +746,19 @@ TEST(ParserTest, TheLeadingWordAndJoinRefusalsCarryAByte) {
     }
 }
 
+// A set operation chain leans entirely left: read, copied and freed with no
+// stack frame per operand, whether the text ends well or not.
+TEST(ParserTest, ALongSetOperationChainIsReadAndFreed) {
+    std::string sql = "SELECT 1";
+    for (int i = 0; i < 200000; ++i) sql += " UNION ALL SELECT 1";
+    {
+        auto query = Parser(sql).ParseQuery();
+        ASSERT_TRUE(query.ok()) << query.status().message();
+        const Query copy = query.value();
+        EXPECT_EQ(copy.op, Query::Op::kUnion);
+        EXPECT_EQ(copy.lhs, query.value().lhs);
+    }
+    EXPECT_FALSE(Parser(sql + " UNION").ParseQuery().ok());
+}
 }  // namespace
 }  // namespace kds::parser

@@ -454,6 +454,12 @@ struct CompiledQuery {
     std::uint64_t offset = 0;
     bool correlated = false;  // reads a column of an enclosing query
     std::optional<RowSet> cached;
+
+    // A set operation's left operands are a chain as long as the statement
+    // writes: freed one by one, not one nested call each.
+    ~CompiledQuery() {
+        while (lhs != nullptr) lhs = std::move(lhs->lhs);
+    }
 };
 
 // A binding as a qualifier matches it (`IEq`): ASCII case folded.
@@ -547,6 +553,21 @@ public:
     StatusOr<RowSet> Execute(CompiledQuery& q, const Row& outer);
 
 private:
+    // The keys of the rows a chain of set operations has come to, while they
+    // are all distinct (`hold`) and keyed as `type_vals`: the next `UNION` adds
+    // to them instead of keying every row again.
+    struct SeenKeys {
+        bool hold = false;
+        std::vector<std::uint32_t> type_vals;
+        std::set<std::string> keys;
+    };
+
+    // `q`, a set operation, over its left operand compiled.
+    StatusOr<std::unique_ptr<CompiledQuery>> CompileSetOperation(
+        const Query& q, std::unique_ptr<CompiledQuery> lhs, const Scope* parent);
+    // `q`, a set operation, over its left operand's `rows`, in place.
+    Status ExecuteSetOperation(CompiledQuery& q, const Row& outer, std::vector<Row>& rows,
+                               SeenKeys& seen);
     Status CompileBlock(const QueryBlock& b, const std::vector<parser::OrderItem>& order,
                         const Scope* parent, CompiledQuery& q);
     Status CompileSources(const QueryBlock& b, const Scope* parent, CompiledQuery& q,
@@ -633,20 +654,33 @@ std::function<StatusOr<SetType>(const Expr&, std::size_t&)> Runner::SubqueryType
 }
 
 StatusOr<std::unique_ptr<CompiledQuery>> Runner::Compile(const Query& q, const Scope* parent) {
+    // A chain of set operations leans left and no cap bounds its length, so it
+    // is walked and not recursed: what nests is bounded (`kMaxSubqueryDepth`).
+    std::vector<const Query*> chain;
+    const Query* at = &q;
+    for (; at->op != Query::Op::kBlock; at = at->lhs.get()) chain.push_back(at);
+    auto cq = std::make_unique<CompiledQuery>();
+    cq->limit = at->limit;
+    cq->offset = at->offset;
+    if (Status s = CompileBlock(*at->block, at->order_by, parent, *cq); !s.ok()) return s;
+    for (; !chain.empty(); chain.pop_back()) {
+        auto next = CompileSetOperation(*chain.back(), std::move(cq), parent);
+        if (!next.ok()) return next;
+        cq = std::move(next.value());
+    }
+    return cq;
+}
+
+StatusOr<std::unique_ptr<CompiledQuery>> Runner::CompileSetOperation(
+    const Query& q, std::unique_ptr<CompiledQuery> lhs, const Scope* parent) {
     auto cq = std::make_unique<CompiledQuery>();
     cq->op = q.op;
     cq->all = q.all;
     cq->limit = q.limit;
     cq->offset = q.offset;
-    if (q.op == Query::Op::kBlock) {
-        if (Status s = CompileBlock(*q.block, q.order_by, parent, *cq); !s.ok()) return s;
-        return cq;
-    }
-    auto lhs = Compile(*q.lhs, parent);
-    if (!lhs.ok()) return lhs.status();
     auto rhs = Compile(*q.rhs, parent);
     if (!rhs.ok()) return rhs.status();
-    cq->lhs = std::move(lhs.value());
+    cq->lhs = std::move(lhs);
     cq->rhs = std::move(rhs.value());
     cq->correlated = cq->lhs->correlated || cq->rhs->correlated;
     const auto& l = cq->lhs->columns;
@@ -1802,68 +1836,111 @@ Status Runner::SortAndCut(CompiledQuery& q, std::vector<Row>& rows) {
     return Status::OK();
 }
 
-StatusOr<RowSet> Runner::Execute(CompiledQuery& q, const Row& outer) {
-    if (!q.correlated && q.cached.has_value()) return *q.cached;
-    std::vector<Row> rows;
-    if (q.op == Query::Op::kBlock) {
-        auto r = ExecuteBlock(*q.block, q.correlated ? outer : Row{});
-        if (!r.ok()) return r.status();
-        rows = std::move(r.value());
-        if (Status s = SortAndCut(q, rows); !s.ok()) return s;
-        for (Row& row : rows) row.resize(q.block->visible);
-    } else {
-        auto l = Execute(*q.lhs, outer);
-        if (!l.ok()) return l.status();
-        auto r = Execute(*q.rhs, outer);
-        if (!r.ok()) return r.status();
-        std::vector<SetType> types;
-        for (const LayerColumn& c : q.columns) types.push_back(c.type);
-        const std::size_t width = types.size();
-        const auto key_of = [&](const Row& row) { return KeyOf(row, 0, width, types); };
-        if (q.op == Query::Op::kUnion) {
-            rows = std::move(l.value().rows);
+Status Runner::ExecuteSetOperation(CompiledQuery& q, const Row& outer, std::vector<Row>& rows,
+                                   SeenKeys& seen) {
+    auto r = Execute(*q.rhs, outer);
+    if (!r.ok()) return r.status();
+    std::vector<SetType> types;
+    std::vector<std::uint32_t> type_vals;
+    for (const LayerColumn& c : q.columns) {
+        types.push_back(c.type);
+        type_vals.push_back(c.type.type_val);
+    }
+    const std::size_t width = types.size();
+    const auto key_of = [&](const Row& row) { return KeyOf(row, 0, width, types); };
+    if (q.op == Query::Op::kUnion) {
+        if (Status c = Cap(rows.size() + r.value().rows.size(), "UNION"); !c.ok()) return c;
+        if (q.all) {
             for (Row& row : r.value().rows) rows.push_back(std::move(row));
-            if (Status c = Cap(rows.size(), "UNION"); !c.ok()) return c;
-            if (!q.all) {
-                std::set<std::string> seen;
-                std::vector<Row> kept;
-                for (Row& row : rows) {
+            seen.hold = false;
+        } else {
+            const auto keep_new = [&](std::vector<Row>& from, std::vector<Row>& into) -> Status {
+                for (Row& row : from) {
                     auto k = key_of(row);
                     if (!k.ok()) return k.status();
-                    if (seen.insert(std::move(k.value())).second) kept.push_back(std::move(row));
+                    if (seen.keys.insert(std::move(k.value())).second) into.push_back(std::move(row));
                 }
+                return Status::OK();
+            };
+            if (!seen.hold || seen.type_vals != type_vals) {
+                seen.keys.clear();
+                std::vector<Row> kept;
+                if (Status s = keep_new(rows, kept); !s.ok()) return s;
                 rows = std::move(kept);
             }
-        } else {
-            // INTERSECT and EXCEPT: by multiplicity on the right.
-            std::map<std::string, std::size_t> right;
-            for (const Row& row : r.value().rows) {
-                auto k = key_of(row);
-                if (!k.ok()) return k.status();
-                ++right[k.value()];
-            }
-            std::set<std::string> emitted;
-            for (Row& row : l.value().rows) {
-                auto k = key_of(row);
-                if (!k.ok()) return k.status();
-                auto it = right.find(k.value());
-                const bool present = it != right.end() && it->second > 0;
-                const bool keep = q.op == Query::Op::kIntersect ? present : !present;
-                if (q.all) {
-                    if (present) --it->second;  // each right row answers one left row
-                    if (keep) rows.push_back(std::move(row));
-                } else if (keep && emitted.insert(k.value()).second) {
-                    rows.push_back(std::move(row));
-                }
+            if (Status s = keep_new(r.value().rows, rows); !s.ok()) return s;
+            seen.hold = true;
+        }
+    } else {
+        // INTERSECT and EXCEPT: by multiplicity on the right.
+        std::map<std::string, std::size_t> right;
+        for (const Row& row : r.value().rows) {
+            auto k = key_of(row);
+            if (!k.ok()) return k.status();
+            ++right[k.value()];
+        }
+        std::set<std::string> emitted;
+        std::vector<Row> out;
+        for (Row& row : rows) {
+            auto k = key_of(row);
+            if (!k.ok()) return k.status();
+            auto it = right.find(k.value());
+            const bool present = it != right.end() && it->second > 0;
+            const bool keep = q.op == Query::Op::kIntersect ? present : !present;
+            if (q.all) {
+                if (present) --it->second;  // each right row answers one left row
+                if (keep) out.push_back(std::move(row));
+            } else if (keep && emitted.insert(k.value()).second) {
+                out.push_back(std::move(row));
             }
         }
-        if (Status s = SortAndCut(q, rows); !s.ok()) return s;
+        rows = std::move(out);
+        seen.keys = std::move(emitted);
+        seen.hold = !q.all;
     }
-    RowSet out;
-    out.columns = q.columns;
-    out.rows = std::move(rows);
-    if (!q.correlated) q.cached = out;
-    return out;
+    seen.type_vals = std::move(type_vals);
+    const std::size_t before = rows.size();
+    if (Status s = SortAndCut(q, rows); !s.ok()) return s;
+    if (rows.size() != before) seen.hold = false;
+    return Status::OK();
+}
+
+StatusOr<RowSet> Runner::Execute(CompiledQuery& q, const Row& outer) {
+    if (!q.correlated && q.cached.has_value()) return *q.cached;
+    // Down the left operands to the first this run holds the rows of, then up
+    // again one operation at a time (`Compile`'s chain).
+    std::vector<CompiledQuery*> chain;
+    CompiledQuery* at = &q;
+    while (at->op != Query::Op::kBlock && (at->correlated || !at->cached.has_value())) {
+        chain.push_back(at);
+        at = at->lhs.get();
+    }
+    std::vector<Row> rows;
+    SeenKeys seen;
+    // Kept where it is read again: the query's own result, and under a
+    // correlated operation the uncorrelated chain it starts from. A result per
+    // operation would be quadratic in the chain.
+    const auto keep = [&](CompiledQuery& done) {
+        if (done.correlated || (!chain.empty() && !chain.back()->correlated)) return;
+        done.cached = RowSet{done.columns, rows};
+    };
+    if (!at->correlated && at->cached.has_value()) {
+        rows = at->cached->rows;
+    } else {
+        auto r = ExecuteBlock(*at->block, at->correlated ? outer : Row{});
+        if (!r.ok()) return r.status();
+        rows = std::move(r.value());
+        if (Status s = SortAndCut(*at, rows); !s.ok()) return s;
+        for (Row& row : rows) row.resize(at->block->visible);
+        keep(*at);
+    }
+    while (!chain.empty()) {
+        CompiledQuery& next = *chain.back();
+        chain.pop_back();
+        if (Status s = ExecuteSetOperation(next, outer, rows, seen); !s.ok()) return s;
+        keep(next);
+    }
+    return RowSet{q.columns, std::move(rows)};
 }
 
 }  // namespace
