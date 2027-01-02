@@ -2033,8 +2033,8 @@ re-read sixteen**; the others are as true as the commit each names.
   durable redo start is past it (`heap-and-tuple.md` §4.1e, `page.md` §5).
   **The gap stays open**, restated at BTREE-AB-001-S5 (`wf-btree-ab-001`, read over
   `b364e9e69`):
-  both settings are off by default (R4), so a walk still fetches every
-  emptied leaf unless the operator turns them on; and with the unlink on,
+  both settings are on by default, so a walk still fetches every emptied
+  leaf only where the operator turned the unlink off; and with it on,
   a root leaf, a relation's head leaf and every level-1 node's leftmost
   child are never unlinked, so one emptied leaf per level-1 node stays in
   the chain (F1 passes it), and an internal node left with that one child

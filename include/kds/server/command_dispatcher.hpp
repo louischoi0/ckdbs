@@ -2921,7 +2921,8 @@ public:
     // its key names (retire first) and a full leaf's (RT6). On; a test turns
     // it off to hold a tombstone for the path it pins.
     void SetRetireOnInsert(bool on) noexcept { retire_on_insert_ = on; }
-    // **`unlink_emptied_leaves`** (BTREE-AB-001 F3, off by default): whether
+    // **`unlink_emptied_leaves`** (BTREE-AB-001 F3, off here, on by default in
+    // `Expeditor::Config`): whether
     // the step above unlinks a leaf its visit left with no keyed slot
     // (`exec::UnlinkEmptiedLeaf`). Set on the dispatcher whose tick drives
     // the retire - core 0's - at boot; a test's to set on its own.
