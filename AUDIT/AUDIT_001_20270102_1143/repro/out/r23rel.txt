@@ -1,0 +1,6 @@
+build-rel: nested subquery in a function operand n=10 bytes=345 reply='ERR an expression here is time arithmetic over NOW() and CASTs to timestamp, date or inter' server=alive
+build-rel: nested subquery in a function operand n=200 bytes=6425 reply='ERR an expression here is time arithmetic over NOW() and CASTs to timestamp, date or inter' server=alive
+build-rel: nested subquery in a function operand n=600 bytes=19225 reply="EXC ConnectionError('server closed the connection')" server=DIED rc=-11
+build-rel: UNION ALL chain n=100 bytes=1908 reply="SELECT rows=[['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], " server=alive
+build-rel: UNION ALL chain n=2000 bytes=38008 reply="SELECT rows=[['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], " server=alive
+build-rel: UNION ALL chain n=9000 bytes=171008 reply="EXC ConnectionError('server closed the connection')" server=DIED rc=-11

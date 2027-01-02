@@ -190,6 +190,19 @@ StatusOr<ScanOutcome> ScanLog(LogDevice& device, std::uint32_t core_id, Lsn from
             const bool sealed_by_exhaustion =
                 segment_size - consumed < kRecordHeaderSize && segment_no + 1 < end_segment;
             if (!sealed_by_exhaustion) {
+                // **A later segment says this one is damaged, not torn**
+                // `[quiet-wrong]`: a roll syncs the segment it leaves, seal
+                // and all, before the next exists (wal.md §4.1), so no crash
+                // leaves this shape, and ending here would drop every later
+                // record with no sign of it.
+                if (segment_no + 1 < end_segment) {
+                    return Status::Corruption(
+                        "ScanLog: segment " + std::to_string(segment_no) +
+                        " is damaged: its records end at lsn " + std::to_string(out.end_lsn) +
+                        " with no seal, and segment " + std::to_string(segment_no + 1) +
+                        " follows it; a segment is sealed before the next one exists, so the "
+                        "records past that lsn were written and cannot be read");
+                }
                 out.stopped_early = reader.stopped_early();
                 if (tail) {
                     const auto past_end =

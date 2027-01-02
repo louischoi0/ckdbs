@@ -29,6 +29,7 @@ namespace kds::txn {
 // manager and the
 // checkpointer in behind it, into every translation unit that names a
 // relation.
+class Transaction;
 class TransactionManager;
 }  // namespace kds::txn
 
@@ -283,9 +284,9 @@ public:
     //   - **The opted count** (CF-S1c), at `opted_patterns` below.
     void SetInstanceWords(InstanceWords* words) noexcept { words_ = words; }
 
-    // **Asked at a task boundary and nowhere inside one**: a drop frees
-    // every `const TableAccess*` a running statement holds. `catalog.md`
-    // CT2-CT4 carry the rule, the nine sites, what an unasking task serves
+    // **Asked at a task boundary, and inside one only where the statement
+    // holds no `const TableAccess*`**: a drop frees every one. `catalog.md`
+    // CT2-CT4 carry the rule, its sites, what an unasking task serves
     // and why a drop of the memo is enough. `after_read` runs once the word
     // is read: a test seam (BF-R12), empty in production.
     void Revalidate(const std::function<void()>& after_read = {});
@@ -660,7 +661,12 @@ public:
     // `txn::kNoTrxId`: it only classifies a refusal (`CheckNameFree`).
     Status RenameTable(Oid table_oid, std::string_view new_name,
                        std::uint64_t own_trx_id = txn::kNoTrxId);
-    Status RenameColumn(Oid table_oid, std::string_view old_name, std::string_view new_name);
+    // `own` is the renaming session's open transaction, or null. **A live
+    // column whose row an open transaction rewrote is not renamed**: its
+    // rollback puts the row's whole prior image back, the name with it
+    // (AUDIT_001 15-4) - `Unsupported` for `own`, `TxnConflict` for another.
+    Status RenameColumn(Oid table_oid, std::string_view old_name, std::string_view new_name,
+                        const txn::Transaction* own = nullptr);
 
     // `ALTER TABLE ... DROP COLUMN` (BW-R6, BW-R7 of
     // `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`): the
@@ -1216,8 +1222,12 @@ public:
     // them, and dropping them late costs memory and never an answer, because
     // a set nothing consults is inert. Bumps the catalog version.
     //
-    // Fails with NotFound when no row carries `cabin_id`.
-    Status DropCabin(std::uint64_t cabin_id);
+    // Fails with NotFound when no row carries `cabin_id`. **Refuses a row an
+    // open transaction wrote** - a `CREATE TABLE`'s `CABIN` column, a `DROP
+    // TABLE`'s mark - since that transaction's rollback must find it (AUDIT_001
+    // 15-1): `Unsupported` for `own_trx_id`, the asking session's explicit
+    // transaction, `TxnConflict` for any other.
+    Status DropCabin(std::uint64_t cabin_id, std::uint64_t own_trx_id = txn::kNoTrxId);
 
     // Every sys.cabins row, in page order. The inspection surface behind
     // `SHOW CABINS`.

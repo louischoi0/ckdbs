@@ -1845,15 +1845,20 @@ Status Catalog::CheckNameFree(std::string_view name, Oid live_type, Oid namespac
     // core had DDL open. Not through the name cache either: an absence is
     // not cached, and a presence the cache still remembers is one the page
     // has already let go of.
-    return CheckObjects(store_, txn_, own_trx_id, [&](const SysObjectRow& row,
-                                                      Stamp whose) -> Status {
+    //
+    // A taken name's refusal is worded after the walk, which holds the page
+    // the row is on: spelling the namespace walks `sys.objects` again from its
+    // root, and asking for the root under a later page of the chain is the
+    // reverse of a chain writer's order - two cores would wait on each other
+    // (AUDIT_001 15-3).
+    std::string_view taken_by;
+    const Status verdict = CheckObjects(store_, txn_, own_trx_id, [&](const SysObjectRow& row,
+                                                                      Stamp whose) -> Status {
         if (NameView(row.name) != name) return Status::OK();
         if (table && row.namespace_oid != namespace_oid) return Status::OK();
         if (table ? IsLiveRelationName(row.type_oid) : row.type_oid == live_type) {
-            const std::string_view what = row.type_oid == kTypeView ? "view" : kind;
-            return Status::AlreadyExists(
-                "a " + std::string(what) + " named '" + std::string(name) + "' already exists" +
-                (table ? " in namespace '" + NamespaceSpelling(namespace_oid) + "'" : ""));
+            taken_by = row.type_oid == kTypeView ? "view" : kind;
+            return Status::AlreadyExists("");
         }
         const bool tombstone = table ? IsDroppedRelationName(row.type_oid)
                                      : row.type_oid == kTypeDroppedNamespace;
@@ -1865,6 +1870,10 @@ Status Catalog::CheckNameFree(std::string_view name, Oid live_type, Oid namespac
                                    "' is being dropped by this transaction, and a rename is not "
                                    "undone by its rollback - commit the drop first");
     });
+    if (taken_by.empty()) return verdict;
+    return Status::AlreadyExists(
+        "a " + std::string(taken_by) + " named '" + std::string(name) + "' already exists" +
+        (table ? " in namespace '" + NamespaceSpelling(namespace_oid) + "'" : ""));
 }
 
 Status Catalog::CheckNamespaceLive(Oid namespace_oid, std::uint64_t own_trx_id) {
@@ -1990,7 +1999,7 @@ Status Catalog::RenameTable(Oid table_oid, std::string_view new_name,
 }
 
 Status Catalog::RenameColumn(Oid table_oid, std::string_view old_name,
-                             std::string_view new_name) {
+                             std::string_view new_name, const txn::Transaction* own) {
     if (Status s = CheckNameFits("column", new_name); !s.ok()) return s;
 
     // Sibling collision and old-name existence in one read, and the rewrite,
@@ -2017,10 +2026,13 @@ Status Catalog::RenameColumn(Oid table_oid, std::string_view old_name,
     std::size_t old_matches = 0;
     std::uint32_t old_pos = 0;
     std::string old_stored;  // the renamed column's name as declared
+    std::uint64_t old_writer = txn::kNoTrxId;
+    PageId old_page = kInvalidPageId;
+    std::uint16_t old_slot = 0;
     std::string holder;      // the colliding column's name as declared
     auto scanned = ForFirstRow<SysColumnRow>(
         store_, kCatalogPageColumns,
-        [&](SysColumnRow& row, heap::PageView&, PageId, std::uint16_t,
+        [&](SysColumnRow& row, heap::PageView&, PageId page_id, std::uint16_t slot,
             const heap::PageView::Tuple& tuple) -> StatusOr<bool> {
             if (row.rel_id != table_oid) return false;
             if (tuple.deleted && settled(tuple.trx_id)) return false;  // ScanAll's rule
@@ -2038,6 +2050,9 @@ Status Catalog::RenameColumn(Oid table_oid, std::string_view old_name,
                 if (old_matches++ == 0) {
                     old_pos = row.pos;
                     old_stored = NameView(row.name);
+                    old_writer = tuple.trx_id;
+                    old_page = page_id;
+                    old_slot = slot;
                 }
                 return false;
             }
@@ -2056,6 +2071,26 @@ Status Catalog::RenameColumn(Oid table_oid, std::string_view old_name,
         return Status::InvalidArgument("column name '" + std::string(old_name) +
                                        "' is ambiguous: " + std::to_string(old_matches) +
                                        " live columns have it ignoring case");
+    }
+    if (!settled(old_writer)) {
+        if (own == nullptr || own->id() != old_writer) {
+            return Status::TxnConflict("column '" + old_stored +
+                                       "' is being altered by another open transaction - retry "
+                                       "once it ends");
+        }
+        // The transaction's first write of the row decides what its rollback
+        // leaves: an insert, or an overwrite of a dropped column's row, takes
+        // the column away whole, and its rename with it.
+        for (const txn::TrailEntry& wrote : own->trail()) {
+            if (wrote.page_id != old_page || wrote.slot != old_slot) continue;
+            if (wrote.action != txn::TrailAction::kOverwrite) break;
+            auto prior = SysColumnRow::Decode(wrote.image);
+            if (!prior.ok()) return prior.status();
+            if (prior.value().dropped()) break;
+            return Status::Unsupported("column '" + old_stored +
+                                       "' was altered by this transaction, whose rollback would "
+                                       "undo the rename - end the transaction first");
+        }
     }
     if (!holder.empty()) {
         return Status::AlreadyExists("the relation already has a column named '" + holder +
@@ -3993,12 +4028,23 @@ Status Catalog::InsertCabinRow(const SysCabinRow& row, std::uint64_t trx_id,
     return Status::OK();
 }
 
-Status Catalog::DropCabin(std::uint64_t cabin_id) {
+Status Catalog::DropCabin(std::uint64_t cabin_id, std::uint64_t own_trx_id) {
     auto acted = ForFirstRow<SysCabinRow>(
         store_, kCatalogPageCabins,
         [&](SysCabinRow& row, heap::PageView& page, PageId page_id, std::uint16_t i,
-            const heap::PageView::Tuple&) -> StatusOr<bool> {
+            const heap::PageView::Tuple& tuple) -> StatusOr<bool> {
         if (row.cabin_id != cabin_id) return false;
+
+        if (txn_ != nullptr && txn_->IsInFlight(tuple.trx_id)) {
+            const std::string what = "cabin " + std::to_string(cabin_id);
+            if (tuple.trx_id == own_trx_id) {
+                return Status::Unsupported(what + " was written by this transaction, and DROP "
+                                           "CABIN is not undone by its rollback - end the "
+                                           "transaction first");
+            }
+            return Status::TxnConflict(what + " is being created or dropped by another open "
+                                       "transaction - retry once it ends");
+        }
 
         // **Retired, not delete-marked**, and this is where the argument
         // lives (catalog.hpp restates it for the two other removers): a

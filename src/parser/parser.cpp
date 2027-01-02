@@ -9,6 +9,7 @@
 #include <cctype>
 #include <charconv>
 #include <limits>
+#include <set>
 #include <utility>
 
 namespace kds::parser {
@@ -1144,10 +1145,19 @@ StatusOr<std::shared_ptr<const Expr>> Parser::ParseExprPrimary() {
             if (inner.type == TokenType::kIdent && IEquals(inner.text, "SELECT")) {
                 // A scalar subquery (BJ-S7). It runs as a SELECT of its own, so
                 // it is parsed as an outermost block (an aggregate is allowed);
-                // what it nests is counted from here.
+                // what it nests is counted from here. In a comparison it is a
+                // block of its own one's, and counted so.
+                std::uint32_t select_depth = 0;
+                if (comparison_depth_.has_value()) {
+                    if (Status s = CheckSubqueryDepth(*comparison_depth_, tok.byte_offset);
+                        !s.ok()) {
+                        return s;
+                    }
+                    select_depth = *comparison_depth_ + 1;
+                }
                 std::uint32_t close_at = 0;
                 const bool was_inside = std::exchange(inside_value_subquery_, true);
-                auto sub = ParseSubqueryAfterOpen(0, &close_at);
+                auto sub = ParseSubqueryAfterOpen(select_depth, &close_at);
                 inside_value_subquery_ = was_inside;
                 if (!sub.ok()) return sub.status();
                 auto node = std::make_shared<Expr>();
@@ -1315,7 +1325,7 @@ StatusOr<BoolExpr> Parser::ParseOneCondition(std::uint32_t depth) {
         if (!call.ok()) return call.status();
         cond.col = ColumnName{};
         cond.lhs_fn = std::move(call.value());
-        auto fn = ParseFunctionComparison(std::move(cond));
+        auto fn = ParseFunctionComparison(std::move(cond), depth);
         if (!fn.ok()) return fn.status();
         return Leaf(std::move(fn.value()), at);
     }
@@ -1433,7 +1443,7 @@ StatusOr<BoolExpr> Parser::ParseOneCondition(std::uint32_t depth) {
     // One token of lookahead separates the two: a value literal is never
     // an identifier, and an identifier is never a value.
     cond.kind = PredicateKind::kCompareValue;
-    if (Status s = ParseComparisonRhs(cond); !s.ok()) return s;
+    if (Status s = ParseComparisonRhs(cond, depth); !s.ok()) return s;
     return Leaf(std::move(cond), at);
 }
 
@@ -1487,7 +1497,7 @@ StatusOr<std::shared_ptr<const Expr>> Parser::ParseTimeExpression(const Token& h
 // is never an identifier, and an identifier is never a value. An
 // identifier with `(` after it is a call (raft-marks-2026-10-02.md §5:
 // `ts < NOW()`), and makes the whole condition a function comparison.
-Status Parser::ParseComparisonRhs(Condition& cond) {
+Status Parser::ParseComparisonRhs(Condition& cond, std::uint32_t depth) {
     if (lexer_.Peek().type == TokenType::kIdent) {
         const Token head = lexer_.Peek();
         auto rhs = ParseColumnName();
@@ -1504,7 +1514,9 @@ Status Parser::ParseComparisonRhs(Condition& cond) {
                               after.Peek().type == TokenType::kDoubleColon);
             }
             if (expression) {
+                const auto enclosing = std::exchange(comparison_depth_, depth);
                 auto value = ParseTimeExpression(head);
+                comparison_depth_ = enclosing;
                 if (!value.ok()) return value.status();
                 cond.kind = PredicateKind::kCompareFunction;
                 cond.kind_expr = std::move(value.value());
@@ -1727,7 +1739,7 @@ StatusOr<FunctionCall> Parser::ParseFunctionCall(ColumnName head) {
     }
 }
 
-StatusOr<Condition> Parser::ParseFunctionComparison(Condition cond) {
+StatusOr<Condition> Parser::ParseFunctionComparison(Condition cond, std::uint32_t depth) {
     cond.kind = PredicateKind::kCompareFunction;
 
     // A comparison and nothing else. `IN`, `NOT IN` and `BETWEEN` against a
@@ -1752,7 +1764,7 @@ StatusOr<Condition> Parser::ParseFunctionComparison(Condition cond) {
         return Status::NotImplemented("a function call compared with a subquery (byte " +
                                       std::to_string(next.byte_offset) + ")");
     }
-    if (Status s = ParseComparisonRhs(cond); !s.ok()) return s;
+    if (Status s = ParseComparisonRhs(cond, depth); !s.ok()) return s;
     return cond;
 }
 
@@ -1995,11 +2007,18 @@ StatusOr<BoolExpr> Parser::ParseBoolChain(std::uint32_t depth, bool is_or) {
     BoolExpr node;
     node.op = is_or ? BoolExpr::Op::kOr : BoolExpr::Op::kAnd;
     node.byte_offset = at;
+    // An OR past the size cap is refused wherever it stands, so at the operand
+    // that passes it (`kMaxBoolConditions`); an AND may be flattened.
+    std::uint32_t conditions = is_or ? ConditionsIn(first.value()) : 0;
     node.children.push_back(std::move(first.value()));
     while (IsWord(lexer_.Peek(), word)) {
         lexer_.Next();
         auto next = operand();
         if (!next.ok()) return next;
+        if (is_or) {
+            conditions += ConditionsIn(next.value());
+            if (conditions > kMaxBoolConditions) return BoolTooBig(at);
+        }
         node.children.push_back(std::move(next.value()));
     }
     return node;
@@ -2055,6 +2074,8 @@ StatusOr<BoolExpr> Parser::ParseValueList(ColumnName col, bool negated, std::uin
     node.op = negated ? BoolExpr::Op::kAnd : BoolExpr::Op::kOr;
     node.byte_offset = at;
     for (;;) {
+        // `IN` is an OR (`ParseBoolChain`); `NOT IN` an AND, and uncapped.
+        if (!negated && node.children.size() >= kMaxBoolConditions) return BoolTooBig(at);
         auto val = ParseValue();
         if (!val.ok()) return val.status();
         Condition item;
@@ -3894,32 +3915,31 @@ Status Parser::ParseJoins(SelectStmt& stmt) {
 }
 
 Status Parser::CheckDistinctBindings(const SelectStmt& stmt) const {
-    // O(n^2) over a FROM list that the depth cap keeps tiny, and it
-    // preserves written order in the error message - which a set would
-    // not, and which is what makes the message point at the *second*
-    // occurrence rather than an arbitrary one.
-    std::vector<const RelationRef*> rels;
-    rels.push_back(&stmt.from);
-    for (const JoinClause& j : stmt.joins) rels.push_back(&j.relation);
-
-    for (std::size_t i = 1; i < rels.size(); ++i) {
-        for (std::size_t j = 0; j < i; ++j) {
-            if (!IEquals(rels[i]->binding(), rels[j]->binding())) continue;
-            // Unsupported, not InvalidArgument: the statement is
-            // well-formed and has a meaning in standard SQL. And
-            // Unsupported rather than NotImplemented, because "give each
-            // occurrence a distinct alias" is the answer on every later
-            // release too - there is nothing here to build. This engine
-            // declines to guess which occurrence a predicate meant, and
-            // says so with the position of the second one. Adding
-            // distinct aliases is the fix, and it is also what makes a
-            // self-join expressible instead of accidental.
-            return Status::Unsupported(
-                "relation '" + rels[i]->binding() + "' at byte " +
-                std::to_string(rels[i]->byte_offset) +
-                " is named twice in the FROM list; give each occurrence a distinct alias "
-                "(`AS a`, `AS b`) so a predicate can say which one it means");
-        }
+    if (stmt.joins.empty()) return Status::OK();
+    // Filled in written order, so the message points at the *second*
+    // occurrence rather than an arbitrary one. A set and not every pair: a
+    // FROM list has no cap. Folded as `IEquals` compares.
+    const auto folded = [](std::string name) {
+        for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return name;
+    };
+    std::set<std::string> seen{folded(stmt.from.binding())};
+    for (const JoinClause& join : stmt.joins) {
+        const RelationRef& rel = join.relation;
+        if (seen.insert(folded(rel.binding())).second) continue;
+        // Unsupported, not InvalidArgument: the statement is
+        // well-formed and has a meaning in standard SQL. And
+        // Unsupported rather than NotImplemented, because "give each
+        // occurrence a distinct alias" is the answer on every later
+        // release too - there is nothing here to build. This engine
+        // declines to guess which occurrence a predicate meant, and
+        // says so with the position of the second one. Adding
+        // distinct aliases is the fix, and it is also what makes a
+        // self-join expressible instead of accidental.
+        return Status::Unsupported(
+            "relation '" + rel.binding() + "' at byte " + std::to_string(rel.byte_offset) +
+            " is named twice in the FROM list; give each occurrence a distinct alias "
+            "(`AS a`, `AS b`) so a predicate can say which one it means");
     }
     return Status::OK();
 }
@@ -4189,7 +4209,7 @@ StatusOr<PurgeStmt> Parser::ParsePurge(std::uint32_t head_byte) {
     PurgeStmt stmt;
     // DD: `PURGE INDEX <name>` - an index's dead entries, no window. An
     // index is named by a bare identifier, as `REINDEX INDEX` names one.
-    if (IEquals(lexer_.Peek().text, "INDEX")) {
+    if (IsWord(lexer_.Peek(), "INDEX")) {
         lexer_.Next();
         stmt.index = true;
         stmt.table_byte_offset = lexer_.Peek().byte_offset;
@@ -5279,7 +5299,22 @@ StatusOr<std::shared_ptr<const Expr>> Parser::ParseExprQueryComparison(
             if (Status s = ExpectToken(TokenType::kRParen, "')' closing an IN list"); !s.ok()) {
                 return s;
             }
-            node = MakeCall(ExprOp::kInList, lhs->byte_offset, form.byte_offset, std::move(args));
+            if (args.size() == 2 && args[1]->kind == Expr::Kind::kSubquery &&
+                args[1]->op == ExprOp::kScalarSubquery) {
+                // `IN ((SELECT ...))`: the table subquery in parentheses of
+                // its own, never a list of the one value it returns
+                // `[quiet-wrong]`.
+                auto sub = std::make_shared<Expr>(*args[1]);
+                sub->op = ExprOp::kInSubquery;
+                sub->byte_offset = lhs->byte_offset;
+                sub->height = lhs->height + 1;
+                sub->size = AddSize(lhs->size, 1);
+                sub->lhs = std::move(lhs);
+                node = std::move(sub);
+            } else {
+                node = MakeCall(ExprOp::kInList, lhs->byte_offset, form.byte_offset,
+                                std::move(args));
+            }
         }
     } else if (form.type == TokenType::kKeyword && form.kw == Keyword::kBetween) {
         lexer_.Next();

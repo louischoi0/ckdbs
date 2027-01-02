@@ -957,6 +957,7 @@ public:
 
     const SuperBlock& superblock() const noexcept { return database_->superblock; }
     catalog::Catalog& catalog() noexcept { return database_->catalog; }
+    Logger& logger() noexcept { return *logger_; }  // `Open` sets it first of all
     storage::DevicePageStore& store() noexcept { return *store_; }
     // What BP-S3's arming cells read: which instance structures latch.
     const txn::InstanceVisibility& visibility() const noexcept { return *visibility_; }

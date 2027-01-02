@@ -120,7 +120,10 @@ public:
     // runs** (`page.md` §2a: a burned oid after a restart), so the owner
     // check tells nothing apart here; what keeps the new relation's pages
     // is that the walk follows links from the loser's own anchor, and the
-    // whole walk precedes the first free.
+    // whole walk precedes the first free. **Nothing keyed by that oid is the
+    // loser's either** (AUDIT_001 06-1, `[quiet-wrong]`): the job asks for no
+    // pending leaves and forgets nothing under it (`Job::oid_reissuable`).
+    // The leaves the loser unlinked, if any, are on recovery's own list.
     Status CollectAtMount(wal::Lsn gate_lsn,
                           std::span<const catalog::Catalog::PendingReclaim> undone = {},
                           wal::Lsn undone_gate = 0);
@@ -180,7 +183,12 @@ public:
     // the volume census: no catalog row names their roots, so the queue is
     // the one place they are named. Core 0's, as `Step` is; the inbox's are
     // not listed until a step drains them.
-    std::vector<catalog::Catalog::PendingReclaim> UndoneCreates() const;
+    struct UndoneCreate {
+        catalog::Oid oid = 0;
+        catalog::PendingRoots roots;
+        bool oid_reissuable = false;
+    };
+    std::vector<UndoneCreate> UndoneCreates() const;
 
     // **The walk alone, freeing nothing** (BF-R12): every page `roots`
     // reach for relation `oid`, by the same descent, links and checks a
@@ -188,12 +196,14 @@ public:
     // page that is free or never written among them. The sim's
     // census ledgers a drop with it, and asks it of every live relation:
     // a live relation's walk skips nothing and shares no page with another.
-    // Not gated, and not counted in `ReclaimCounters`.
+    // Not gated, and not counted in `ReclaimCounters`. `oid_reissuable` as
+    // the job's: the leaves pending under `oid` are not this walk's.
     struct Reach {
         std::vector<PageId> pages;
         std::uint64_t skipped = 0;
     };
-    StatusOr<Reach> ReachFrom(catalog::Oid oid, catalog::PendingRoots roots);
+    StatusOr<Reach> ReachFrom(catalog::Oid oid, catalog::PendingRoots roots,
+                              bool oid_reissuable = false);
 
     // **The crash-cut seam**: runs at every point a crash can cut a reclaim
     // - after each free, after each map sync, and on each side of the
@@ -257,6 +267,9 @@ private:
         catalog::PendingRoots roots;
         // A create that never committed (DV-S2): no tombstone to clear.
         bool undone_create = false;
+        // An undone create a mount found: a live relation of this run can hold
+        // the oid, so the job touches nothing found by it.
+        bool oid_reissuable = false;
         wal::Lsn gate = 0;
         // The schema word every running statement must have revalidated at
         // (BF-R9); 0 for a tombstone a mount found, which no statement of

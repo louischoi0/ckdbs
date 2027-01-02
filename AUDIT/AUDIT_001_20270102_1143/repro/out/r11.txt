@@ -1,0 +1,25 @@
+> CREATE TABLE t (id int64 PRIMARY KEY, x int64) 
+     CREATED oid=4000 rows=[]
+> CREATE TABLE e (id int64 PRIMARY KEY, x int64) 
+     CREATED oid=4003 rows=[]
+> INSERT INTO t VALUES (1,30),(2,10),(3,20) 
+     INSERTED oid=4000 rows=3 first_id=1 last_id=3 rows=[]
+-- 11-4: NOT IN over empty: expect 3 rows
+> SELECT id FROM t WHERE x NOT IN ((SELECT x FROM e)) 
+     SELECT rows=[]
+> SELECT id FROM t WHERE x NOT IN (SELECT x FROM e) 
+     SELECT rows=[['1'], ['2'], ['3']]
+-- 11-5
+> SELECT x+0, id FROM t ORDER BY 18446744073709551617 
+     SELECT rows=[['10', '2'], ['20', '3'], ['30', '1']]
+-- 11-1
+> CREATE TABLE b1 (id int64 PRIMARY KEY, k int64) 
+     CREATED oid=4006 rows=[]
+> CREATE TABLE b2 (id int64 PRIMARY KEY, k int64) 
+     CREATED oid=4009 rows=[]
+> SELECT b1.id + 0 FROM b1, b2 WHERE b1.id = b2.id AND b1.id = 5 
+     SELECT rows=[['5']]
+> SELECT b1.id FROM b1, b2 WHERE b1.id = b2.id AND b1.id = 5 
+     SELECT rows=[['5']]
+> SELECT b1.id + 0 FROM b1 JOIN b2 ON b1.id = b2.id WHERE b1.id = 5 
+     SELECT rows=[['5']]

@@ -100,6 +100,9 @@ wall clock of the last `CHECKPOINT_END` applied, `backup.md` B14a),
 from `next_segment` on, as `12-14,17`), `problem` (why it is halted, or why the
 archive cannot be read) and `promotable`.
 
+Out of descriptors, the endpoint tries its listener every 100 ms, as a server's
+does (`protocol.md` §10), and logs nothing: it has no log.
+
 A stop, by `STOP` or a signal, is taken between two segments and publishes a
 restart point.
 

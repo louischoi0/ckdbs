@@ -165,6 +165,7 @@ public:
 private:
     friend class PageStore;
     friend class PageClaims;
+    friend class LatchYield;
     PageRef(PageStore* store, PageId page_id, std::span<std::byte, kPageSize> bytes,
             void* frame) noexcept
         : store_(store), page_id_(page_id), data_(bytes.data()), frame_(frame) {}
@@ -180,6 +181,26 @@ private:
     // this handle's pin stands. Null for a store that hands none back, whose
     // release is by page id.
     void* frame_ = nullptr;
+};
+
+// **A shared latch given back for a while, its pin kept**: the page stays
+// this page in this frame - no eraser takes a pinned frame, and `FreePage`
+// defers on one - and another core may write it. The destructor takes the
+// latch again, so the handle is whole when its holder goes on; the holder then
+// reads the page as it stands, not as it was. `dropped()` is false where the
+// store arms no latch, and the page is as it was. For a handle
+// `GetForRead` gave, which must outlive this and not move meanwhile.
+class LatchYield {
+public:
+    explicit inline LatchYield(PageRef& held) noexcept;
+    LatchYield(const LatchYield&) = delete;
+    LatchYield& operator=(const LatchYield&) = delete;
+    inline ~LatchYield();
+
+    bool dropped() const noexcept { return held_ != nullptr; }
+
+private:
+    PageRef* held_ = nullptr;
 };
 
 // The mode a pinned accessor takes its frame in (AM-S1, the page latch).
@@ -515,6 +536,15 @@ public:
     }
     // A `kUnlatched` pin's release: the pin alone, there being no latch.
     virtual void UnpinUnlatchedFrame(PageId page_id) noexcept { (void)page_id; }
+    // `LatchYield`'s two halves, on a frame this thread holds shared: the
+    // latch given back, false where there is none; and taken again.
+    virtual bool DropSharedLatch(PageId page_id, void* frame) noexcept {
+        (void)page_id, (void)frame;
+        return false;
+    }
+    virtual void RetakeSharedLatch(PageId page_id, void* frame) noexcept {
+        (void)page_id, (void)frame;
+    }
     virtual void MarkFrameDirty(PageId page_id) noexcept { (void)page_id; }
 
     // Outstanding pins across the store, on every thread that pins it. A
@@ -1042,6 +1072,16 @@ inline void PageRef::Release() noexcept {
 
 inline void PageRef::MarkDirty() noexcept {
     if (store_ != nullptr) store_->MarkFrameDirty(page_id_);
+}
+
+inline LatchYield::LatchYield(PageRef& held) noexcept {
+    if (held.store_ != nullptr && held.store_->DropSharedLatch(held.page_id_, held.frame_)) {
+        held_ = &held;
+    }
+}
+
+inline LatchYield::~LatchYield() {
+    if (held_ != nullptr) held_->store_->RetakeSharedLatch(held_->page_id_, held_->frame_);
 }
 
 // The window's share, in frames (BE-Q11): what one row's mutation is

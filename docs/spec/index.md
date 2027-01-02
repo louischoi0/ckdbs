@@ -417,6 +417,15 @@ fanout: a separator is as wide as a leaf entry, so a wide `COVERING` clause
 gives internal nodes as few children as its leaves hold entries, and the tree
 is deeper for it.
 
+**An index is at most 16 levels high** (`storage::kMaxBtreeDepth`), and an
+entry that would grow it past that is refused `OutOfSpace` before the index is
+written: the statement fails, a build (`CREATE INDEX`, `REINDEX`) with it, and
+the index stays readable and takes every entry that needs no new level. The
+wider the entry, the fewer rows it takes: by arithmetic over the divide, not
+measured, about 65,000 in ascending key order where a node holds two
+separators (an entry past about 2.7 KB) and about 98,000 where it holds three
+(past about 2 KB). A narrower `COVERING` is the way out.
+
 ---
 
 ## 5. The composite key encoding

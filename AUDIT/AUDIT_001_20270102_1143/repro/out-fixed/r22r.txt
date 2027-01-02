@@ -1,0 +1,23 @@
+> CREATE TABLE t (id int64 PRIMARY KEY, k int64, v varchar(3000)) 
+     CREATED oid=4000 rows=[]
+> CREATE INDEX ix ON t (k) COVERING (v) 
+     CREATED INDEX name=ix on=t index_oid=1 root_page=138 key_width=9 entry_width=3017 entries=0 rows=[]
+8192 0.4
+16384 3.6
+24576 6.7
+32768 14.1
+40960 17.0
+49152 23.2
+57344 24.6
+65536 29.2
+stopped after 65536 ERR maintaining index 1: the index is at its greatest height, 16 levels, and this entry needs one more: its 3017-byte entries leave 2 separators a node. Nothing was written to the index; an index with a narrower key or COVERING clause holds more rows (row 1) 29.2
+> INSERT INTO t VALUES (900000,900000,'x') 
+     ERR maintaining index 1: the index is at its greatest height, 16 levels, and this entry needs one more: its 3017-byte entries leave 2 separators a node. Nothing was written to the index; an index with a narrower key or COVERING clause holds more rows
+> SELECT id FROM t WHERE k = 5 
+     SELECT rows=[['5']]
+> SELECT COUNT(*) FROM t 
+     SELECT rows=[['65536']]
+> DROP INDEX ix 
+     DROPPED INDEX name=ix index_oid=1 rows=[]
+> INSERT INTO t VALUES (900000,900000,'x') 
+     INSERTED oid=4000 id=900000 page=164015 slot=1 rows=[]

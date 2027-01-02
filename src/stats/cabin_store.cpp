@@ -524,14 +524,12 @@ void CabinStore::Forget(std::uint64_t cabin_id) {
     Discard(cabin_id);
     Partition& part = PartitionFor(cabin_id);
     LatchGuard hold(Armed(part.latch));
-    // The announce marks go too: the Cabin is gone, so the walks that made
-    // them will find no `sys.cabins` row to commit against and the marks
-    // would be the one thing of this Cabin that outlived it. `Commit` on a
-    // key with no mark and no set banks a fresh one, which is the same
-    // answer a probe compiled before the DROP already gets.
-    for (auto it = part.building.begin(); it != part.building.end();) {
-        it = it->first.cabin_id == cabin_id ? part.building.erase(it) : std::next(it);
-    }
+    // **The announce marks stay, as `Discard` left them** (AUDIT_001 24-1).
+    // A walk in flight still commits, and its set has just lost what the
+    // write hook appended: with no mark, `Commit` would bank the walk's
+    // matches alone, and a statement compiled before the drop would be
+    // served a set missing a committed row. Each mark is erased by its own
+    // walk's `Commit` or `CancelRecording`.
     part.info.erase(cabin_id);
     // Its probe counts go with it: every core's words for the id are
     // zeroed where they stand - a store, never a wait. A probe that was

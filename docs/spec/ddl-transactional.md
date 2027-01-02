@@ -135,8 +135,10 @@ CT1 says why), and nothing here leans on it.
 **A DDL that opens and closes after a statement's head** (EX-S2, KG-072).
 Both of `ViewFor`'s count readings are zero, but the word has moved, so
 the name resolves under a view minted then and binds the relation that has
-the name. Driven on two cores with a name cached, dropped and created
-again inside that span (`CatalogNameRigTest.AReadWhoseNameWasDroppedAndCreatedAgainAfterItsHeadAnswersAsAfterTheDrop`,
+the name. A `SELECT`, an `UPDATE` and a `DELETE` whose view was minted
+after such a DDL settle their memo again first (`catalog.md` CT2), so for
+them this is a DDL that closes later still. Driven on two cores with a name
+cached, dropped and created again inside that span (`CatalogNameRigTest.AReadWhoseNameWasDroppedAndCreatedAgainAfterItsHeadAnswersAsAfterTheDrop`,
 `...AJoinOverADroppedNameAndARelationWrittenAfterTheDropAnswersNoMixedRow`,
 `...AWriteWhoseNameWasDroppedAndCreatedAgainAfterItsHeadIsRefusedAndWritesNothing`):
 **a read answers as a statement that ran after the drop**, over one
@@ -204,7 +206,13 @@ Built, and what each gets:
 **Not transactional:** `ALTER TABLE`'s renames, `CREATE CABIN` and
 `DROP CABIN`, and assertions.
 Their catalog writes are logged and durable (§7) but not undone by
-`ROLLBACK`. (A foreign key exists only as a `CREATE TABLE ...
+`ROLLBACK`. **`DROP CABIN` therefore takes no row an open transaction
+wrote**, since that transaction's rollback, live or at a mount, must find
+it: one its own session's transaction wrote - a `CREATE TABLE`'s `CABIN`
+column - is refused `Unsupported`, and one another's wrote `TxnConflict`, each
+at the key's byte. The Cabin controller, which finds a Cabin by its id and so
+meets one an open `DROP TABLE` has marked, leaves it for a later tick. (A
+foreign key exists only as a `CREATE TABLE ...
 REFERENCES` clause and is that statement's, above; no statement adds or
 drops one alone.) **The renames still take the relation `X`** (the operator's
 ruling of 2026-10-21, `alter.md` AL4a), under §5f's holder - a transaction

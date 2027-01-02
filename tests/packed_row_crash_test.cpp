@@ -234,6 +234,50 @@ TEST_P(PackedRowCrashTest, ARollbackCutAtEveryRecordMountsWithTheRowsAsTheyWere)
                   });
 }
 
+// A row the transaction inserted and then wrote again: the rollback's last
+// record but the abort retires the row that the newer write's undo record
+// names (AUDIT_001 18-1). Each history is its own transaction, so that its
+// insert's retire is the record before the abort.
+TEST_P(PackedRowCrashTest, ARollbackOfAnInsertedThenWrittenRowCutAtEveryRecordMounts) {
+    const std::vector<std::string> histories[] = {
+        {"INSERT INTO t VALUES (7, 'seven', 2)", "UPDATE t SET n = 3 WHERE id = 7"},
+        {"INSERT INTO t VALUES (7, 'seven', 2)", "DELETE FROM t WHERE id = 7"},
+    };
+    for (const std::vector<std::string>& history : histories) {
+        SCOPED_TRACE(history.back());
+        TempDir before;
+        TempDir after;
+        {
+            auto rig = OpenFileRig();
+            ASSERT_NE(rig, nullptr);
+            CurrentCoreGuard as(0);
+            CommandDispatcher& d = rig->core(0).dispatcher();
+            Load(d, heap());
+            ASSERT_TRUE(rig->Snapshot(before.path).ok());
+            Session s;
+            Ok(d, "BEGIN", &s);
+            for (const std::string& sql : history) Ok(d, sql, &s);
+            Ok(d, "ROLLBACK", &s);
+            ASSERT_TRUE(rig->Snapshot(after.path).ok());
+        }
+        const std::vector<wal::RecordType> kinds = KindsLogged(before.path, after.path);
+        ASSERT_GE(kinds.size(), 2u);
+        EXPECT_EQ(kinds[kinds.size() - 1], wal::RecordType::kTxnAbort);
+        EXPECT_EQ(kinds[kinds.size() - 2], wal::RecordType::kSlotRetire);
+        CutEverywhere(before.path, after.path,
+                      [&](Expeditor& db, bool, const std::string& where) {
+                          CurrentCoreGuard as(0);
+                          EXPECT_EQ(Ids(db.dispatcher(), "SELECT id FROM t ORDER BY id"),
+                                    (std::vector<std::uint64_t>{5, 9}))
+                              << where;
+                          // The key is free again.
+                          Ok(db.dispatcher(), "INSERT INTO t VALUES (7, 'z', 99)");
+                          EXPECT_TRUE(Holds(Row(db, 7), "z,99")) << where << ": " << Row(db, 7);
+                      });
+        if (HasFatalFailure()) return;
+    }
+}
+
 INSTANTIATE_TEST_SUITE_P(BtreeAndHeap, PackedRowCrashTest, ::testing::Bool(),
                          [](const ::testing::TestParamInfo<bool>& info) {
                              return info.param ? "Heap" : "Btree";

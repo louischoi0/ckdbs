@@ -92,7 +92,8 @@ public:
     // log copy and the manifest follow on a thread (`StatusLine`).
     StatusOr<std::string> Stop(const std::string& dir, wal::WalManager& wal,
                                std::uint64_t now_unix);
-    // `BACKUP ABORT`.
+    // `BACKUP ABORT`: waits out the copier's chunk. Refused while another
+    // abort does.
     StatusOr<std::string> Abort();
 
     // `BACKUP STATUS`: one line, the error (if any) last.
@@ -153,6 +154,9 @@ private:
     std::string copy_dir_;
     int copy_fd_ = -1;
     bool copier_running_ = false;
+    // An abort is joining the copier without `mu_`: the backup is its to
+    // end, and a second `Abort` or a `Stop` is refused.
+    bool aborting_ = false;
     std::string copy_error_;
     std::vector<std::byte> copy_buffer_;  // CopyPages', one chunk
     // ED-S3, the copier's and then STOP's, never both at once (STOP runs

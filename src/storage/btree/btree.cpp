@@ -135,7 +135,10 @@ struct Descent {
 // The caller holds this leaf; the sibling is taken shared and released
 // here. The order is always leaf-then-right-neighbour, which is the order a
 // scan takes, so it closes no cycle: **nothing anywhere holds a page and
-// asks for the one to its left**, and the only other multi-page hold in
+// asks for the one to its left** - a statement's nested reads, which may
+// want any leaf, run after the outer row's leaf is given back (`exec`'s
+// `AcceptTupleAt`, `WriteWalk::CollectTargets`), and `BtreeUnlinkLeaf` rests
+// on it - and the only other multi-page hold in
 // this file is bottom-up (a leaf, then its parents, in `SecureParents`).
 // A split reads `next_page_id` and never fetches the page it names.
 StatusOr<bool> LeafStillCoversKey(storage::PageStore& store, heap::PageView& leaf,

@@ -215,7 +215,11 @@
 //     breaks the order. A write's `WHERE` subquery, which reads leaves on
 //     either side, was one (BB-S1's census) and runs under no exclusive
 //     hold since: the write collects its targets first (`parser-v2.md`
-//     R2). One cross-relation pair stays: a parent `DELETE`'s reverse
+//     R2); nor does any row's nested work run under the leaf the row was
+//     read from, whose left neighbour it may read against an unlink's left
+//     to right (`btree.cpp`'s `BtreeUnlinkLeaf`): the step VM and the
+//     write's collection give the latch back first (`LatchYield`).
+//     One cross-relation pair stays: a parent `DELETE`'s reverse
 //     foreign-key walk reads the child's leaves under the parent leaf's
 //     `X`, sound because the key graph is acyclic and no child-side hold
 //     asks the parent (`rules.md` §3's page latch row). Starvation is not
@@ -1564,6 +1568,8 @@ private:
     // because no eraser removes a pinned frame (`ReleaseFrameLocked`
     // asserts it) and a table node keeps its address across a rehash.
     void UnpinFrameAt(PageId page_id, void* frame) noexcept override;
+    bool DropSharedLatch(PageId page_id, void* frame) noexcept override;
+    void RetakeSharedLatch(PageId page_id, void* frame) noexcept override;
     void MarkFrameDirty(PageId page_id) noexcept override;
 
     // The two halves of taking a pin, split because `FetchPinned`'s armed

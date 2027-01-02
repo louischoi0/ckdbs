@@ -99,9 +99,12 @@ StatusOr<CabinDdlResult> CreateCabin(catalog::Catalog& catalog, storage::PageSto
 // exist.
 // An expression or predicate Cabin is found by its compiled `F`, and its
 // sys.cabin_exprs row goes with it.
+// `own_trx_id` as `Catalog::DropCabin` takes it, whose refusal carries the
+// key's byte.
 StatusOr<std::uint64_t> DropCabin(catalog::Catalog& catalog, storage::PageStore& store,
                                   wal::WalManager* wal, const parser::CabinStmt& stmt,
-                                  catalog::Oid default_namespace);
+                                  catalog::Oid default_namespace,
+                                  std::uint64_t own_trx_id = txn::kNoTrxId);
 
 // The declaration loader's Cabin half (`Catalog::SetDeclarationLoader`):
 // every `access.expr_cabins` entry's `F`, recompiled from its sys.cabin_exprs

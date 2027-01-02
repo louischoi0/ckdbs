@@ -7,6 +7,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <optional>
 #include <string>
@@ -14,6 +15,7 @@
 
 #include <gtest/gtest.h>
 
+#include "descriptor_shortage.hpp"
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/sched/epoll_io_backend.hpp"
 #include "kds/server/tcp_server.hpp"
@@ -559,6 +561,63 @@ TEST_F(KwpLoadServerTest, ALoadConnectionCarriesTheConfiguredKeepalive) {
 
     RunReactor(text.value(), kwp.value());
     client.join();
+}
+
+// AUDIT_001 07-1, the load endpoint's half of `tcp_server_test.cpp`'s cell of
+// the same name.
+TEST_F(KwpLoadServerTest, AListenerOutOfDescriptorsBacksOffAndComesBack) {
+    constexpr std::uint16_t kTextPort = 25745;
+    constexpr std::uint16_t kKwpPort = 25746;
+    auto text = TcpServer::Listen(kTextPort);
+    auto kwp = KwpLoadServer::Listen(kKwpPort);
+    ASSERT_TRUE(text.ok());
+    ASSERT_TRUE(kwp.ok());
+    text.value().set_protocol(Protocol::kText);
+    MemoryLogSink sink;
+    ManualWallClock wall;
+    Logger log(&sink, wall, LogLevel::kWarn);
+    auto epoll = sched::EpollIoBackend::Create();
+    ASSERT_TRUE(epoll.ok());
+    testing_descriptors::CountingIoBackend backend(epoll.value());
+    std::thread server_thread([&] {
+        sched::Scheduler scheduler(clock_, backend);
+        EXPECT_TRUE(text.value().Attach(scheduler, *dispatcher_).ok());
+        EXPECT_TRUE(kwp.value().Attach(scheduler, *dispatcher_, &log).ok());
+        scheduler.Run();
+        kwp.value().Detach();
+        text.value().Detach();
+    });
+
+    const int control = ConnectToLoopback(kTextPort);
+    ASSERT_GE(control, 0);
+    EXPECT_EQ(SendAndReceiveLine(control, "PING"), "PONG");
+    const int waiting = ::socket(AF_INET, SOCK_STREAM, 0);  // before the shortage
+    ASSERT_GE(waiting, 0);
+
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = htons(kKwpPort);
+    {
+        testing_descriptors::Shortage shortage;
+        EXPECT_EQ(::connect(waiting, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)), 0);
+        const std::uint64_t before = backend.polls();
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        EXPECT_LT(backend.polls() - before, 200u) << "the reactor spun on its listener";
+    }
+    wire::FrameDecoder decoder;
+    EXPECT_TRUE(Handshake(waiting, decoder)) << "the listener was re-armed";
+
+    EXPECT_EQ(SendAndReceiveLine(control, "STOP"), "OK bye");
+    server_thread.join();
+    ::close(control);
+    ::close(waiting);
+    EXPECT_EQ(std::count_if(sink.lines.begin(), sink.lines.end(),
+                            [](const std::string& line) {
+                                return line.find("accept failed") != std::string::npos;
+                            }),
+              1)
+        << sink.lines.size() << " lines";
 }
 
 // BI15 and BI16: every storable type loads, NULL included, and the tuple key field

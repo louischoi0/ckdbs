@@ -1,0 +1,9 @@
+> SELECT COUNT(*) FROM b1, b2 WHERE b1.id = b2.id 
+     ERR this statement's join would hold more than sort_max_rows (1048576) rows; the query layer answers from rows it holds (BU-Q10) - raise sort_max_rows, or narrow the statement
+   s 0.21
+> SELECT b1.id * 2 FROM b1, b2 WHERE b1.id = b2.id LIMIT 3 
+     ERR this statement's join would hold more than sort_max_rows (1048576) rows; the query layer answers from rows it holds (BU-Q10) - raise sort_max_rows, or narrow the statement
+   s 0.19
+> SELECT b1.id * 2 FROM b1 JOIN b2 ON b1.id = b2.id LIMIT 3 
+     SELECT rows=[['2'], ['4'], ['6']]
+   s 0.0

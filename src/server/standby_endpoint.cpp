@@ -23,6 +23,7 @@
 #include <unistd.h>
 
 #include "kds/catalog/well_known.hpp"
+#include "kds/server/accept_backoff.hpp"
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/kwp_session.hpp"
 #include "kds/server/session.hpp"
@@ -204,6 +205,9 @@ struct StandbyEndpoint::Impl {
     int listen_fd = -1;  // the thread's once it runs
     int wake_fd = -1;
     std::list<Client> clients;
+    // A listener out of descriptors stays readable (`accept_backoff.hpp`): it
+    // is left out of the poll until then.
+    Clock::time_point accept_again{};
     std::thread thread;
 
     std::mutex mu;
@@ -371,7 +375,12 @@ struct StandbyEndpoint::Impl {
 
     void Accept() {
         const int fd = ::accept4(listen_fd, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
-        if (fd < 0) return;
+        if (fd < 0) {
+            if (AcceptBackoff::Short(errno)) {
+                accept_again = Clock::now() + std::chrono::nanoseconds(AcceptBackoff::kRetryNs);
+            }
+            return;
+        }
         if (clients.size() >= kMaxSessions ||
             !ConfigureAcceptedSocket(fd, config.tcp_keepalive_s).ok()) {
             ::close(fd);
@@ -386,9 +395,11 @@ struct StandbyEndpoint::Impl {
     void Run() {
         std::optional<Clock::time_point> ending;  // `Close`'s bound, once asked
         for (;;) {
-            std::vector<::pollfd> fds = {{wake_fd, POLLIN, 0},
-                                         {control.answer_fd(), POLLIN, 0},
-                                         {listen_fd, POLLIN, 0}};  // -1 is passed over
+            const bool backed_off = listen_fd >= 0 && Clock::now() < accept_again;
+            std::vector<::pollfd> fds = {
+                {wake_fd, POLLIN, 0},
+                {control.answer_fd(), POLLIN, 0},
+                {backed_off ? -1 : listen_fd, POLLIN, 0}};  // -1 is passed over
             bool handshaking = false;
             for (const Client& client : clients) {
                 handshaking |= !client.kwp.handshake_done();
@@ -399,7 +410,10 @@ struct StandbyEndpoint::Impl {
                                    (client.outbox.empty() ? 0 : POLLOUT);
                 fds.push_back({client.fd, static_cast<short>(events), 0});
             }
-            const int wait_ms = ending.has_value() ? 50 : handshaking ? 1000 : -1;
+            const int wait_ms = ending.has_value() ? 50
+                                : backed_off       ? 100
+                                : handshaking      ? 1000
+                                                   : -1;
             (void)::poll(fds.data(), fds.size(), wait_ms);
 
             if ((fds[0].revents & POLLIN) != 0) {

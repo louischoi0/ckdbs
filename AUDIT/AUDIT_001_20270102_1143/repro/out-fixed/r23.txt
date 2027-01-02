@@ -1,0 +1,8 @@
+fix-rel: nested subquery in a function operand n=10 bytes=345 reply='ERR subquery nesting deeper than 4 is not supported (byte 154)' server=alive
+fix-rel: nested subquery in a function operand n=200 bytes=6425 reply='ERR subquery nesting deeper than 4 is not supported (byte 154)' server=alive
+fix-rel: nested subquery in a function operand n=600 bytes=19225 reply='ERR subquery nesting deeper than 4 is not supported (byte 154)' server=alive
+fix-rel: nested subquery in a function operand n=2000 bytes=64025 reply='ERR subquery nesting deeper than 4 is not supported (byte 154)' server=alive
+fix-rel: UNION ALL chain n=100 bytes=1908 reply="SELECT rows=[['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], " server=alive
+fix-rel: UNION ALL chain n=2000 bytes=38008 reply="SELECT rows=[['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], " server=alive
+fix-rel: UNION ALL chain n=9000 bytes=171008 reply="SELECT rows=[['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], " server=alive
+fix-rel: UNION ALL chain n=20000 bytes=380008 reply="SELECT rows=[['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], ['1'], " server=alive

@@ -1,0 +1,7 @@
+walk ms 6.4
+> EXPLAIN SELECT o.id, t.id FROM o JOIN t ON t.c = o.x 
+     ERR unknown command
+round 23 insert committed before S: INSERTED oid=4000 id=10000023 page=6218  | S missing row in [0, 1, 2] SELECT rows=[] | plain now: SELECT rows=[['10000023']]
+round 31 insert committed before S: INSERTED oid=4000 id=10000031 page=6218  | S missing row in [3] SELECT rows=[] | plain now: SELECT rows=[['10000031']]
+round 47 insert committed before S: INSERTED oid=4000 id=10000047 page=6220  | S missing row in [1] SELECT rows=[] | plain now: SELECT rows=[['10000047']]
+rounds 47 bad 3 last W finished before drop: False DROPPED CABIN on=t.c cabin_id=47 rows=[] {2: "SELECT rows=[['95', '10000047']]", 3: "SELECT rows=[['95', '10000047']]", 0: "SELECT rows=[['95', '10000047']]", 'w': 'SELECT rows=[]', 1: 'SELECT rows=[]'}

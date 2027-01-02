@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
@@ -17,6 +18,7 @@
 #include "kds/storage/device_page_store.hpp"
 #include "kds/server/backup_chain.hpp"
 #include "kds/server/backup_manifest.hpp"
+#include "kds/server/standby.hpp"
 #include "kds/server/wal_archive.hpp"
 #include "kds/storage/file_page_device.hpp"
 #include "kds/storage/free_map.hpp"
@@ -88,6 +90,35 @@ bool EmptyOrAbsent(const fs::path& p) {
     return fs::is_directory(p, ec) && fs::is_empty(p, ec);
 }
 
+// The data file's name until the restore is whole (`LayOutRestore`).
+std::string PreparingName(const std::string& data_file) { return data_file + ".restoring"; }
+
+// The file that says a log directory holds a restore's unfinished layout and
+// nothing else, named for the lineage that restore drew into its data file:
+// what lets the restore, run again, clear a directory it did not find empty,
+// and only that one. No log device takes the name for a segment.
+constexpr char kLayoutMark[] = "restoring-";
+std::string LayoutMarkPath(const std::string& wal_dir, std::uint64_t lineage) {
+    return (fs::path(wal_dir) / (kLayoutMark + std::to_string(lineage))).string();
+}
+
+// Removes what an unfinished layout holds: the log directory's files - the
+// mark last, so a clearing cut short can be run again - and then the data
+// file under its temporary names.
+void ClearLayout(const std::string& preparing, const std::string& wal_dir) {
+    std::error_code ec, ignored;
+    std::vector<fs::path> files, marks;
+    for (fs::directory_iterator it(wal_dir, ec); !ec && it != fs::directory_iterator();
+         it.increment(ec)) {
+        const bool mark = it->path().filename().string().starts_with(kLayoutMark);
+        (mark ? marks : files).push_back(it->path());
+    }
+    for (const fs::path& file : files) fs::remove_all(file, ignored);
+    for (const fs::path& mark : marks) fs::remove(mark, ignored);
+    fs::remove(preparing + ".tmp", ignored);  // `CopyFileDurably`'s
+    fs::remove(preparing, ignored);
+}
+
 // Cuts the log in `wal_dir` at `cut`: the segment holding it keeps its bytes
 // below `cut` and zeros from it on, synced, and every later segment is
 // removed. A scan of the result ends exactly at `cut` (a zeroed tail is the
@@ -152,6 +183,11 @@ Status WalkDataFile(storage::PageDevice& device, bool forget, DataFileCheck* out
             const bool healable = whole_in_log != nullptr &&
                                   std::binary_search(whole_in_log->begin(), whole_in_log->end(), id);
             (healable ? check.torn_pages : failed).push_back(id);
+        } else if (const wal::Lsn lsn = storage::GetPageLsn(page);
+                   lsn > check.newest_page_lsn &&
+                   storage::IsLoggedPageType(storage::RawPageType(page))) {
+            check.newest_page_lsn = lsn;
+            check.newest_page = id;
         }
         return Status::OK();
     };
@@ -226,11 +262,8 @@ Status WalkDataFile(storage::PageDevice& device, bool forget, DataFileCheck* out
 
 // restore.hpp's first half of "what a restored volume cannot trust".
 Status ForgetUnwrittenPages(storage::PageDevice& device, const std::vector<PageId>* whole_in_log,
-                            std::vector<PageId>* torn_pages) {
-    DataFileCheck check;
-    if (Status s = WalkDataFile(device, /*forget=*/true, &check, whole_in_log); !s.ok()) return s;
-    if (torn_pages != nullptr) *torn_pages = std::move(check.torn_pages);
-    return Status::OK();
+                            DataFileCheck* pages) {
+    return WalkDataFile(device, /*forget=*/true, pages, whole_in_log);
 }
 
 // A data file read and nothing else: `O_RDONLY`, so a backup on read-only
@@ -379,8 +412,14 @@ namespace {
 // another volume's would be laid out whole and then refused at its first
 // mount, by a message about the log's directory. Neither identity is
 // printed.
-Status CheckDataFileIsTheBackupsVolume(storage::PageDevice& device,
-                                       const BackupManifest& manifest) {
+//
+// **And no older than the backup's start** `[quiet-wrong]`: a page changed
+// between an older snapshot and the start keeps its old rows under a valid
+// checksum, with no record in the backup's log to say so. The file's own redo
+// start tells: START took the durable one, which never moves back, so a file
+// with a lower one was written before it, and one with the same is whole
+// under a recovery from there, whenever it was taken.
+Status CheckPageZeroIsTheBackups(storage::PageDevice& device, const BackupManifest& manifest) {
     alignas(8) std::array<std::byte, kPageSize> page{};
     const std::span<std::byte, kPageSize> bytes(page);
     if (Status s = device.ReadPage(kSuperBlockPageId, bytes); !s.ok()) return s;
@@ -392,16 +431,63 @@ Status CheckDataFileIsTheBackupsVolume(storage::PageDevice& device,
             "is not the `volume` backup " + std::to_string(manifest.backup_id) +
             "'s manifest names, so the backup's log is not this data file's");
     }
+    const wal::Lsn redo_start = decoded.value().wal_anchor(0).redo_start_lsn;
+    if (redo_start < manifest.start_lsn) {
+        return Status::InvalidArgument(
+            "the data file was taken before backup " + std::to_string(manifest.backup_id) +
+            " started: its redo start is lsn " + std::to_string(redo_start) +
+            ", below the backup's start lsn " + std::to_string(manifest.start_lsn) +
+            ", and the backup's log does not hold the changes between them; name the snapshot "
+            "taken between BACKUP START and BACKUP STOP");
+    }
     return Status::OK();
+}
+
+// The other direction `[quiet-wrong]`: recovery undoes nothing that no record
+// below `end` - where the log restored ends - describes, so a page stamped at
+// or past it would carry changes from after the point restored to.
+Status CheckNoPageIsPast(const DataFileCheck& pages, wal::Lsn end) {
+    if (pages.newest_page_lsn < end) return Status::OK();
+    return Status::InvalidArgument(
+        "the data file was taken after the point restored to: page " +
+        std::to_string(pages.newest_page) + " carries lsn " +
+        std::to_string(pages.newest_page_lsn) + ", and the log restored ends at lsn " +
+        std::to_string(end) +
+        "; name the snapshot taken between BACKUP START and BACKUP STOP, or a target past that "
+        "page's lsn");
 }
 
 }  // namespace
 
+Status CheckDataFileIsTheBackups(const std::string& data_file, const BackupManifest& manifest,
+                                 const DataFileCheck& pages) {
+    auto device = ReadOnlyPageFile::Open(data_file);
+    if (!device.ok()) return device.status();
+    Status s = CheckPageZeroIsTheBackups(*device.value(), manifest);
+    if (s.ok()) s = CheckNoPageIsPast(pages, manifest.stop_lsn);
+    return s.WithMessage(data_file + ": " + s.message());
+}
+
+Status RefuseUnfinishedRestore(const std::string& data_file) {
+    std::error_code ec;
+    if (fs::exists(data_file, ec)) return Status::OK();
+    const std::string preparing = PreparingName(data_file);
+    for (const std::string& left : {preparing, preparing + ".tmp"}) {
+        if (!fs::exists(left, ec)) continue;
+        return Status::InvalidArgument(
+            left + " is the data file of a restore that did not finish, and " + data_file +
+            " does not exist: the instance does not open. Run the restore again - it clears what "
+            "the first one left - or, for a new volume, remove " + left +
+            " and what the log directory holds");
+    }
+    return Status::OK();
+}
+
 Status PrepareRestoredVolume(storage::PageDevice& device, const RestoreWindow& window,
                              std::uint64_t* lineage, const std::vector<PageId>* whole_in_log,
-                             std::vector<PageId>* torn_pages) {
+                             DataFileCheck* pages) {
     if (Status s = MarkRestoreOwedOn(device, window, lineage); !s.ok()) return s;
-    return ForgetUnwrittenPages(device, whole_in_log, torn_pages);
+    return ForgetUnwrittenPages(device, whole_in_log, pages);
 }
 
 namespace {
@@ -479,6 +565,22 @@ Status DiscardAdvisoryState(catalog::Catalog& catalog, bool waystone_recording,
 
 namespace {
 
+// Whether `wal_dir` holds the layout of the restore whose unfinished data file
+// is `preparing`, and nothing else: its mark names that file's lineage.
+bool HoldsUnfinishedLayout(const std::string& preparing, const std::string& wal_dir) {
+    auto device = ReadOnlyPageFile::Open(preparing);
+    if (!device.ok()) return false;
+    PageBytes page{};
+    if (!device.value()->ReadPage(kSuperBlockPageId, page).ok() ||
+        !storage::VerifyPageChecksum(page).ok()) {
+        return false;
+    }
+    auto superblock = SuperBlock::Decode(page);
+    std::error_code ec;
+    return superblock.ok() && superblock.value().restore_backup_id() != 0 &&
+           fs::exists(LayoutMarkPath(wal_dir, superblock.value().lineage_id()), ec);
+}
+
 // ED-S1's resolution of a time to an LSN (B14a), fed every record of the
 // laid-out log in order. A run's CHECKPOINT_END time was read after its
 // CHECKPOINT_BEGIN was appended (checkpoint runs are one at a time for the
@@ -549,7 +651,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
     if (Status s = VerifyBackupLog(log_dir, manifest, &whole_in_log); !s.ok()) {
         return s;
     }
-    std::vector<PageId> torn_pages;
+    DataFileCheck pages;
 
     // The data file: the backup's own (B), or the snapshot's (D).
     const bool has_data = std::any_of(base.manifest.files.begin(), base.manifest.files.end(),
@@ -567,9 +669,12 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
         data_from = (fs::path(request.backup_dir) / kBackupDataFileName).string();
     }
 
-    // A restore lays out onto nothing (BR-S8 case 7).
+    // A restore lays out onto nothing (BR-S8 case 7), or onto what one cut
+    // short left under its own names, which is cleared below.
     std::error_code ec;
-    if (fs::exists(request.data_file, ec) || !EmptyOrAbsent(request.wal_dir)) {
+    const std::string preparing = PreparingName(request.data_file);
+    if (fs::exists(request.data_file, ec) ||
+        (!EmptyOrAbsent(request.wal_dir) && !HoldsUnfinishedLayout(preparing, request.wal_dir))) {
         return Status::AlreadyExists("restore: " + request.data_file + " or " + request.wal_dir +
                                      " already holds data; a restore never writes over a volume");
     }
@@ -616,19 +721,58 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
             return Status::InvalidArgument(named + " is not a directory");
         }
     }
+    // **A segment missing below one the archive holds is a hole, not the
+    // archive's end** `[quiet-wrong]`: what follows it is history the copy
+    // below cannot reach. Listed before the copy: an archive grows in order,
+    // so a segment listed here had every earlier one beside it already.
+    std::uint64_t hole = 0;  // the first segment missing so, 0: none
+    std::string past_hole;
+    if (to_target) {
+        auto held =
+            ArchivedSegments(request.archive_dir, manifest.lineage_id, manifest.stop_segment + 1);
+        if (!held.ok()) return held.status().WithContext("restore");
+        std::uint64_t next = manifest.stop_segment + 1;
+        auto at = held.value().begin();
+        while (at != held.value().end() && *at == next) {
+            ++at;
+            ++next;
+        }
+        if (at != held.value().end()) {
+            hole = next;
+            past_hole = SegmentRanges({at, held.value().end()});
+        }
+    }
+    const auto refuse_hole = [&] {
+        const std::string missing = std::to_string(hole);
+        return Status::NotFound(
+            "restore: segment " + missing + " is missing from " + request.archive_dir +
+            ", which holds segment(s) " + past_hole + " after it, so the history that can be read "
+            "ends at a hole and not at the archive's end; find segment " + missing +
+            ", or restore to a target lsn at or below " +
+            std::to_string(hole * manifest.segment_size));
+    };
+    if (request.target_latest && hole != 0) return refuse_hole();
+
+    ClearLayout(preparing, request.wal_dir);
+    if (!EmptyOrAbsent(request.wal_dir)) {
+        return Status::IoError("restore: what an unfinished restore left in " + request.wal_dir +
+                               " cannot be removed");
+    }
 
     // From here on the layout writes, and a failure takes back what it laid
     // out - the target held nothing - so a retry meets an empty target again.
     struct TakeBack {
         const RestoreRequest& request;
+        const std::string& preparing;
         bool keep = false;
         ~TakeBack() {
             if (keep) return;
             std::error_code ignored;
+            ClearLayout(preparing, request.wal_dir);
             fs::remove(request.data_file, ignored);
             fs::remove_all(request.wal_dir, ignored);
         }
-    } take_back{request};
+    } take_back{request, preparing};
 
     for (const fs::path& dir : {fs::path(request.data_file).parent_path(), fs::path(request.wal_dir)}) {
         if (dir.empty()) continue;
@@ -650,44 +794,41 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
         }
         return Status::OK();
     };
-    // **Under a temporary name until the restore is marked owed in it**: a
-    // crash between the copy and the mark must not leave a data file whose
-    // copied anchor a mount would start from (BR-R4).
-    const std::string preparing = request.data_file + ".restoring";
-    fs::remove(preparing, ec);
+    // **Under a temporary name until the log is laid out and cut**
+    // `[quiet-wrong]`: no start opens that name (`RefuseUnfinishedRestore`),
+    // so a crash anywhere in the layout leaves no volume that mounts - from
+    // the copied anchor (BR-R4), or over a log that ends short of the target
+    // or runs past it.
     if (Status s = copy_checked(data_from, preparing,
                                 request.data_file_from.empty() ? kBackupDataFileName : "",
                                 base.manifest);
         !s.ok()) {
-        fs::remove(preparing, ec);
         return s;
     }
-    if (Status s = AssembleChain(members, preparing); !s.ok()) {
-        fs::remove(preparing, ec);
-        return s;
-    }
+    if (Status s = AssembleChain(members, preparing); !s.ok()) return s;
     std::uint64_t lineage = 0;
     {
         auto device = storage::FilePageDevice::Open(preparing);
         if (!device.ok()) return device.status();
-        Status s = CheckDataFileIsTheBackupsVolume(*device.value(), manifest);
+        Status s = CheckPageZeroIsTheBackups(*device.value(), manifest);
         if (s.ok()) {
             s = PrepareRestoredVolume(
                 *device.value(), {manifest.start_lsn, manifest.stop_lsn, manifest.backup_id},
-                &lineage, &whole_in_log, &torn_pages);
+                &lineage, &whole_in_log, &pages);
         }
         if (!s.ok()) {
-            fs::remove(preparing, ec);
             // Named for the file the operator gave, not the temporary one.
             return s.WithMessage("restore: " + data_from + ": " + s.message());
         }
     }
-    if (::rename(preparing.c_str(), request.data_file.c_str()) != 0) {
-        return Status::IoError("restore: name " + request.data_file + ": " + std::strerror(errno));
+    // The directory's mark, durable before its first segment.
+    const std::string layout_mark = LayoutMarkPath(request.wal_dir, lineage);
+    const int mark_fd = ::open(layout_mark.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (mark_fd < 0) {
+        return Status::IoError("restore: create " + layout_mark + ": " + std::strerror(errno));
     }
-    if (Status s = SyncDirectory(fs::path(request.data_file).parent_path().string()); !s.ok()) {
-        return s;
-    }
+    ::close(mark_fd);
+    if (Status s = SyncDirectory(request.wal_dir); !s.ok()) return s;
     for (std::uint64_t seg = manifest.start_segment; seg <= manifest.stop_segment; ++seg) {
         const std::string name = std::string(kBackupWalDirName) + "/" + SegmentFileName(seg);
         if (Status s = copy_checked((fs::path(log_dir) / name).string(),
@@ -700,7 +841,9 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
 
     std::uint64_t last_segment = manifest.stop_segment;
     wal::Lsn cut = 0;
+    wal::Lsn log_end = manifest.stop_lsn;
     std::uint64_t mark_time_us = 0;
+    std::string time_notice;
     if (to_target) {
         // The archive's segments past the stop, in order, under the backup's
         // lineage; the first one missing ends what can be read (BR-R8).
@@ -746,14 +889,23 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
                                     });
         device.value().reset();
         const bool stopped_by_mark = marks.later_found;
-        if (!scanned.ok() && first_past == 0 && !stopped_by_mark) return scanned.status();
+        if (!scanned.ok() && first_past == 0 && !stopped_by_mark) {
+            return scanned.status().WithContext("restore");
+        }
         // **A damaged archived segment is refused, never a short history.**
         // A scan stops at a record that does not decode as at a log's end
         // (`log_scanner.hpp`), so without this a corrupt segment in the middle
         // would end the replay there and leave the segments after it in
         // place, read by no mount. Every archived segment is sealed, so an
-        // archive read whole ends cleanly.
-        if (!stopped_by_mark && first_past == 0 && scanned.value().stopped_early) {
+        // archive read whole ends at the last one's seal - its PAD, or a tail
+        // too short for one. Damage that reads as zeroes has no other sign.
+        const auto read_whole = [&](const wal::ScanOutcome& scan) {
+            if (scan.stopped_early || scan.last_segment != last_segment) return false;
+            return last_segment == manifest.stop_segment || scan.sealed ||
+                   (last_segment + 1) * manifest.segment_size - scan.end_lsn <
+                       wal::kRecordHeaderSize;
+        };
+        if (!stopped_by_mark && first_past == 0 && !read_whole(scanned.value())) {
             const wal::Lsn end = scanned.value().end_lsn;
             return Status::Corruption(
                 "restore: the log laid out from backup " + std::to_string(manifest.backup_id) +
@@ -765,6 +917,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
             // ED-S1 (B14a): the begin of the last run whose end time is at or
             // before the target, scanned in log order up to the first later
             // mark, so a clock stepped back cannot carry the cut past it.
+            if (!marks.later_found && hole != 0) return refuse_hole();
             if (marks.resolved == 0) {
                 return Status::NotFound(
                     "restore: no checkpoint mark at or before time " +
@@ -783,9 +936,26 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
             }
             first_past = marks.resolved;
             mark_time_us = marks.resolved_time_us;
+            if (!marks.later_found) {
+                // Said and not refused: an instance idle up to the time
+                // asked reads the same. The cadence does not bound this gap.
+                time_notice =
+                    "the archive ends before the time asked: " +
+                    FormatTargetTime(request.target_time_us) + " was asked, and the log, which "
+                    "ends at lsn " + std::to_string(scanned.value().end_lsn) + " after segment " +
+                    std::to_string(last_segment) + ", holds no checkpoint mark later than it. "
+                    "The point reached is the mark of " + FormatTargetTime(mark_time_us) +
+                    " (lsn " + std::to_string(first_past) + "), " +
+                    std::to_string((request.target_time_us - mark_time_us) / 1'000'000) +
+                    " s before the time asked; nothing committed after that lsn is restored";
+            }
         }
         if (request.target_lsn != 0 && first_past == 0) {
-            const wal::Lsn end = scanned.value().end_lsn;
+            // The segment's end and not the scan's: the last one is sealed, so
+            // nothing lies between, but a seal by a tail too short for a PAD
+            // reads as the last record's end, below a target that names the
+            // boundary - the one `refuse_hole` offers.
+            const wal::Lsn end = (last_segment + 1) * manifest.segment_size;
             if (end < request.target_lsn) {
                 return Status::NotFound(
                     "restore: the archive's history for lineage " +
@@ -795,6 +965,7 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
                     std::to_string(last_segment + 1) + " is missing from " + request.archive_dir);
             }
         }
+        log_end = first_past != 0 ? first_past : scanned.value().end_lsn;
         if (first_past != 0) {
             cut = first_past;
             if (Status s = CutLogAt(request.wal_dir, cut, manifest.segment_size, last_segment);
@@ -804,18 +975,44 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
         }
     }
 
+    if (Status s = CheckNoPageIsPast(pages, log_end); !s.ok()) {
+        return s.WithMessage("restore: " + data_from + ": " + s.message());
+    }
+
+    // The last step: from here on there is a volume.
+    if (::rename(preparing.c_str(), request.data_file.c_str()) != 0) {
+        return Status::IoError("restore: name " + request.data_file + ": " + std::strerror(errno));
+    }
+    if (Status s = SyncDirectory(fs::path(request.data_file).parent_path().string()); !s.ok()) {
+        return s;
+    }
     take_back.keep = true;
+    // A mark a crash leaves here lets nothing be cleared: no unfinished data
+    // file is left that carries its lineage.
+    fs::remove(layout_mark, ec);
     if (out != nullptr) {
         out->backup_id = manifest.backup_id;
         out->start_lsn = manifest.start_lsn;
         out->stop_lsn = manifest.stop_lsn;
         out->cut_lsn = cut;
         out->mark_time_us = mark_time_us;
-        out->torn_pages = std::move(torn_pages);
+        out->time_notice = std::move(time_notice);
+        out->torn_pages = std::move(pages.torn_pages);
         out->last_segment = last_segment;
         out->lineage_id = lineage;
     }
     return Status::OK();
+}
+
+std::string FormatTargetTime(std::uint64_t us) {
+    const std::time_t seconds = static_cast<std::time_t>(us / 1'000'000);
+    std::tm tm{};
+    ::gmtime_r(&seconds, &tm);
+    char text[64];
+    std::snprintf(text, sizeof(text), "%04d-%02d-%02dT%02d:%02d:%02d.%06uZ", tm.tm_year + 1900,
+                  tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec,
+                  static_cast<unsigned>(us % 1'000'000));
+    return text;
 }
 
 StatusOr<std::uint64_t> ParseTargetTime(std::string_view text) {

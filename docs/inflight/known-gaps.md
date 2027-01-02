@@ -2465,10 +2465,21 @@ pages and the cases it does not reach.
   verifier also checks every remembered location. Neither is the
   authority, which is the replay gate and the statement epoch.
 - **KG-082. An orphan Cabin set lives until a restart.** A probe compiled before a
-  drop may bank a set of the dropped relation's locations after it; only a
-  stale memo naming that `cabin_id` can reach it, and the statement epoch
-  covers that. A rolled-back `CREATE TABLE` whose `CABIN` column observed
-  values leaves its set the same way: the rollback retires the
+  drop may bank a set of the dropped relation's locations after it, where it
+  announces after the drop too (one that announced before it banks nothing,
+  `cabin.md` §6). No write compiled after the drop appends to that set, and
+  only a stale memo naming that `cabin_id` can reach it. **The statement
+  epoch does not cover that**: it gates page reclaim and is asked by no Cabin
+  probe (AUDIT_001 24-1). What does is narrower - a foreign key's reverse
+  check runs in a transaction whose open id declines every bank, and which
+  runs again where the schema word moved before its first intention; a
+  `SELECT` mints its snapshot just after it reads the schema word and before
+  it compiles, so the drop, the bank and a later write's commit would all
+  have to fall between those two, on other cores. Read, not reproduced. A
+  store that refused an announce for a dropped `cabin_id` would end both, and
+  would have to forget that refusal when a `DROP TABLE` rolls back. A
+  rolled-back `CREATE TABLE` whose `CABIN` column observed values leaves
+  its set the same way: the rollback retires the
   `sys.cabins` row and nothing forgets the set, but no row names the
   `cabin_id` afterwards and the id is never reissued. Read on
   `fix-rolled-back-cabin` off `f2ef45c1`.
@@ -3608,6 +3619,12 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   - **Searches beside C02 at ten warehouses stalled**, 200 a second of 1,000 resident rows: p95 0.87 s where the p50 is 2.6 ms, and 0.93 s on the build
     before PLAN-AF-001, whose query layer answered them; at one warehouse 2.7 ms. Not looked for
     (`bench/v3.7.11/results-plan-af-001-s5-v3.7.11-156-gc65df56c4.md`).
+- **KG-560. A debug build aborts on a join of more nested walks than its pin ceiling** (found with AUDIT_001, verified on `audit-001-integration`
+  at `ffc460aa9`; owner `docs/spec/page.md` §3). Each step answered by a walk keeps its leaf's pin while the deeper steps run (`parser-v2.md` I15
+  R1), so nine relations joined by walks (`join_build_max_rows = 0`, no index on the key) pass `DevicePageStore::kPinCeiling` (8) at `cores = 1`
+  and the process aborts, naming the count. Nine joined by key aborted too before that order, and do not now: a descent's page is given back.
+  A release build checks nothing and answers both. Curing it is a `PinAllowance` per walking step past the first.
+  The script is `AUDIT/AUDIT_001_20270102_1143/repro/r_pins.py`.
 - **KG-118. What the suite does not cover:**
   - the race BN-S3's review found and the order fixed - an assertion adopted
     on another core between a statement's refused `IS` and its row's `IX` -
@@ -5729,7 +5746,11 @@ Verified on `dj-connections-sessions-cursors` at `69d754ae` (DJ-S1). Owned by
   accept's state and at most the 4 KiB pre-auth inbox, and is ended only by
   keepalive once its peer is gone or by `idle_session_timeout_s` where that
   is set; with the key at `0` a live peer that never says hello stays. A
-  descriptor limit is the host's, not the engine's.
+  descriptor limit is the host's, not the engine's. Where such peers reach
+  it, listeners back off and the log rolls on descriptors it kept
+  (`protocol.md` §10, `wal.md` §5.2), but new clients wait and a log that
+  outlasts its sixteen without a reclaim still stops. A cap or a handshake
+  deadline for them is the operator's to choose (AUDIT_001 07-1).
 - **KG-371. A refused session has paid for its handshake**, TLS and SCRAM included:
   the refusal is a KWP frame, given where the handshake ends. DJ-S0 priced a
   plain connect, statement and close at about 68 us of its core.

@@ -1,0 +1,38 @@
+> CREATE TABLE a (id int64 PRIMARY KEY, bid int64, x int64) 
+     CREATED oid=4000 rows=[]
+> CREATE TABLE b (id int64 PRIMARY KEY, y int64) 
+     CREATED oid=4004 rows=[]
+> CREATE TABLE cc (id int64 PRIMARY KEY, k int64, x int64) 
+     CREATED oid=4007 rows=[]
+> CREATE TABLE d (id int64 PRIMARY KEY) 
+     CREATED oid=4011 rows=[]
+> CREATE TABLE t (id int64 PRIMARY KEY, a int64, z int64) 
+     CREATED oid=4013 rows=[]
+> INSERT INTO a VALUES (1,10,7) 
+     INSERTED oid=4000 id=1 page=134 slot=0 rows=[]
+> INSERT INTO b VALUES (10,7) 
+     INSERTED oid=4004 id=10 page=137 slot=0 rows=[]
+> INSERT INTO cc VALUES (1,1,5) 
+     INSERTED oid=4007 id=1 page=139 slot=0 rows=[]
+> INSERT INTO d VALUES (1) 
+     INSERTED oid=4011 id=1 page=141 slot=0 rows=[]
+> INSERT INTO t VALUES (1,0,9) 
+     INSERTED oid=4013 id=1 page=143 slot=0 rows=[]
+> INSERT INTO t VALUES (2,0,5) 
+     INSERTED oid=4013 id=2 page=143 slot=1 rows=[]
+> INSERT INTO t VALUES (3,0,9) 
+     INSERTED oid=4013 id=3 page=143 slot=2 rows=[]
+--- (a) expect 1 row id=1
+> SELECT a.id FROM a JOIN b ON a.bid = b.id WHERE a.x IN (SELECT b.y FROM cc WHERE cc.k = 1) 
+     SELECT rows=[]
+> SELECT a.id FROM a JOIN b ON a.bid = b.id WHERE a.x = b.y 
+     SELECT rows=[['1']]
+--- (b) expect id=2 only
+> SELECT id FROM t WHERE t.a = 1 OR EXISTS (SELECT cc.k FROM cc WHERE cc.x IN (SELECT t.z FROM d)) 
+     SELECT rows=[]
+--- (b') filter to id 2 first; expect 2
+> SELECT id FROM t WHERE t.id >= 2 AND (t.a = 1 OR EXISTS (SELECT cc.k FROM cc WHERE cc.x IN (SELECT t.z FROM d))) 
+     SELECT rows=[['2'], ['3']]
+--- (c) expect id=2
+> SELECT id FROM t WHERE EXISTS (SELECT cc.k FROM cc WHERE cc.x IN (SELECT t.z FROM d)) 
+     ERR a sub-chain's value column is unresolvable

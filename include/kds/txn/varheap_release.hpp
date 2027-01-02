@@ -61,7 +61,8 @@ enum class ReleaseOutcome : std::uint8_t {
 //
 // Fails with Corruption for a page that is not a kVarHeap page - that check
 // is `varheap::PageRelease`'s and is load-bearing, since a heap page holds
-// `nr_slots` at the same body offset.
+// `nr_slots` at the same body offset. Recovery's undo asks the class first: a
+// page of another class is there an append never redone (`recovery_undo.cpp`).
 StatusOr<ReleaseOutcome> ReleaseVarHeapSlot(storage::PageStore& store, wal::WalManager* wal,
                                             std::uint64_t txn_id, PageId page_id,
                                             std::uint16_t slot);

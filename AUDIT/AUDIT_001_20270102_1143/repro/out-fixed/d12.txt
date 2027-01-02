@@ -1,0 +1,1 @@
+seed=12 n=167490 refused=0 diffs=0

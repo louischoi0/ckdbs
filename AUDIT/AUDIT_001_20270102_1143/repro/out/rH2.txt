@@ -1,0 +1,24 @@
+
+--- committed rows (1,5,0),(7,9,0),(8,9,0): only id 1 has v=5
+> DELETE FROM t WHERE v IN (SELECT w FROM z) 
+     DELETED 2 rows=[]
+> SELECT * FROM t 
+     SELECT rows=[['8', '9', '0']]
+
+--- committed rows (1,5,0),(7,9,0),(8,9,0): only id 1 has v=5
+> UPDATE t SET tag = 1 WHERE v IN (SELECT w FROM z) 
+     UPDATED 2 rows=[]
+> SELECT * FROM t 
+     SELECT rows=[['1', '5', '1'], ['7', '9', '1'], ['8', '9', '0']]
+
+--- committed rows (1,5,0),(7,9,0),(8,9,0): only id 1 has v=5
+> SELECT id, v FROM t WHERE v IN (SELECT w FROM z) FOR UPDATE 
+     SELECT rows=[['1', '5']]
+> SELECT * FROM t 
+     SELECT rows=[['1', '5', '0'], ['7', '9', '0'], ['8', '9', '0']]
+
+--- committed rows (1,5,0),(7,9,0),(8,9,0): only id 1 has v=5
+> DELETE FROM t WHERE v = 5 
+     DELETED 1 rows=[]
+> SELECT * FROM t 
+     SELECT rows=[['7', '9', '0'], ['8', '9', '0']]

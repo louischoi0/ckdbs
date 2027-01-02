@@ -371,6 +371,55 @@ TEST_F(AlterColumnTest, AnUndecidedDropKeepsItsNameFromARename) {
     EXPECT_EQ(Run("SELECT name FROM sys.columns WHERE rel_name = 't'"), "name\\nid\\na\\nb");
 }
 
+// AUDIT_001 15-4: the other way round. The transaction rewrote the column's
+// row, so its rollback puts the whole row back, name included: a rename in
+// between would be undone after it was acknowledged, and a sibling that took
+// the old name would leave two live columns of it.
+TEST_F(AlterColumnTest, AColumnItsOwnTransactionRewroteIsNotRenamed) {
+    Ok("CREATE TABLE t (id int64, x int32, d decimal(10, 2))");
+    Ok("INSERT INTO t VALUES (5, 1.25)");
+
+    Session session;
+    ASSERT_FALSE(IsErr(Run(session, "BEGIN")));
+    ASSERT_FALSE(IsErr(Run(session, "ALTER TABLE t ALTER COLUMN d TYPE decimal(12, 2)")));
+    const std::string renamed = Run(session, "ALTER TABLE t RENAME COLUMN d TO e");
+    EXPECT_TRUE(IsErr(renamed)) << renamed;
+    EXPECT_NE(renamed.find("(byte 28)"), std::string::npos) << renamed;
+    EXPECT_TRUE(IsErr(Run(session, "ALTER TABLE t RENAME COLUMN x TO d")));
+    // A column the transaction did not write is renamed as ever.
+    EXPECT_EQ(Run(session, "ALTER TABLE t RENAME COLUMN x TO y"), "RENAMED COLUMN t.x TO y");
+    ASSERT_FALSE(IsErr(Run(session, "ROLLBACK")));
+    EXPECT_EQ(Run("SELECT name FROM sys.columns WHERE rel_name = 't'"), "name\\nid\\ny\\nd");
+    EXPECT_EQ(Run("SELECT d FROM t"), "d\\n1.25");
+
+    // Committed, the rewrite no longer holds the name.
+    ASSERT_FALSE(IsErr(Run(session, "BEGIN")));
+    ASSERT_FALSE(IsErr(Run(session, "ALTER TABLE t ALTER COLUMN d TYPE decimal(12, 2)")));
+    ASSERT_FALSE(IsErr(Run(session, "COMMIT")));
+    EXPECT_EQ(Run("ALTER TABLE t RENAME COLUMN d TO e"), "RENAMED COLUMN t.d TO e");
+}
+
+// A column the transaction itself made goes whole at the rollback, its name
+// with it, so its rename is admitted: a created table's, an added one, and
+// one that took a dropped column's position.
+TEST_F(AlterColumnTest, AColumnItsOwnTransactionMadeIsRenamed) {
+    Ok("CREATE TABLE t (id int64, a int32) SPARE 1");
+    Ok("ALTER TABLE t ADD COLUMN gone int32 NULL");
+    Ok("ALTER TABLE t DROP COLUMN gone");
+    Ok("PURGE DROPPED COLUMNS FROM t");
+
+    Session session;
+    ASSERT_FALSE(IsErr(Run(session, "BEGIN")));
+    ASSERT_FALSE(IsErr(Run(session, "CREATE TABLE made (id int64, v int32)")));
+    EXPECT_EQ(Run(session, "ALTER TABLE made RENAME COLUMN v TO w"),
+              "RENAMED COLUMN made.v TO w");
+    ASSERT_FALSE(IsErr(Run(session, "ALTER TABLE t ADD COLUMN b int32 NULL")));
+    EXPECT_EQ(Run(session, "ALTER TABLE t RENAME COLUMN b TO c"), "RENAMED COLUMN t.b TO c");
+    ASSERT_FALSE(IsErr(Run(session, "ROLLBACK")));
+    EXPECT_EQ(Run("SELECT name FROM sys.columns WHERE rel_name = 't'"),
+              "name\\nid\\na");
+}
+
 // The overwrite is in place, so another session resolves an open drop's
 // schema; its `INSERT` meets the `X` before it counts values against that
 // schema, rather than being refused on a column set that rolls back.

@@ -1,0 +1,2 @@
+round 1 CALLED tb1 statements=3 rows=1,0,1 rows=[] | child insert: INSERTED oid=4009 id=1 page=16 | parent 7: SELECT rows=[] | child: SELECT rows=[['7']]
+rounds 465 {('DANGLING', 'CALLED tb statements=3 rows=1,0,1'): 249, ('consistent', 'CALLED tb statements=3 rows=1,0,1'): 216}

@@ -543,7 +543,9 @@ public:
     // corollary: every dropped value returns to the authoritative scan.
     std::size_t Discard(std::uint64_t cabin_id);
 
-    // Drops everything belonging to one Cabin, its accounting included.
+    // Drops everything belonging to one Cabin, its accounting included,
+    // but for the marks of announced builds: as after a `Discard`, such a
+    // build's `Commit` banks nothing, and ends the mark.
     // `DROP CABIN`'s runtime half - the Cabin is gone, so its history is
     // not a series anything can continue.
     //

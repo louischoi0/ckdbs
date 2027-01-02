@@ -17,6 +17,14 @@ with the harness of goal run G1798075849017 over the unchanged engine):
 at a free page or a page that is no leaf now reads as "never redone"
 (`CompensateOnLeaf`).
 
+The var-heap arm, for the same reason: a spill's undo record that names a
+page still of another class counts as an append never redone (AUDIT_001 32-1;
+`RecoveryUndo::Compensate`, a catalog chain's page excepted, which is never
+freed). A page of another relation's var-heap is not told apart, since an undo
+record names no relation: such a page belonged to a relation dropped and
+already reclaimed, so the release writes a page nothing reads, and the
+`PAGE_INIT` of its next use replaces it. The heap arm stays open.
+
 **What the btree arm still does not check.** The owner of the leaf it
 reaches: a stale right link can lead into another relation's leaf. If the
 same loser inserted the same key there and then updated it, the first

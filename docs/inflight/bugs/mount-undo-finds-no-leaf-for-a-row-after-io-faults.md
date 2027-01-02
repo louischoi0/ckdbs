@@ -157,7 +157,17 @@ fail-stop, so the instance cannot restart without help. No wrong answer
 is shown. It ranks below a quiet wrong answer and above a slow one,
 because the data stays out of reach until it is repaired by hand.
 
-**Fix.** Not known. The first step is to read the 9-op case's log at the
-reboot (`1000000012506`, above): the loser's undo records for the row,
-the page and slot they name, and what the `ROLLBACK` wrote to that page
-before the stop.
+**One mechanism with this shape is found and fixed** (AUDIT_001 18-1,
+`RecoveryUndo`, `docs/spec/wal.md` §12). A transaction inserts a row, writes
+it again and rolls back; the crash keeps the rollback's last `SLOT_RETIRE` and
+loses the `TXN_ABORT` after it. The mount undoes the transaction again, newest
+record first: the update's record finds no row and refused the mount, before
+the insert's record, which accounts for it, was read. Both messages above are
+that refusal, on a btree and on a heap. Cut at every record by
+`PackedRowCrashTest.ARollbackOfAnInsertedThenWrittenRowCutAtEveryRecordMounts`.
+
+**What keeps this file open.** That these three runs took that path is not
+shown. Their case files are on the other host, and the seeds no longer draw
+these histories: on `audit-001-recovery`, over the source of `v3.7.12`
+without the fix, all three commands above end `SIM ok`. Replaying one of the
+case files over a build with the fix closes it.

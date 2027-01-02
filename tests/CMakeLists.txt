@@ -296,6 +296,7 @@ add_executable(kds_tests
     emptied_leaf_walk_test.cpp
     emptied_leaf_unlink_test.cpp
     exec_subquery_test.cpp
+    outer_leaf_release_test.cpp
     exec_budget_test.cpp
     subsystem_logging_test.cpp
     kwp_frame_test.cpp

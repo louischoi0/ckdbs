@@ -1,6 +1,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <thread>
@@ -532,6 +533,81 @@ TEST(CatalogNameRaceTest, ACreateAndADropOfItsNamespaceAtOneInstantLeaveNoOrphan
                                           << "', create '" << create.message() << "'";
     }
     ExpectNoRelationInADroppedNamespace(*cats.Fresh());
+}
+
+// AUDIT_001 15-3: the refusal of a taken name spells the namespace, a second
+// walk of `sys.objects` from its root. Made under the hold of the page the
+// name was found on, it asks for the root while holding a later page of the
+// chain, against the order every chain writer takes the two in (the root held
+// exclusive, then the chain) - a deadlock of two cores. This pins the order,
+// on one thread; the deadlock itself needs two.
+class ChainOrderStore final : public storage::PageStore {
+public:
+    StatusOr<std::span<std::byte, kPageSize>> CreateAtUnpinned(PageId id) override {
+        return inner_.CreateAtUnpinned(id);
+    }
+    StatusOr<std::pair<PageId, std::span<std::byte, kPageSize>>> CreateNewUnpinned() override {
+        return inner_.CreateNewUnpinned();
+    }
+    StatusOr<std::span<std::byte, kPageSize>> GetUnpinned(PageId id) override {
+        Asked(id);
+        return inner_.GetUnpinned(id);
+    }
+    StatusOr<std::span<std::byte, kPageSize>> GetForReadUnpinned(PageId id) override {
+        Asked(id);
+        return inner_.GetForReadUnpinned(id);
+    }
+    void PinFrame(PageId id, storage::PinMode) noexcept override { ++held_[id]; }
+    void UnpinFrame(PageId id) noexcept override { --held_[id]; }
+
+    int root_asks() const noexcept { return root_asks_; }
+    int root_asks_under_a_later_page() const noexcept { return inverted_; }
+
+private:
+    void Asked(PageId id) {
+        if (id != kCatalogPageObjects) return;
+        ++root_asks_;
+        for (const auto& [page, pins] : held_) {
+            if (page != kCatalogPageObjects && pins > 0) ++inverted_;
+        }
+    }
+
+    storage::InMemoryPageStore inner_{/*first_new_page_id=*/128};
+    std::map<PageId, int> held_;
+    int root_asks_ = 0;
+    int inverted_ = 0;
+};
+
+TEST(CatalogNameRaceTest, ATakenNameIsSpelledWithNoCatalogPageHeld) {
+    ChainOrderStore store;
+    Catalog catalog(store);
+    ASSERT_TRUE(catalog.Bootstrap().ok());
+    auto ns = catalog.CreateNamespace("app");
+    ASSERT_TRUE(ns.ok()) << ns.status().message();
+    // Past the root page of `sys.objects`.
+    std::string last;
+    for (int i = 0; i < 200; ++i) {
+        last = Name("t", i);
+        auto made = catalog.CreateTable(ns.value(), last, TupleKeyAnd({}));
+        ASSERT_TRUE(made.ok()) << made.status().message();
+    }
+    {
+        auto root = store.GetForRead(kCatalogPageObjects);
+        ASSERT_TRUE(root.ok());
+        ASSERT_NE(heap::PageView(root.value().bytes()).next_page_id(), kInvalidPageId)
+            << "the premise moved: 200 relations fit the root page";
+    }
+
+    const int asked = store.root_asks();
+    const int before = store.root_asks_under_a_later_page();
+    const auto taken = catalog.CreateTable(ns.value(), last, TupleKeyAnd({}));
+    EXPECT_EQ(taken.status().code(), StatusCode::kAlreadyExists) << taken.status().message();
+    EXPECT_NE(taken.status().message().find("a relation named 't199' already exists in "
+                                            "namespace 'app'"),
+              std::string::npos)
+        << taken.status().message();
+    EXPECT_GT(store.root_asks(), asked);
+    EXPECT_EQ(store.root_asks_under_a_later_page(), before);
 }
 
 }  // namespace
