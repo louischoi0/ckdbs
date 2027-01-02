@@ -2846,7 +2846,10 @@ public:
     // steps in turn**: a job reads its relation and its indexes whole, and a
     // small relation whose rows come and go would otherwise keep its dead
     // slots, and the entries naming them, for as long as a large one's job
-    // runs. A refused `IX` skips the job's turn.
+    // runs. A refused `IX` skips the job's turn. **A relation whose job failed
+    // or only found slots a reader still holds waits before its next one**,
+    // twice as many steps each time up to `kHeapReleaseMaxWait`, and one
+    // failure met again and again is returned once.
     StatusOr<bool> StepHeapRelease(std::uint32_t budget);
     // The same tick's first half: the Keystone entries of the runs of heap
     // keys `DELETE`s left (`exec::HeapSpace::TakeDeadRuns`), removed where no
@@ -4247,6 +4250,17 @@ private:
     std::function<void()> retire_seam_for_test_;
     std::deque<exec::HeapSlotRelease> heap_releases_;  // front: the next step's
     exec::HeapReleaseCounts last_heap_release_;
+    // A relation whose last job failed or gave nothing back (`StepHeapRelease`):
+    // the steps it waits, the step its next job is due at, and the failure the
+    // caller was told. Gone at the first job that gets something done.
+    struct HeapReleaseWait {
+        std::uint32_t steps = 0;
+        std::uint64_t due = 0;
+        StatusCode told = StatusCode::kOk;
+    };
+    static constexpr std::uint32_t kHeapReleaseMaxWait = 64;  // 3.2 s of the 50 ms tick
+    std::unordered_map<std::uint32_t, HeapReleaseWait> heap_release_waits_;
+    std::uint64_t heap_release_steps_ = 0;
     std::optional<exec::IndexPurgeDriver> index_purge_;
     bool count_key_updates_ = false;
     // Statement heads open on this core: only the outermost publishes.

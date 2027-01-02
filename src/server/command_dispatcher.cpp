@@ -14411,10 +14411,15 @@ StatusOr<std::uint64_t> CommandDispatcher::PurgeDeadHeapKeys() {
 StatusOr<bool> CommandDispatcher::StepHeapRelease(std::uint32_t budget) {
     if (locks_ == nullptr) return false;  // no fence to judge under (DD-R8)
     // One queued relation is admitted a step, and has one job at a time: noted
-    // again while its job runs, it is queued again for when that ends.
+    // again while its job runs, it is queued again for when that ends, and
+    // noted while it waits out a failure, for when it is due.
+    ++heap_release_steps_;
+    bool waiting = false;
     if (const std::optional<std::uint64_t> next = heap_space().TakeDead()) {
         const auto oid = static_cast<catalog::Oid>(*next);
-        if (std::ranges::any_of(heap_releases_, [oid](const exec::HeapSlotRelease& job) {
+        const auto wait = heap_release_waits_.find(oid);
+        waiting = wait != heap_release_waits_.end() && heap_release_steps_ < wait->second.due;
+        if (waiting || std::ranges::any_of(heap_releases_, [oid](const exec::HeapSlotRelease& job) {
                 return job.rel_oid() == oid;
             })) {
             heap_space().NoteDead(*next);
@@ -14422,7 +14427,7 @@ StatusOr<bool> CommandDispatcher::StepHeapRelease(std::uint32_t budget) {
             heap_releases_.emplace_back(oid);
         }
     }
-    if (heap_releases_.empty()) return false;
+    if (heap_releases_.empty()) return waiting;
     exec::HeapSlotRelease job = std::move(heap_releases_.front());
     heap_releases_.pop_front();
 
@@ -14447,10 +14452,17 @@ StatusOr<bool> CommandDispatcher::StepHeapRelease(std::uint32_t budget) {
     last_heap_release_ = job.counts();
     // A failed job is queued again whole: its slots stay retired, which is
     // the state before it ran, and the tick logs the refusal.
-    if (!stepped.ok()) {
-        heap_space().NoteDead(job.rel_oid());
-        return stepped;
+    if (!stepped.ok()) heap_space().NoteDead(job.rel_oid());
+    if (stepped.ok() && !job.deferred_idle()) {
+        heap_release_waits_.erase(job.rel_oid());
+        return true;
     }
+    HeapReleaseWait& wait = heap_release_waits_[job.rel_oid()];
+    wait.steps = std::min(std::max<std::uint32_t>(wait.steps * 2, 1), kHeapReleaseMaxWait);
+    wait.due = heap_release_steps_ + wait.steps;
+    if (wait.told == stepped.code()) return true;  // said already, or no failure
+    wait.told = stepped.code();
+    if (!stepped.ok()) return stepped;
     return true;
 }
 

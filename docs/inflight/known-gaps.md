@@ -5985,7 +5985,9 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
 - **KG-401. The release is slow and walks whole.** 16 pages or leaves a 50 ms tick:
   each job walks the relation and every index, so a large heap frees its
   slots long after a delete, and longer by the number of relations owed, which
-  step in turn; each job's candidate set is uncapped; a slot pinned by
+  step in turn; each job's candidate set is uncapped; a relation whose job
+  failed or found every owed slot still held by a reader waits up to 64 ticks
+  (3.2 s) before its next one; a slot pinned by
   a leaf's first entry (DD-Q3 (a)) is collected, purged and verified again by
   every job, forever (DM's U2b would lift it).
 - **KG-546. A queue's consumed index leaves stay in a heap's Keystone index.** A

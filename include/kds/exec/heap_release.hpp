@@ -84,6 +84,11 @@ public:
     catalog::Oid rel_oid() const noexcept { return rel_oid_; }
     bool done() const noexcept { return phase_ == Phase::kDone; }
     const HeapReleaseCounts& counts() const noexcept { return counts_; }
+    // It queued its relation again and gave nothing back: what it waits on
+    // had not passed anywhere.
+    bool deferred_idle() const noexcept {
+        return deferred_ && counts_.retired == 0 && counts_.removed == 0 && counts_.freed == 0;
+    }
 
     // At most `budget` pages or leaves of work. A relation no longer there
     // ends the job OK.

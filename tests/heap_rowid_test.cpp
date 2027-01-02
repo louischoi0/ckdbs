@@ -9,6 +9,8 @@
 #include "kds/catalog/well_known.hpp"
 #include "kds/storage/btree/btree.hpp"
 #include "kds/storage/heap/heap_page.hpp"
+#include "kds/storage/heap/rowid.hpp"
+#include "kds/storage/page_header.hpp"
 #include "sim/instance.hpp"
 #include "view_text.hpp"
 
@@ -392,6 +394,44 @@ TEST_F(HeapRowidTest, ATombstoneTheReleaseHadToDeferIsReleasedLater) {
 // compensation retiring a heap slot reports it (`TransactionManager`'s
 // heap-retire observer, `HeapSpace::NoteDead`), so its slots are released
 // with no later delete on the relation; a mount queues every heap.
+// A job that fails is asked again after a growing wait, and one failure is
+// returned once; the relation is released once the cause is gone (AUDIT_001
+// 13-6).
+TEST_F(HeapRowidTest, AReleaseThatFailsWaitsAndSaysItOnce) {
+    Ok("CREATE TABLE h (a int64, b int64) HEAP", "CREATED");
+    for (int i = 0; i < 100; ++i) {
+        Ok("INSERT INTO h VALUES (" + std::to_string(i) + ", 1)", "INSERTED");
+    }
+    ReleaseAll(*db_);
+    Ok("DELETE FROM h WHERE a < 50", "DELETED");
+    auto oid = db_->catalog().ResolveRelation("", "h", catalog::kNamespacePublic);
+    ASSERT_TRUE(oid.ok());
+    auto access = db_->catalog().InitTableAccess(oid.value());
+    ASSERT_TRUE(access.ok());
+    const PageId head = access.value()->desc_page_id;
+    const auto set_type = [&](PageType type) {
+        auto ref = db_->store().Get(head);
+        ASSERT_TRUE(ref.ok());
+        ref.value().bytes()[storage::kPageTypeOffset] = static_cast<std::byte>(type);
+    };
+    set_type(PageType::kHeap);  // no data page of the relation: every job fails at it
+    int told = 0;
+    const std::uint64_t hits = db_->store().pool_counters().hits;
+    for (int i = 0; i < 1000; ++i) {
+        auto stepped = db_->dispatcher().StepHeapRelease(16);
+        if (!stepped.ok()) {
+            ++told;
+        } else {
+            EXPECT_TRUE(stepped.value()) << "the relation is still owed at step " << i;
+        }
+    }
+    EXPECT_EQ(told, 1);
+    EXPECT_LT(db_->store().pool_counters().hits - hits, 1000u) << "a job ran at every step";
+    set_type(PageType::kHeapData);
+    // All but one: a leaf's first entry keeps its slot (DD-Q3 (a)).
+    EXPECT_GE(ReleaseAll(*db_).freed, 49u);
+}
+
 TEST_F(HeapRowidTest, ARolledBackInsertAloneQueuesItsRelation) {
     Ok("CREATE TABLE p (id int64 PRIMARY KEY, v int64) HEAP", "CREATED");
     for (int i = 1; i <= 50; ++i) {
