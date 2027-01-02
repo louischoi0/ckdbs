@@ -8,6 +8,7 @@
 
 #include <array>
 #include <chrono>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -16,6 +17,7 @@
 #include <thread>
 #include <vector>
 
+#include "descriptor_shortage.hpp"
 #include "kds/server/backup_manifest.hpp"
 #include "kds/server/expeditor.hpp"
 #include "kds/server/standby.hpp"
@@ -636,6 +638,35 @@ TEST_F(StandbyEndpointTest, AStandbyThatStopsAnswersWhoAskedForAPromotion) {
     }
     endpoint_->Close();
     EXPECT_NE(Read(*asker).find("stopped before it was promoted"), std::string::npos);
+}
+
+// AUDIT_001 07-1, the standby's half of `tcp_server_test.cpp`'s cell of the
+// same name. Its thread polls for itself, so what a spin costs is read as the
+// process's CPU time.
+TEST_F(StandbyEndpointTest, AListenerOutOfDescriptorsBacksOffAndComesBack) {
+    Open();
+    auto seated = Connect();
+    Peer waiting;
+    waiting.fd = ::socket(AF_INET, SOCK_STREAM, 0);  // before the shortage
+    ASSERT_GE(waiting.fd, 0);
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = htons(port_);
+    const auto cpu_ms = [] {
+        std::timespec now{};
+        ::clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &now);
+        return now.tv_sec * 1000 + now.tv_nsec / 1'000'000;
+    };
+    {
+        testing_descriptors::Shortage shortage;
+        EXPECT_EQ(::connect(waiting.fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)), 0);
+        const auto before = cpu_ms();
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        EXPECT_LT(cpu_ms() - before, 100) << "the endpoint spun on its listener";
+        EXPECT_NE(Ask(*seated, "PING").find("PONG"), std::string::npos);
+    }
+    EXPECT_TRUE(kwp_test::Handshake(waiting.fd, waiting.decoder)) << "the listener came back";
 }
 
 TEST_F(StandbyEndpointTest, WhereTheKeyIsOffItIsNeverPromoted) {
