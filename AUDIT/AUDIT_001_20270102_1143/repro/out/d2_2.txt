@@ -1,0 +1,1 @@
+seed=2 n=83668 refused=0 diffs=0

@@ -1,0 +1,17 @@
+include/kds/exec/aggregate.hpp:1-322
+include/kds/exec/bytes_fold.hpp:1-62
+include/kds/exec/catalog_view.hpp:1-63
+include/kds/exec/convert_column.hpp:1-97
+include/kds/exec/functions.hpp:1-212
+include/kds/exec/pagination.hpp:1-108
+include/kds/exec/query_layer.hpp:1-125
+include/kds/exec/set_expr.hpp:1-267
+include/kds/exec/vector_distance.hpp:1-60
+include/kds/exec/view_absorb.hpp:1-77
+src/exec/aggregate.cpp:1-847
+src/exec/convert_column.cpp:1-168
+src/exec/functions.cpp:1-221
+src/exec/query_layer.cpp:1-1888
+src/exec/set_expr.cpp:1-2676
+src/exec/vector_distance.cpp:1-203
+src/exec/view_absorb.cpp:1-332

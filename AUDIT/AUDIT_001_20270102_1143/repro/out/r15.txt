@@ -1,0 +1,47 @@
+> CREATE TABLE w (id int64 PRIMARY KEY, a int64) 
+     CREATED oid=4000 rows=[]
+> INSERT INTO w VALUES (1,1) 
+     INSERTED oid=4000 id=1 page=134 slot=0 rows=[]
+> BEGIN 
+     BEGIN trx_id=4 isolation=read committed durability=group rows=[]
+> CREATE TABLE t (id int64 PRIMARY KEY, v varchar(32) CABIN) 
+     CREATED oid=4003 rows=[]
+> DROP CABIN ON t(v) 
+     DROPPED CABIN on=t.v cabin_id=1 rows=[]
+> ROLLBACK 
+     ERR rollback of transaction 4 did not complete: its rows stay undecided and invisible to every reader, the log is stopped, and the next mount settles them: no columns for this rel_id
+--- is another session able to write?
+> INSERT INTO w VALUES (2,2) 
+     ERR WalStream: the log is stopped after a refused log write or sync; restart the instance to recover
+> SELECT * FROM w 
+     SELECT rows=[['1', '1']]
+--- after restart
+> SELECT * FROM w 
+     SELECT rows=[['1', '1']]
+> INSERT INTO w VALUES (3,3) 
+     INSERTED oid=4000 id=3 page=134 slot=1 rows=[]
+--- 15-4
+> CREATE TABLE t (id int64 PRIMARY KEY, x int64, d decimal(10,2)) 
+     CREATED oid=4000 rows=[]
+> INSERT INTO t VALUES (1,5,1.25) 
+     INSERTED oid=4000 id=1 page=134 slot=0 rows=[]
+> BEGIN 
+     BEGIN trx_id=4 isolation=read committed durability=group rows=[]
+> ALTER TABLE t ALTER COLUMN d TYPE decimal(12,2) 
+     ALTERED COLUMN t.d TYPE decimal(12,2) rows=[]
+> ALTER TABLE t RENAME COLUMN d TO e 
+     RENAMED COLUMN t.d TO e rows=[]
+> ALTER TABLE t RENAME COLUMN x TO d 
+     RENAMED COLUMN t.x TO d rows=[]
+> ROLLBACK 
+     ROLLBACK trx_id=4 rows=[]
+> SELECT * FROM t 
+     SELECT rows=[['1', '5', '1.25']]
+> SELECT d FROM t 
+     ERR column name 'd' is ambiguous: it matches 'd' (position 1) and 'd' (position 2) ignoring case (byte 7)
+> SELECT e FROM t 
+     ERR no relation in scope has a column 'e' at byte 7
+> SELECT x FROM t 
+     ERR no relation in scope has a column 'x' at byte 7
+> ALTER TABLE t RENAME COLUMN d TO z 
+     ERR column name 'd' is ambiguous: it matches 'd' (position 1) and 'd' (position 2) ignoring case (byte 28)

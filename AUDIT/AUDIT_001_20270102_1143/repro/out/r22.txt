@@ -1,0 +1,23 @@
+> CREATE TABLE t (id int64 PRIMARY KEY, k int64, v varchar(3000)) 
+     CREATED oid=4000 rows=[]
+> CREATE INDEX ix ON t (k) COVERING (v) 
+     CREATED INDEX name=ix on=t index_oid=1 root_page=138 key_width=9 entry_width=3017 entries=0 rows=[]
+8192 1.9
+16384 4.0
+24576 5.9
+32768 7.9
+40960 10.0
+49152 12.0
+57344 14.3
+65536 16.4
+stopped after 65536 ERR maintaining index 1: index node 164031 reports level 16 (row 2) 16.4
+> INSERT INTO t VALUES (900000,900000,'x') 
+     ERR maintaining index 1: index node 164031 reports level 16
+> SELECT id FROM t WHERE k = 5 
+     ERR index node 164031 reports level 16
+> SELECT COUNT(*) FROM t 
+     SELECT rows=[['65536']]
+> DROP INDEX ix 
+     DROPPED INDEX name=ix index_oid=1 rows=[]
+> INSERT INTO t VALUES (900000,900000,'x') 
+     INSERTED oid=4000 id=900000 page=164014 slot=1 rows=[]

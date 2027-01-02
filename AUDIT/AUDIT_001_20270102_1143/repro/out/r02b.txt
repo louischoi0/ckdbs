@@ -1,0 +1,27 @@
+> CREATE TABLE p (id int64 PRIMARY KEY, v int64) 
+     CREATED oid=4000 rows=[]
+> CREATE TABLE z (id int64 PRIMARY KEY, w int64) 
+     CREATED oid=4003 rows=[]
+> BEGIN 
+     BEGIN trx_id=9 isolation=read committed durability=group rows=[]
+> UPDATE p SET v = 1 WHERE id = 1 
+     UPDATED 1 rows=[]
+child 2 0.0 s delete_done= False CREATED oid=4006 rows=[] | INSERTED oid=4006 id=1 page=169 slot=0 rows=[]
+> DELETE FROM p WHERE v IN (SELECT w FROM z) 
+     DELETED 1 rows=[]
+delete took 0.82
+child 0 20.52 s delete_done= True CREATED oid=4010 rows=[] | ERR row id=3990 is held by transaction 9, which has not decided after 20000 ms; 
+child 3 20.52 s delete_done= True CREATED oid=4015 rows=[] | ERR row id=3990 is held by transaction 9, which has not decided after 20000 ms; 
+child 1 20.52 s delete_done= True CREATED oid=4009 rows=[] | ERR row id=3990 is held by transaction 9, which has not decided after 20000 ms; 
+> COMMIT 
+     COMMIT trx_id=9 rows=[]
+> SELECT * FROM p WHERE id = 3990 
+     SELECT rows=[]
+> SELECT * FROM c0 
+     SELECT rows=[]
+> SELECT * FROM c1 
+     SELECT rows=[]
+> SELECT * FROM c2 
+     SELECT rows=[['1', '3990']]
+> SELECT * FROM c3 
+     SELECT rows=[]

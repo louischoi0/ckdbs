@@ -1,0 +1,9 @@
+> CREATE TABLE t (id int64 PRIMARY KEY, a int64) 
+     CREATED oid=4000 rows=[]
+> INSERT INTO t VALUES (1,1),(2,2) 
+     INSERTED oid=4000 rows=2 first_id=1 last_id=2 rows=[]
+refused 1 startup failed: WalStream: segment 0 is another volume's: its header carries an identity that is not this volume's, so this log directory was written by a different data file
+
+pages rewritten: [0, 1, 5, 6, 7, 17]
+page1 restored: refused startup failed: WalStream: segment 0 is another volume's: its header carries an identity that is not this volume's, so this log directory was written by a different data file
+

@@ -1,0 +1,24 @@
+     CREATED TEMPLATE name=tb statements=3 parameters=1 rows=[]
+> CALL ta(100) 
+     CALLED ta statements=3 rows=1,0,1 rows=[]
+
+--- B: child created and filled mid-call
+   (0, 'CREATE TABLE ch0 (id int64 PRIMARY KEY, pid int64 REFERENCES', 'CREATED oid=4016 rows=[]', 'call_done=True', 0.32)
+   (1, 'CREATE TABLE ch1 (id int64 PRIMARY KEY, pid int64 REFERENCES', 'CREATED oid=4019 rows=[]', 'call_done=True', 0.32)
+   (0, 'INSERT INTO ch0 VALUES (1,7)', "ERR 'pid' references row id=7 of 'p', which does not exist (byte 26)", 'call_done=True', 0.0)
+   (1, 'INSERT INTO ch1 VALUES (1,7)', "ERR 'pid' references row id=7 of 'p', which does not exist (byte 26)", 'call_done=True', 0.0)
+   (2, 'CREATE TABLE ch2 (id int64 PRIMARY KEY, pid int64 REFERENCES', 'CREATED oid=4022 rows=[]', 'call_done=True', 0.32)
+   (3, 'CREATE TABLE ch3 (id int64 PRIMARY KEY, pid int64 REFERENCES', 'CREATED oid=4025 rows=[]', 'call_done=True', 0.32)
+   (2, 'INSERT INTO ch2 VALUES (1,7)', "ERR 'pid' references row id=7 of 'p', which does not exist (byte 26)", 'call_done=True', 0.0)
+   (3, 'INSERT INTO ch3 VALUES (1,7)', "ERR 'pid' references row id=7 of 'p', which does not exist (byte 26)", 'call_done=True', 0.0)
+  CALL -> [('CALLED tb statements=3 rows=1,0,1 rows=[]', 0.47)]
+> SELECT * FROM p 
+     SELECT rows=[['1', '1']]
+> SELECT * FROM ch0 
+     SELECT rows=[]
+> SELECT * FROM ch1 
+     SELECT rows=[]
+> SELECT * FROM ch2 
+     SELECT rows=[]
+> SELECT * FROM ch3 
+     SELECT rows=[]

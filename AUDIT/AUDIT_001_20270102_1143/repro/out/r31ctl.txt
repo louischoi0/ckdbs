@@ -1,0 +1,5 @@
+> CREATE TEMPLATE ta (x int64) AS UPDATE w SET n = n + 1 WHERE id = 1; UPDATE o SET v = v WHERE v IN (SELECT w FROM z); UPDATE t SET tag = 1 WHERE k = $x; END 
+     CREATED TEMPLATE name=ta statements=3 parameters=1 rows=[]
+> CALL ta(100) 
+     CALLED ta statements=3 rows=1,0,1 rows=[]
+rounds 260 {('gap>25ms', '1,0,1', 'tag=1'): 207, ('gap<=25ms', '1,0,0', 'tag=0'): 53}
