@@ -193,6 +193,27 @@ TEST(CabinOptimizerTest, TheBudgetInvariantHoldsAndSwapEvictsTheWeakest) {
     EXPECT_LE(opt.pages_committed(), 6u);
 }
 
+TEST(CabinOptimizerTest, ASwapWhoseVictimIsTooSmallAdmitsNothing) {
+    // AUDIT_001 24-6: two ACTIVE Cabins fill the budget of 6, the weakest
+    // holding 1 page. A candidate of 5 that beats it waits: 5 + 5 is over.
+    CabinOptimizer opt(TestConfig());
+    opt.NoteCreated(kRel, kCol, 42, 1);
+    opt.NoteCreated(kRel + 1, kCol, 43, 5);
+    ASSERT_EQ(opt.pages_committed(), 6u);
+    for (std::uint64_t v = 1; v <= 8; ++v) {
+        const ActionSet actions = opt.Decide(
+            Snap(v, 0,
+                 {Fp(7, 10, 400, kRel, kCol, 42), Fp(8, 20, 2000, kRel + 1, kCol, 43),
+                  Fp(9, 20, 2000, kRel + 2, kCol)},
+                 {Quality(42, 10, 0), Quality(43, 10, 0)}));
+        for (const ActionItem& action : actions) {
+            EXPECT_NE(action.action, CabinAction::kCreate) << "snapshot " << v;
+            EXPECT_NE(action.reason, ActionReason::kBudgetSwap) << "snapshot " << v;
+        }
+        EXPECT_LE(opt.pages_committed(), 6u) << "snapshot " << v;
+    }
+}
+
 TEST(CabinOptimizerTest, QualityHealsOnceThenCollapses) {
     CabinOptimizer opt(TestConfig());
     for (int i = 1; i <= 3; ++i) opt.Decide(HotSnapshot(i));
