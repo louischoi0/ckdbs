@@ -206,12 +206,12 @@ std::vector<RetireQueue::PendingLeaf> RetireQueue::PendingLeaves() const {
     return pending_leaves_;
 }
 
-std::vector<PageId> RetireQueue::ClaimPagesOf(std::uint64_t oid) {
+std::vector<PageId> RetireQueue::PagesOf(std::uint64_t oid, bool claim) {
     std::lock_guard<std::mutex> lock(mu_);
     std::vector<PageId> pages;
     for (PendingLeaf& leaf : pending_leaves_) {
         if (leaf.oid != oid) continue;
-        leaf.claimed = true;
+        if (claim) leaf.claimed = true;
         pages.push_back(leaf.page);
     }
     return pages;
@@ -397,7 +397,7 @@ StatusOr<LeafFrees> FreePendingLeaves(storage::PageStore& store, RetireQueue& qu
             if (leaf.oid == 0) leaf.oid = owner;
             page_lsn = storage::GetPageLsn(bytes);
         }
-        // The reclaim's to free (`ClaimPagesOf`): kept until it is gone.
+        // The reclaim's to free (`PagesOf`): kept until it is gone.
         if (leaf.claimed || page_lsn >= durable_redo_start) {
             keep();
             continue;

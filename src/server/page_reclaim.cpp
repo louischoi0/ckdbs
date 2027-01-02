@@ -330,7 +330,7 @@ bool PageReclaimer::VisitOne(Job& job, const Visit& visit) {
             // link - one a removed leaf's kept link also names is taken once.
             // Pushed first, so they are walked after the tree.
             if (pending_leaves_of_ && !job.oid_reissuable) {
-                for (const PageId page : pending_leaves_of_(job.oid)) {
+                for (const PageId page : pending_leaves_of_(job.oid, /*claim=*/!job.census)) {
                     Visit leaf{page, Expect::kBtree, job.oid, 0};
                     leaf.by_link = true;
                     job.frontier.push_back(leaf);

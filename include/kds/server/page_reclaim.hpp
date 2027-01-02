@@ -176,6 +176,13 @@ public:
     Status Step(wal::Lsn durable_redo_start, const StatementEpochs* epochs = nullptr,
                 wal::Lsn appended_lsn = 0);
 
+    // Whether `Step` has anything to do: a job, those still in the inbox
+    // included, or a finished relation's forget the hook put off. Core 0's, as
+    // `Step` is.
+    bool owes_step() const noexcept {
+        return counters_.pending.load(std::memory_order_relaxed) != 0 || !forgets_owed_.empty();
+    }
+
     // Jobs this run still holds, refused ones included.
     std::size_t jobs() const noexcept { return jobs_.size(); }
 
@@ -225,7 +232,10 @@ public:
     // waited out every transaction that wrote the relation, and the
     // statement epoch every statement that bound it. Unset, a drop leaves
     // them to the list's free.
-    void SetPendingLeaves(std::function<std::vector<PageId>(catalog::Oid)> source) {
+    //
+    // `claim` is set by a job's walk, whose frees take the pages from the
+    // list's; a walk that frees nothing (`ReachFrom`) only asks.
+    void SetPendingLeaves(std::function<std::vector<PageId>(catalog::Oid, bool claim)> source) {
         pending_leaves_of_ = std::move(source);
     }
     void SetOnRelationReclaimed(std::function<bool(catalog::Oid)> hook) {
@@ -337,7 +347,7 @@ private:
     std::vector<Job> inbox_;
     std::function<void(const char*)> cut_for_test_;
     std::function<bool(catalog::Oid)> on_relation_reclaimed_;
-    std::function<std::vector<PageId>(catalog::Oid)> pending_leaves_of_;
+    std::function<std::vector<PageId>(catalog::Oid, bool)> pending_leaves_of_;
     std::vector<catalog::Oid> forgets_owed_;  // the hook answered false
     void Cut(const char* what) {
         if (cut_for_test_) cut_for_test_(what);

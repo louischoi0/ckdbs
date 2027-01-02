@@ -206,7 +206,9 @@ Status McInstance::Boot(std::uint32_t cores) {
         reclaim_counters_.Reset();
         reclaimer_.emplace(cores_[0]->catalog(), *store_, reclaim_counters_, /*log=*/nullptr);
         reclaimer_->SetPendingLeaves(
-            [queue = &*retire_queue_](catalog::Oid oid) { return queue->ClaimPagesOf(oid); });
+            [queue = &*retire_queue_](catalog::Oid oid, bool claim) {
+                return queue->PagesOf(oid, claim);
+            });
         if (Status s = reclaimer_->CollectAtMount(recovery_.scan_end, recovery_.undone_creates,
                                                   recovery_.undo_end);
             !s.ok()) {

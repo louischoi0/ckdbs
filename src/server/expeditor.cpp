@@ -1793,9 +1793,10 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                                   expeditor->reclaim_counters_, &*expeditor->logger_);
     // A reclaimed relation's statistics rows go with its pages (FE-S3,
     // FE-Q2 (a)): on core 0's tick, where the step runs, never a statement's.
-    expeditor->reclaimer_->SetPendingLeaves([queue = &expeditor->retire_queue_](catalog::Oid oid) {
-        return queue->ClaimPagesOf(oid);
-    });
+    expeditor->reclaimer_->SetPendingLeaves(
+        [queue = &expeditor->retire_queue_](catalog::Oid oid, bool claim) {
+            return queue->PagesOf(oid, claim);
+        });
     expeditor->reclaimer_->SetOnRelationReclaimed([raw = expeditor.get()](catalog::Oid oid) {
         if (raw->access_stats_) raw->access_stats_->ForgetRelation(oid);  // takes no latch
         return stats::StatementStats::ForgetRelation(oid);
@@ -2884,9 +2885,7 @@ Status Expeditor::Start() {
     // tombstone is owed. A failed step is logged and the next tick retries.
     constexpr sched::MonoTimeNs kReclaimIntervalNs = 50'000'000;  // 50 ms, the drain's
     scheduler.SubmitEvery(kReclaimIntervalNs, [this] {
-        // Pending, not `jobs()`: a drop committed in the run waits in the
-        // reclaimer's inbox until a step drains it.
-        if (reclaim_counters_.pending.load(std::memory_order_relaxed) == 0) return;
+        if (!reclaimer_->owes_step()) return;
         if (Status s = ReclaimStep(); !s.ok() && logger_->enabled(LogLevel::kWarn)) {
             logger_->Warn("reclaim", "reclaim step failed: " + s.message());
         }
