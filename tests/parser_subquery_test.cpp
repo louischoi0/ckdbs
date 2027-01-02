@@ -178,6 +178,45 @@ TEST(ParserSubqueryTest, DeepNestingIsRefusedRatherThanOverflowingTheStack) {
     EXPECT_EQ(parsed.status().code(), StatusCode::kUnsupported);
 }
 
+// A subquery in a comparison's time arithmetic (I10b) is read by the value
+// grammar, which refuses it only once it is read: the blocks it opens count
+// toward the same cap.
+TEST(ParserSubqueryTest, NestingThroughTimeArithmeticIsCountedTowardTheCap) {
+    const auto nested = [](const std::string& head, std::uint32_t n) {
+        std::string sql;
+        for (std::uint32_t i = 0; i < n; ++i) sql += head + "(SELECT a FROM t WHERE ";
+        sql += "a = 1";
+        for (std::uint32_t i = 0; i < n; ++i) sql += ")";
+        return sql;
+    };
+    for (const std::string head : {"a = NOW() - ", "a = CAST(1 AS timestamp) - "}) {
+        const std::string select = "SELECT a FROM t WHERE ";
+        EXPECT_EQ(Parse(select + nested(head, kMaxSubqueryDepth)).status().code(),
+                  StatusCode::kNotImplemented)
+            << head;
+        for (std::uint32_t n : {kMaxSubqueryDepth + 1, 20000u}) {
+            const Status refused = Parse(select + nested(head, n)).status();
+            EXPECT_EQ(refused.code(), StatusCode::kUnsupported) << head << n << refused.message();
+            EXPECT_NE(refused.message().find("nesting deeper than 4"), std::string::npos)
+                << refused.message();
+        }
+        // From a SET value's subquery, and an UPDATE's own WHERE.
+        EXPECT_FALSE(Parse("UPDATE t SET a = (SELECT a FROM t WHERE " + nested(head, 20000) + ")")
+                         .ok());
+        EXPECT_FALSE(Parse("UPDATE t SET a = 1 WHERE " + nested(head, 20000)).ok());
+    }
+}
+
+// What a SET value's subquery nests is counted from it, as it always was.
+TEST(ParserSubqueryTest, ASetValuesSubqueryNestsToTheCapOfItsOwn) {
+    EXPECT_TRUE(Parse("UPDATE t SET a = (" + NestedTo(static_cast<int>(kMaxSubqueryDepth)) + ")")
+                    .ok());
+    EXPECT_EQ(Parse("UPDATE t SET a = (" + NestedTo(static_cast<int>(kMaxSubqueryDepth) + 1) + ")")
+                  .status()
+                  .code(),
+              StatusCode::kUnsupported);
+}
+
 TEST(ParserSubqueryTest, DepthUnwindsSoSiblingSubqueriesEachGetTheFullBudget) {
     // Two subqueries side by side are each at depth 1, not 1 and 2. A
     // depth counter kept as parser state rather than as a parameter is

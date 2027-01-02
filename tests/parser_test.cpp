@@ -1,6 +1,7 @@
 #include "kds/parser/parser.hpp"
 
 #include <cstddef>
+#include <ctime>
 #include <string>
 #include <string_view>
 
@@ -743,6 +744,83 @@ TEST(ParserTest, TheLeadingWordAndJoinRefusalsCarryAByte) {
             << c.sql << ": " << stmt.status().message();
         EXPECT_NE(stmt.status().message().find(c.byte), std::string::npos)
             << c.sql << ": " << stmt.status().message();
+    }
+}
+
+// A set operation chain leans entirely left: read, copied and freed with no
+// stack frame per operand, whether the text ends well or not.
+TEST(ParserTest, ALongSetOperationChainIsReadAndFreed) {
+    std::string sql = "SELECT 1";
+    for (int i = 0; i < 200000; ++i) sql += " UNION ALL SELECT 1";
+    {
+        auto query = Parser(sql).ParseQuery();
+        ASSERT_TRUE(query.ok()) << query.status().message();
+        const Query copy = query.value();
+        EXPECT_EQ(copy.op, Query::Op::kUnion);
+        EXPECT_EQ(copy.lhs, query.value().lhs);
+    }
+    EXPECT_FALSE(Parser(sql + " UNION").ParseQuery().ok());
+}
+
+// The cap on a group's conditions is asked as the group is read: what stands
+// past it - here, no value at all - is never reached.
+TEST(ParserTest, AConditionPastTheGroupCapIsRefusedBeforeTheRestIsRead) {
+    const auto list = [](const char* op, int n) {
+        std::string sql = std::string("SELECT a FROM t WHERE a ") + op + " (1";
+        for (int i = 1; i < n; ++i) sql += ",1";
+        return sql;
+    };
+    std::string chain = "SELECT a FROM t WHERE a = 1";
+    for (int i = 1; i < 4096; ++i) chain += " OR a = 1";
+    EXPECT_TRUE(Parse(list("IN", 4096) + ")").ok());
+    EXPECT_TRUE(Parse(chain).ok());
+    for (const std::string& sql : {list("IN", 4097) + ", !", chain + " OR a = 1 OR !",
+                                   // A nested group's conditions count in the one around it.
+                                   chain + " OR (a = 1 AND a = 1) OR !"}) {
+        const Status refused = Parse(sql).status();
+        EXPECT_EQ(refused.code(), StatusCode::kUnsupported) << refused.message();
+        EXPECT_NE(refused.message().find("4096 conditions"), std::string::npos)
+            << refused.message();
+        EXPECT_NE(refused.message().find("(byte 22)"), std::string::npos) << refused.message();
+    }
+    // `NOT IN` is an AND of inequalities, flattened into ordinary conjuncts:
+    // the cap is not its.
+    EXPECT_TRUE(Parse(list("NOT IN", 5000) + ")").ok());
+}
+
+// A FROM list has no cap, so the duplicate check must not compare every pair:
+// pairwise, this list is 8e8 comparisons. The bound is on the thread's own CPU
+// time and far above what the parse takes.
+TEST(ParserTest, AThousandsLongFromListIsCheckedForDuplicatesInTime) {
+    std::string sql = "SELECT r0.id FROM t AS r0";
+    for (int i = 1; i < 40000; ++i) {
+        const std::string at = std::to_string(i);
+        sql += " JOIN t AS r" + at + " ON r0.id = r" + at + ".id";
+    }
+    const auto cpu_seconds = [] {
+        std::timespec now{};
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now);
+        return static_cast<double>(now.tv_sec) + static_cast<double>(now.tv_nsec) / 1e9;
+    };
+    const double begin = cpu_seconds();
+    EXPECT_TRUE(Parse(sql).ok());
+    EXPECT_LT(cpu_seconds() - begin, 10.0);
+    // The second occurrence is the one named, ignoring case.
+    const Status twice = Parse(sql + " JOIN t AS R7 ON r0.id = R7.id").status();
+    EXPECT_EQ(twice.code(), StatusCode::kUnsupported);
+    EXPECT_NE(twice.message().find("relation 'R7' at byte " + std::to_string(sql.size() + 6)),
+              std::string::npos)
+        << twice.message();
+}
+
+TEST(ParserTest, PurgeIndexIsTheWordsAndNoLiteral) {
+    auto purge = Parse("PURGE index by_k");
+    ASSERT_TRUE(purge.ok()) << purge.status().message();
+    EXPECT_TRUE(std::get<PurgeStmt>(purge.value()).index);
+    for (const char* sql : {"PURGE 'INDEX' by_k", "PURGE $index by_k"}) {
+        const Status refused = Parse(sql).status();
+        EXPECT_EQ(refused.code(), StatusCode::kInvalidArgument) << sql;
+        EXPECT_NE(refused.message().find("(byte 0)"), std::string::npos) << refused.message();
     }
 }
 

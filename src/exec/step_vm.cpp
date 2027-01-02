@@ -17,6 +17,7 @@
 
 #include <string>
 
+#include "kds/base/stack_room.hpp"
 #include "kds/exec/index_key.hpp"
 #include "kds/exec/index_maintain.hpp"
 #include "kds/exec/inner_build.hpp"
@@ -145,6 +146,12 @@ StatusOr<std::uint64_t> KeyFromOperand(const Operand& operand, const ChainFrame&
 // that "a runner without a transaction behaves exactly as the pre-MVCC
 // executor did" is one identifier a reader can follow.
 const txn::Snapshot kSeesEverything{};
+
+// Every joined step is a few nested calls under the one before it
+// (`AcceptTupleAt`). The stack is asked once in so many steps, so no ordinary
+// join asks; what it must still hold is that many steps and a step's own work.
+constexpr std::size_t kStepsPerStackCheck = 16;
+constexpr std::size_t kStackReserve = std::size_t{512} << 10;
 
 // Drives a spine coroutine to completion synchronously (the walk visitor
 // call sites and the sync Execute() wrapper). A coroutine that parks on a
@@ -4229,6 +4236,14 @@ private:
             // Terminal: the emit is a plain call, so a single-step scan
             // allocates zero frames per row.
             return EmitRow();
+        }
+        // **A join's depth is its length, which no cap bounds** (I15 R3): past
+        // what the stack holds the statement is refused and the process kept.
+        if ((index + 1) % kStepsPerStackCheck == 0 && base::StackRoom() < kStackReserve) {
+            return Status::Unsupported("a join of " + std::to_string(steps.size()) +
+                                       " steps is deeper than this thread's stack holds (refused "
+                                       "at step " + std::to_string(index + 1) +
+                                       "); join fewer relations in one statement");
         }
         // A deeper local step, driven synchronously: one frame per row on
         // multi-step chains only.
