@@ -2782,7 +2782,7 @@ StatusOr<std::vector<BackupWord>> SplitBackupWords(std::string_view line) {
     // `SplitFirstToken`'s whitespace, by which the verb was routed here.
     const auto space = [](char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; };
     while (i < line.size()) {
-        if (line[i] == ' ' || line[i] == '\t') {
+        if (space(line[i])) {
             ++i;
             continue;
         }
@@ -5546,11 +5546,11 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         }
         run->rows.push_back(select ? out.rows_returned : out.rows_affected);
         ++run->next;
-        run->from_kept_parse = false;
-        if (select && statement.into.empty()) {
         // The next statement has a claim-first re-run of its own, as a
         // client's next statement has (`template.md` §4).
         session.set_claim_first_spent(0);
+        run->from_kept_parse = false;
+        if (select && statement.into.empty()) {
             rows_returned = out.rows_returned;
             if (carry_for.before == nullptr) rows_reply = std::move(out.response);
         }
@@ -10894,9 +10894,6 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
                 held.has_value()) {
                 return Refused(*held);
             }
-            auto parent = catalog_.InitTableAccess(parent_oid.value());
-            if (!parent.ok()) {
-                return Refused(parent.status());
             // **The memo made current and the name asked again under the
             // `IS`**, as the other DDL do under theirs: a drop or a rename
             // that committed between the lookup above and an uncontended
@@ -10911,6 +10908,9 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
                     "' changed while the CREATE TABLE waited for it (byte " +
                     std::to_string(col.references_byte_offset) + ") - retry"));
             }
+            auto parent = catalog_.InitTableAccess(parent_oid.value());
+            if (!parent.ok()) {
+                return Refused(parent.status());
             }
 
             // The shared declaration checks (catalog/foreign_key.hpp) - the same
@@ -15244,15 +15244,15 @@ void CommandDispatcher::NoteDdlRows(DdlScope& scope) {
     scope.written.clear();
 }
 
-txn::TransactionManager::RowLocator CommandDispatcher::RowLocatorForRollback() {
-    // How a rollback finds a row whose address moved under it
-    // (txn/manager.hpp's RowLocator). A btree leaf division relocates half a
 namespace {
 // Each try is a whole descent with its own restarts (`BtreeLookup`), so a few
 // outlast any burst of divides, and a rollback waits for no more than these.
 constexpr int kRollbackLocateTries = 16;
 }  // namespace
 
+txn::TransactionManager::RowLocator CommandDispatcher::RowLocatorForRollback() {
+    // How a rollback finds a row whose address moved under it
+    // (txn/manager.hpp's RowLocator). A btree leaf division relocates half a
     // leaf and renumbers the rest, so an entry recorded earlier in the same
     // transaction can name a slot that now holds a different row - and
     // compensating that blindly writes over a row this transaction never
@@ -21499,12 +21499,20 @@ DispatchOutcome CommandDispatcher::HandleBegin(std::string_view line, std::strin
     // records, so its default is `READ ONLY` and `READ WRITE` is refused
     // (CS-Q3).
     std::optional<bool> read_only;
+    bool level_written = false;
+    // A clause written twice is refused at its second word: taken, one of the
+    // two would be dropped without a word.
+    const auto twice = [&](std::string_view clause, std::string_view at) {
+        return Refused(Status::InvalidArgument("BEGIN names " + std::string(clause) + " twice" +
+                                               AtByte(line, at)));
+    };
     auto [word, rest] = SplitFirstToken(args);
     if (IEquals(word, "TRANSACTION") || IEquals(word, "WORK")) {
         std::tie(word, rest) = SplitFirstToken(rest);
     }
     while (!word.empty()) {
         if (IEquals(word, "ISOLATION")) {
+            if (std::exchange(level_written, true)) return twice("its ISOLATION LEVEL", word);
             auto [level_word, after] = SplitFirstToken(rest);
             if (!IEquals(level_word, "LEVEL")) {
                 return Refused(Status::InvalidArgument("expected LEVEL after ISOLATION" +
@@ -21536,6 +21544,7 @@ DispatchOutcome CommandDispatcher::HandleBegin(std::string_view line, std::strin
         if (IEquals(word, "DURABILITY")) {
             // One token by construction: every accepted spelling is a
             // single word (`strict`/`group`/`relaxed`, `d1`/`d2`/`d3`).
+            if (durability.has_value()) return twice("its DURABILITY", word);
             auto [name, tail] = SplitFirstToken(rest);
             auto parsed = wal::ParseDurabilityClass(Trim(name));
             if (!parsed.ok()) {
@@ -21547,6 +21556,7 @@ DispatchOutcome CommandDispatcher::HandleBegin(std::string_view line, std::strin
             continue;
         }
         if (IEquals(word, "READ")) {
+            if (read_only.has_value()) return twice("its access mode", word);
             auto [mode, tail] = SplitFirstToken(rest);
             if (IEquals(mode, "ONLY")) {
                 read_only = true;

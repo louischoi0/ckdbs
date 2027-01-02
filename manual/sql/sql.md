@@ -3169,7 +3169,7 @@ Verified in `HandleBegin` / `HandleCommit` / `HandleRollback` /
   promise retroactively, because the window it spent is spent.
   `BEGIN [TRANSACTION] [ISOLATION LEVEL <level>] [DURABILITY <class>]`
   overrides for one transaction, and the two clauses may be written in
-  either order. Three rungs: the server's configured class, then the
+  either order, each once (a clause written twice is refused). Three rungs: the server's configured class, then the
   session's, then the transaction's.
 - **`RESET SESSION`** (verified in `HandleReset`; reply `RESET SESSION`)
   returns the connection to what a new one has: `SET ISOLATION LEVEL`,
