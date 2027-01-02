@@ -66,6 +66,50 @@ std::unique_ptr<LockTable> MakeTable(std::uint32_t cores = 8,
     return std::move(t.value());
 }
 
+// An entry is found by its bucket and an erase moves the last entry into the
+// hole: after any order of takes and releases each unit still held refuses
+// another transaction, each released one admits it, and the table empties.
+TEST(LockTableTest, ManyUnitsAreFoundAfterReleasesInAnyOrder) {
+    auto table = MakeTable();
+    constexpr std::uint64_t kUnits = 5000;
+    LockHoldings bulk;
+    for (std::uint64_t id = 0; id < kUnits; ++id) {
+        ASSERT_TRUE(Ask(*table, 1, LockKey::Tuple(kRel, id), LockMode::kExclusive, bulk).value().granted);
+    }
+    ASSERT_EQ(table->EntryCount(), kUnits);
+    const auto released = [](std::uint64_t id) { return id % 3 == 0 || id % 7 == 2; };
+    for (std::uint64_t id = kUnits; id-- > 0;) {
+        if (released(id)) table->ReleaseOne(1, LockKey::Tuple(kRel, id), LockMode::kExclusive, bulk);
+    }
+    LockHoldings other;
+    for (std::uint64_t id = 0; id < kUnits; ++id) {
+        std::uint64_t blocker = 0;
+        auto took = table->TryAcquire(2, LockKey::Tuple(kRel, id), LockMode::kExclusive, other, &blocker);
+        ASSERT_TRUE(took.ok());
+        ASSERT_EQ(took.value(), released(id)) << id;
+        ASSERT_EQ(blocker, released(id) ? 0u : 1u) << id;
+    }
+    table->Release(1, bulk);
+    table->Release(2, other);
+    EXPECT_EQ(table->EntryCount(), 0u);
+}
+
+// `size()` before an ask and `NewestIs` after it tell a hold the ask added
+// from one a standing hold covered, as `HoldsCovering` before it would.
+TEST(LockTableTest, TheNewestBorrowTellsAnAddedHoldFromACoveredOne) {
+    auto table = MakeTable();
+    LockHoldings holdings;
+    const LockKey key = LockKey::Tuple(kRel, 9);
+    ASSERT_TRUE(Ask(*table, 1, key, LockMode::kUpdate, holdings).value().granted);
+    std::size_t before = holdings.size();
+    ASSERT_TRUE(Ask(*table, 1, key, LockMode::kExclusive, holdings).value().granted);
+    EXPECT_TRUE(holdings.size() > before && holdings.NewestIs(key, LockMode::kExclusive));
+    before = holdings.size();
+    ASSERT_TRUE(Ask(*table, 1, key, LockMode::kExclusive, holdings).value().granted);
+    EXPECT_EQ(holdings.size(), before) << "a covered ask added a hold";
+    table->Release(1, holdings);
+}
+
 // ---- The compatibility matrix, one cell per mode pair --------------------
 
 TEST(LockTableTest, TheCompatibilityMatrixIsTheOneAR2States) {

@@ -92,15 +92,15 @@ struct ReadView {
     // AN-Q2's four branches. The order matters: the always-visible arm
     // comes first so a catalog row never reaches the latch, the floor comes
     // before the window so a resolved writer costs one atomic load, and
-    // the window is consulted last because it is the branch that takes a
-    // latch.
+    // the window is consulted last because it is the branch that reads
+    // another core's commits.
     //
     // **The floor is read twice, and the second read is the one that
-    // decides** (AN-R12). The atomic read before the latch is a fast path
+    // decides** (AN-R12). The first read is a fast path
     // that can only answer `true`: a floor only rises, so an id below what
-    // it read is below what it reads under the hold. An id at or above it
+    // it read is below what the second reads. An id at or above it
     // goes to `LookupCommit`, which answers the window *and the floor*
-    // under one hold - so a reclamation pass that erased this transaction's
+    // of one state - so a reclamation pass that erased this transaction's
     // entry between the two reads is seen with the floor it raised, never
     // as a miss beside a stale floor.
     bool Visible(std::uint64_t trx_id) const {

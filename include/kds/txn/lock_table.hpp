@@ -625,6 +625,13 @@ public:
         }
         return false;
     }
+    // Whether the newest borrow is `key` at `mode`: with `size()` read before
+    // an ask and grown after its grant, whether that ask added the hold or a
+    // standing one covered it. A writer of many rows asks this a row, where
+    // `HoldsCovering` would read every row's borrow before it.
+    bool NewestIs(const LockKey& key, LockMode mode) const noexcept {
+        return !held_.empty() && held_.back().key == key && held_.back().mode == mode;
+    }
     // Whether `key` is held at `mode` - a rename asks it of its own
     // transaction's relation `X`, which already fences what it needs
     // (`alter.md` AL4a).
@@ -994,10 +1001,13 @@ private:
     static void FlipSlot(Tenant& w, std::vector<std::uint32_t>& kick);
     void KickAll(const std::vector<std::uint32_t>& cores) const noexcept;
 
+    static constexpr std::uint32_t kNoEntry = 0xFFFFFFFF;
     struct Entry {
         LockKey key;
         std::vector<Tenant> holders;
         std::vector<Tenant> waiters;
+        std::uint64_t hash = 0;       // `HashOf(key)`
+        std::uint32_t next = kNoEntry;  // the next entry of its bucket
     };
 
     // A line each: two cores under two partitions' latches write neither
@@ -1007,11 +1017,30 @@ private:
     };
     struct alignas(64) Partition {
         Latch* latch = nullptr;  // Null at `cores = 1`; owned by `latches_`.
+        // In no order: an erase moves the last entry into the hole.
         std::vector<Entry> entries;
+        // The first entry of each bucket, `hash / kLockPartitions` modulo a
+        // power of two at least `entries.size()`. A bulk writer leaves about
+        // a thousand entries a partition until it decides, and every other
+        // session's ask on the partition finds its own among them.
+        std::vector<std::uint32_t> buckets = std::vector<std::uint32_t>(8, kNoEntry);
+
+        std::uint32_t& BucketOf(std::uint64_t hash) noexcept {
+            return buckets[(hash / kLockPartitions) & (buckets.size() - 1)];
+        }
+        std::uint32_t BucketOf(std::uint64_t hash) const noexcept {
+            return buckets[(hash / kLockPartitions) & (buckets.size() - 1)];
+        }
     };
 
-    // `key`'s entry in `part`, or null. The caller holds the partition latch.
-    static Entry* FindEntry(Partition& part, const LockKey& key) noexcept;
+    static std::uint64_t HashOf(const LockKey& key) noexcept;
+    // `key`'s entry in `part`, or null; `AddEntry` makes one where there is
+    // none. The caller holds the partition latch.
+    static const Entry* FindEntry(const Partition& part, const LockKey& key) noexcept;
+    static Entry* FindEntry(Partition& part, const LockKey& key) noexcept {
+        return const_cast<Entry*>(FindEntry(std::as_const(part), key));
+    }
+    static Entry* AddEntry(Partition& part, const LockKey& key);
     // Erases `e` from `part` if no holder and no waiter is left on it. The
     // caller holds the partition latch; `e` is dangling after an erase.
     static void EraseIfIdle(Partition& part, Entry* e);

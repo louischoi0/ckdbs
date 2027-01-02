@@ -1612,12 +1612,13 @@ re-read sixteen**; the others are as true as the commit each names.
   intention test scans the transaction's holdings, so a transaction's asks
   are quadratic in its borrows. Measured at AY's close (`v2.7.0-530-g0552d55`,
   one core): ~0.2 ns x K a row for K distinct parents, +3.43 us a row
-  (~6 %) at K = 16,384, of which ~2.1 us is paid at the decide. By source
-  read, not profiled, that part is `LockTable::Release` (`ReleaseHeld` erases
-  from the front of a partition vector, `WakeWaiters` rescans it: O(n^2/64)
-  a decide). A keyed partition would remove it; a hashed holdings set would
-  not. Neither is built; the numbers are not re-measured and their results
-  file is not in the working tree. Source structure re-read at `7dd9b789`.
+  (~6 %) at K = 16,384, of which ~2.1 us was paid at the decide, scanning and
+  closing up each partition's entries. **That part is gone** (AUDIT_001 19-3):
+  a partition finds an entry by its key's bucket and an erase fills the hole
+  with the last entry, and a named key's or a unique key's ask reads the
+  ledger's end, not its length. What is left is the ledger scan of the
+  foreign key's `Holds` and of a relation intention not among the first
+  borrows; not re-measured since.
 
 - **KG-051. A moved row's undo head is read after the leaf visit, under a view
   that holds back no floor.** Verified at `da3df5af8` and the cure's commit. The wrong answers shown are closed on one

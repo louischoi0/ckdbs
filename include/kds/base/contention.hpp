@@ -123,8 +123,7 @@ enum class Tally : std::uint8_t {
     kWalRollBlockedWaitNs,  // the part of those waits the roll's hold covered
     // BM-S1 (`workorder-bm-scan-row-kernel.md` §5.1): a `LookupCommit` - a
     // read view's question the floor did not answer, or a horizon wait's
-    // (`ResolvedForEveryReader`); under the window latch above one core
-    // (BP-H2).
+    // (`ResolvedForEveryReader`).
     kWindowLookups,
     // DE (`storage/miss_refusal.hpp`): a statement head discarded and run
     // again because a page it fetched would have had to be waited for.

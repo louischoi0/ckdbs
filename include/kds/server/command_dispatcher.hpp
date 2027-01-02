@@ -1306,7 +1306,12 @@ private:
         UniqueKeyHolds(const UniqueKeyHolds&) = delete;
         UniqueKeyHolds& operator=(const UniqueKeyHolds&) = delete;
         ~UniqueKeyHolds() { Release(); }
-        void Add(const txn::LockKey& unit) { units_.push_back(unit); }
+        // Each unit once: two keys of a row can be one unit.
+        void Add(const txn::LockKey& unit) {
+            if (std::find(units_.begin(), units_.end(), unit) == units_.end()) {
+                units_.push_back(unit);
+            }
+        }
         void Release();
 
     private:

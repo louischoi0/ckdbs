@@ -59,9 +59,12 @@ public:
         std::atomic<std::uint32_t> queued_foreground{0};
         // Client connections this core's listeners hold.
         std::atomic<std::uint32_t> sessions{0};
-        // Sessions that ran a statement in the last window - the busy
-        // fraction's owners, which an idle connection is not - and the count
-        // the current window is gathering (both this reactor's).
+        // Client statements in flight, which begin the next window's count.
+        std::atomic<std::uint32_t> running{0};
+        // Sessions that ran a statement in the last window, one begun before
+        // it included - the busy fraction's owners, which an idle connection
+        // is not - and the count the current window is gathering (both this
+        // reactor's).
         std::atomic<std::uint32_t> active_sessions{0};
         std::atomic<std::uint32_t> active_now{0};
         // **Where a move is possible** (BL-R1): statements that began a
@@ -100,6 +103,7 @@ public:
         s.foreground_ppm.store(0, std::memory_order_relaxed);
         s.queued_foreground.store(0, std::memory_order_relaxed);
         s.sessions.store(0, std::memory_order_relaxed);
+        s.running.store(0, std::memory_order_relaxed);
         s.active_sessions.store(0, std::memory_order_relaxed);
         s.active_now.store(0, std::memory_order_relaxed);
         s.heads.store(0, std::memory_order_relaxed);

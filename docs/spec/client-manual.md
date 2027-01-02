@@ -586,8 +586,7 @@ field, read differently:
   `sys.commit_wait_spans`' `device_write` row.
 - **`contention_visibility_window_lookups`** (BM-S1): every
   `LookupCommit` - a read view's question its floor did not answer, or a
-  horizon wait's - counted at every core count, under the window latch only
-  above one core.
+  horizon wait's - counted at every core count; it takes no latch.
 - **`contention_horizon_reclaims`, `contention_horizon_reclaims_skipped`,
   `contention_horizon_reclaims_pinned`** (TXN-AA-003): the undo purge's
   asks for the visibility floor (`txn.md` §4.1) - one that ran a

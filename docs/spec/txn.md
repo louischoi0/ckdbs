@@ -1082,9 +1082,17 @@ the live answer can move from false to true, and the frozen first answer
 is then the one the snapshot is entitled to. Both `Classify` forms share
 one body (`ClassifyFor`), so the memoized walk and the live
 `HandleUpdate`/`HandleDelete` call cannot drift apart. Before the memo, a
-walk over rows of writers above a pinned floor took the instance's one
-window latch per row: 6.9 % of scenario 1's sampled server CPU, 0.2 %
-after (`bench/v3.2.0/results-ca-r1-visibility-*.md`).
+walk over rows of writers above a pinned floor asked the instance's window
+once a row.
+
+**A lookup takes no latch** (`txn/commit_window.hpp`). Commits and reclaim
+passes write the window one at a time, under its latch; a commit fills an
+empty slot, its id stored last, and a pass fills another table and names it
+together with the floor it raises, between two steps of a version a reader
+checks before and after. So a reader sees the window and the floor of one
+state, and a commit it is owed - one at or below its snapshot, or one whose
+writer it saw retire - was entered before what told the reader of it. A
+lookup that changes ran across sixteen times over asks under the latch.
 
 `heap::ChainVisit` remains a purely physical walk. Visibility belongs to its
 callback: that keeps `storage/` free of a dependency on `txn/`, and keeps
@@ -1618,7 +1626,9 @@ never waiting, always a sink - is said of a `SELECT` without the clause.
 > mode, `S`, `U` or `X` - an atomic array beside the
 > partitions, which is what lets a writer ask "is any fence over this
 > relation" without scanning. An entry's holders and waiters are vectors
-> and are read under the latch.
+> and are read under the latch. A partition finds an entry by its key's
+> bucket, so a bulk transaction's thousands of units lengthen no other
+> session's ask or release; only a fence's scan reads every entry.
 >
 > **The order.** A partition latch is taken with **no park under a page
 > latch** — AR2-R2's intent, *"so a lock wait, which may park, can never

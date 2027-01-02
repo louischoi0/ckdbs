@@ -3330,6 +3330,15 @@ Status Catalog::AdmitExplicitRowId(Oid table_oid, std::uint64_t id, bool above_m
     // caller.
     if (Status s = CheckNamedRowIdSpellable(id); !s.ok()) return s;
 
+    // Below a mark this core has read: still below it, and nothing to write.
+    // The row's page is the instance's one head of `sys.tables`, taken
+    // exclusive below and dirtied by the taking, for every relation's inserts.
+    if (!above_mark) {
+        const auto seen = marks_seen_.find(table_oid);
+        if (seen != marks_seen_.end() && id < seen->second) return Status::OK();
+    }
+
+    std::uint64_t mark = 0;
     auto acted = ForRowOfOid<SysTableRow>(
         store_, kCatalogPageTables, table_oid,
         [&](SysTableRow& row, heap::PageView& page, PageId page_id, std::uint16_t i,
@@ -3342,6 +3351,7 @@ Status Catalog::AdmitExplicitRowId(Oid table_oid, std::uint64_t id, bool above_m
             // gates nothing and is left where it is - advance or nothing.
             // But a hidden-Keystone heap's (DN-Q14 (a)).
             if (id < row.next_id) {
+                mark = row.next_id;
                 if (!above_mark) return true;
                 return Status::OutOfRange(
                     "tuple key " + std::to_string(id) +
@@ -3357,7 +3367,7 @@ Status Catalog::AdmitExplicitRowId(Oid table_oid, std::uint64_t id, bool above_m
             // where the reverse would leave one too low, and a too-low mark
             // is how the engine later issues an id that is already a tuple's
             // identity.
-            row.next_id = id + 1;
+            row.next_id = mark = id + 1;
             auto encoded = row.Encode();
             if (Status s = OverwriteLogged(wal_, store_, page, page_id, i, encoded, wal::kNoTxnId, tuple.trx_id, tuple.undo_ptr); !s.ok()) {
                 return s;
@@ -3371,8 +3381,9 @@ Status Catalog::AdmitExplicitRowId(Oid table_oid, std::uint64_t id, bool above_m
         });
     if (!acted.ok()) return acted.status();
     if (!acted.value()) return Status::NotFound("no sys.tables row for this oid");
-    // `next_id`'s advance is not cached and publishes nothing: no cached
-    // field moved.
+    if (marks_seen_.size() >= kMaxMarksSeen) marks_seen_.clear();
+    marks_seen_[table_oid] = mark;
+    // `next_id`'s advance publishes nothing: no memoized field moved.
     return Status::OK();
 }
 

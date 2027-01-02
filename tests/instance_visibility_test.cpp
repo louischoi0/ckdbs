@@ -1782,5 +1782,117 @@ TEST_F(VisibilityWiringTest, KG525AHeldSnapshotKeepsTheIdleCoresBurningUntilItEn
     EXPECT_LT(vis_.window_size(), kBurnThreshold);
 }
 
+// **A read a pass ran across is taken again**, and is handed to the latch
+// where one runs across every try. Driven from inside the read itself.
+//
+// **The mutation**: drop the second read of the version and the first answer
+// stands, an old table beside an old floor.
+TEST(CommitWindowTest, AReadAPassRanAcrossIsTakenAgain) {
+    CommitWindow window;
+    std::uint64_t floor = 0;
+    for (std::uint64_t id = 1; id <= 10; ++id) window.Insert(id, id * 10);
+    int runs = 0;
+    const auto once = window.Read([&](const auto& find) {
+        const std::uint64_t seen = floor;
+        if (runs++ == 0) {
+            EXPECT_EQ(window.Rebuild(6, [&] { floor = 6; }), 5u);
+        }
+        return std::pair(find(3), seen);
+    });
+    EXPECT_EQ(runs, 2);
+    ASSERT_TRUE(once.has_value());
+    EXPECT_EQ(*once, std::pair(std::uint64_t{0}, std::uint64_t{6}));
+    const auto never = window.Read([&](const auto& find) {
+        window.Insert(1, 10);
+        EXPECT_EQ(window.Rebuild(6, [] {}), 1u);
+        return find(7);
+    });
+    EXPECT_FALSE(never.has_value());
+    EXPECT_EQ(window.ReadLatched([](const auto& find) { return find(7); }), 70u);
+}
+
+// Grown past its first size and back, it holds what it held, the first LSN
+// of an id, and no id it was not given.
+TEST(CommitWindowTest, GrowthAndShrinkingKeepEveryEntry) {
+    CommitWindow window;
+    for (std::uint64_t id = 1; id <= 50'000; ++id) window.Insert(id * 4096, id);
+    window.Insert(4096, 99);
+    EXPECT_EQ(window.size(), 50'000u);
+    const auto at = [&](std::uint64_t id) {
+        return *window.Read([&](const auto& find) { return find(id); });
+    };
+    for (std::uint64_t id = 1; id <= 50'000; ++id) ASSERT_EQ(at(id * 4096), id);
+    EXPECT_EQ(at(0), 0u);
+    EXPECT_EQ(at(4097), 0u);
+    EXPECT_EQ(window.Rebuild(49'991 * 4096, [] {}), 49'990u);
+    EXPECT_EQ(window.size(), 10u);
+    EXPECT_EQ(at(49'990 * 4096), 0u);
+    for (std::uint64_t id = 49'991; id <= 50'000; ++id) ASSERT_EQ(at(id * 4096), id);
+}
+
+// **Readers beside commits and passes, with no latch between them**
+// (`commit_window.hpp`). Four committers publish and run passes; a snapshot
+// held now and then pins entries, so tables grow and shrink. A reader takes
+// an id another thread has announced after its publish: it is found at its
+// own LSN, or it is below the floor of the same answer.
+//
+// **The mutation**: raise the floor after `Install`'s last step and a reader
+// meets a miss beside a stale floor (3 in 3 * 10^8 lookups, so a red run of
+// this cell is a defect and a green one is not the proof; the next cell is
+// the deterministic half).
+TEST(InstanceVisibilityTest, ALookupBesideCommitsAndPassesMissesNoCommit) {
+    InstanceVisibility vis(/*shared=*/true);
+    constexpr std::uint32_t kCommitters = 4;
+    constexpr std::uint64_t kEach = 60'000;
+    std::array<std::atomic<std::uint64_t>, kCommitters> announced{};
+    for (std::uint32_t c = 0; c < kCommitters; ++c) {
+        vis.PublishIssueCursor(c, 1 + c);
+        announced[c].store(0);
+    }
+    // Ids interleaved by committer, an id's LSN ten times it.
+    const auto id_of = [](std::uint32_t c, std::uint64_t n) { return 1 + n * kCommitters + c; };
+    std::atomic<std::uint32_t> running{kCommitters};
+    std::atomic<std::uint64_t> misses{0};
+    std::atomic<std::uint64_t> found_any{0};
+    std::vector<std::thread> threads;
+    for (std::uint32_t c = 0; c < kCommitters; ++c) {
+        threads.emplace_back([&, c] {
+            for (std::uint64_t n = 0; n < kEach; ++n) {
+                const std::uint64_t id = id_of(c, n);
+                vis.PublishCommit(id, id * 10);
+                announced[c].store(id, std::memory_order_release);
+                vis.PublishIssueCursor(c, id_of(c, n + 1));
+                if (c == 0 && n % 8192 == 0) vis.PublishSnapshotBound(c, id * 10);
+                if (c == 0 && n % 8192 == 6000) vis.PublishSnapshotBound(c, kUnboundedBound);
+            }
+            running.fetch_sub(1);
+        });
+    }
+    for (std::uint32_t r = 0; r < 4; ++r) {
+        threads.emplace_back([&, r] {
+            std::uint64_t back = r;
+            while (running.load() != 0) {
+                const std::uint32_t c = static_cast<std::uint32_t>(back % kCommitters);
+                const std::uint64_t newest = announced[c].load(std::memory_order_acquire);
+                const std::uint64_t step = (back++ % 700) * kCommitters;
+                if (newest <= step) continue;
+                const std::uint64_t id = newest - step;
+                const auto found = vis.LookupCommit(id);
+                if (found.commit_lsn == id * 10) {
+                    found_any.fetch_add(1, std::memory_order_relaxed);
+                } else if (found.commit_lsn != kNoCommitLsn || id >= found.floor) {
+                    misses.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
+        });
+    }
+    for (std::thread& t : threads) t.join();
+    EXPECT_EQ(misses.load(), 0u);
+    EXPECT_GT(found_any.load(), 0u);
+    vis.PublishSnapshotBound(0, kUnboundedBound);
+    vis.Reclaim();
+    EXPECT_EQ(vis.window_size(), 0u);
+}
+
 }  // namespace
 }  // namespace kds::txn

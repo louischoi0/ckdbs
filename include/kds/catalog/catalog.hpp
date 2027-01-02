@@ -1776,6 +1776,12 @@ private:
     void BumpWord(Tally cause);
     std::uint64_t cache_built_at_ = 0;
 
+    // A lower bound of a relation's `next_id`, as `AdmitExplicitRowId` last
+    // read or moved it on this core. Never stale the wrong way: the mark only
+    // rises for the life of an oid, and an oid is not reissued.
+    static constexpr std::size_t kMaxMarksSeen = 4096;
+    std::unordered_map<Oid, std::uint64_t> marks_seen_;
+
     // The instance's four words (`SetInstanceWords`, CT6), or null for a
     // bare catalog, which then runs on the local copies above.
     InstanceWords* words_ = nullptr;

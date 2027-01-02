@@ -76,6 +76,17 @@ TEST(LoadPlacerTest, ASessionInsideItsDwellStays) {
     EXPECT_EQ(LoadPlacer::Decide(busy, 0, kNow, kNow + 1, false), 0u);
 }
 
+// **Between saturated cores the sessions are compared**, the busy words being
+// equal whatever each core carries.
+TEST(LoadPlacerTest, ASaturatedCoreLetsASessionGoToOneWithFewer) {
+    const std::array<View, 3> uneven = {At(990'000, 9), At(995'000, 4), At(990'000, 3)};
+    EXPECT_EQ(LoadPlacer::Decide(uneven, 0, kNow, kNever, false), 2u);
+    EXPECT_EQ(LoadPlacer::Decide(uneven, 1, kNow, kNever, false), 1u) << "one fewer is no gain";
+    EXPECT_EQ(LoadPlacer::Decide(uneven, 0, kNow, kNever, true), 0u) << "the window's guard";
+    const std::array<View, 2> unsaturated = {At(890'000, 9), At(800'000, 3)};
+    EXPECT_EQ(LoadPlacer::Decide(unsaturated, 0, kNow, kNever, false), 0u);
+}
+
 // **`Place` keeps the guard and the dwell `Decide` is handed**: one session
 // leaves a busy core per window, and the one that left carries its move
 // time. Over the process-wide slots, restored after.
@@ -248,6 +259,21 @@ TEST(LoadPlacerTest, PlaceActivatesThePartitionOnlyWhileABatchSessionLives) {
 
     for (std::uint32_t k = 0; k < 4; ++k) sched::CoreLoad::Reset(k);
     sched::CoreLoad::SetCores(0);
+}
+
+// **A core that changes sides empties over its side, not onto one core**: the
+// busy words of one window do not move as its sessions leave, and the
+// connections each core holds do.
+TEST(LoadPlacerTest, SessionsLeavingABatchCoreSpreadOverTheSide) {
+    std::array<View, 4> cores = {View{990'000, 6, kNow, 6}, View{990'000, 3, kNow, 3},
+                                 View{980'000, 3, kNow, 3}, View{985'000, 3, kNow, 3}};
+    for (int i = 0; i < 6; ++i) {
+        const std::uint32_t to =
+            LoadPlacer::Decide(cores, 0, kNow, kNever, false, Side::kInteractive);
+        ASSERT_NE(to, 0u);
+        ++cores[to].sessions;
+    }
+    for (std::uint32_t k = 1; k < 4; ++k) EXPECT_EQ(cores[k].sessions, 5u) << k;
 }
 
 }  // namespace
