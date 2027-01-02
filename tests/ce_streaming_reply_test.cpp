@@ -598,5 +598,51 @@ TEST(StreamingReplyReRunTest, AReRunAnswersEachRowOnce) {
     rig->Stop();
 }
 
+// ---- A `CALL`'s last `SELECT` is held to its commit (audit 01-1) -----------
+
+TEST_F(StreamingReplyTest, ACallsRowsLeaveAfterItsCommitWhateverTheClientReads) {
+    // `template.md` §4: a body's `SELECT` is read whole before the commit.
+    // Streamed, its rows left ahead of it - the call's own uncommitted
+    // values - and a client that did not read parked the inline walk, which
+    // no reactor turn can resume: the call was refused and rolled back.
+    constexpr std::uint16_t kPort = 25623;
+    constexpr int kMany = 6400;
+    Open(kPort, kMany);
+    wire::FrameDecoder setup_decoder;
+    const int setup = Client(kPort, setup_decoder);
+    for (const char* sql :
+         {"CREATE TABLE w (id int64 PRIMARY KEY, n int64)", "INSERT INTO w VALUES (1, 0)",
+          "CREATE TEMPLATE big (k int64) AS UPDATE w SET n = n + 1 WHERE id = $k; "
+          "SELECT id, name FROM t; END"}) {
+        Run(setup, sql);
+        ASSERT_FALSE(ReadToReady(setup, setup_decoder).error.has_value()) << sql;
+    }
+    std::atomic<std::uint64_t> emitted{0};
+    std::atomic<bool> early{false};
+    wire::FrameDecoder decoder;
+    const int fd = Client(kPort, decoder, /*rcvbuf=*/16 * 1024);
+    d().SetSelectRowEmittedForTest([&](std::uint64_t n) {
+        // Past every slice boundary but the last, still inside the walk.
+        if (n == static_cast<std::uint64_t>(kMany)) {
+            pollfd p{fd, POLLIN, 0};
+            if (::poll(&p, 1, 0) > 0) early.store(true);
+        }
+        emitted.store(n);
+        return Status::OK();
+    });
+    Run(fd, "CALL big(1)");
+    ASSERT_TRUE(Within(30000ms, [&] { return emitted.load() > 0; }));
+    std::this_thread::sleep_for(500ms);  // the client does not read
+
+    const Reply reply = ReadToReady(fd, decoder);
+    if (reply.error.has_value()) {
+        auto err = wire::DecodeError(reply.error->payload);
+        ADD_FAILURE() << "the call was refused: "
+                      << (err.ok() ? err.value().message : std::string("undecoded"));
+    }
+    EXPECT_EQ(reply.rows, static_cast<std::uint64_t>(kMany));
+    EXPECT_FALSE(early.load()) << "rows left before the call committed";
+}
+
 }  // namespace
 }  // namespace kds::server

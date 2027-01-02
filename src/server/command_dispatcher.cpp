@@ -11681,6 +11681,12 @@ public:
         };
     }
 
+    // **The sink's rows may leave at the slice boundaries** (CE-R1), for
+    // the same one driver and its same reason: a boundary that ships also
+    // waits for the socket. A body `SELECT` of a `CALL`, run inline, holds
+    // its rows to the call's commit (`template.md` §4).
+    void StreamAtBoundaries() noexcept { streams_ = true; }
+
     // The walk, yielding every `slice.pages_per_slice` pages, then the
     // sorted drain and the recording; the reply is written over `*out`.
     sched::Coro Execute(DispatchOutcome* out);
@@ -11754,6 +11760,7 @@ private:
     Status encode_error_ = Status::OK();
     exec::SlicePolicy slice_;
     std::uint64_t rows_emitted_ = 0;  // the rows the sink took (`rows_returned`)
+    bool streams_ = false;            // `StreamAtBoundaries`
     // DE-Q8: the leaf the walk is parked on, its park's deadline, and what
     // the walk parks on - set by `ParkAtReads`, empty for every run that
     // never parks.
@@ -11847,7 +11854,7 @@ sched::Coro SelectRun::Execute(DispatchOutcome* out) {
     // slice boundary. A sorted one emits only in `Finish`'s drain, after the
     // walk, and keeps the buffered reply. A sink with nowhere to send -
     // the newline protocol's, a capped portal's - leaves the boundary bare.
-    if (!scratch.sorter.active() && sink->ResumeWhen() != nullptr) {
+    if (streams_ && !scratch.sorter.active() && sink->ResumeWhen() != nullptr) {
         slice_.at_boundary = [this] { sink->AtSliceBoundary(); };
         slice_.resume_when = sink->ResumeWhen();
     }
@@ -11972,6 +11979,7 @@ sched::Coro CommandDispatcher::CompleteSelect(std::string_view line, DispatchOut
     // torn down until the statement ends (`TcpServer::CloseClient`).
     const std::shared_ptr<SelectRun> run = std::move(out->select_run);
     run->ParkAtReads();  // DE-Q8: this driver can park
+    run->StreamAtBoundaries();
     co_await run->Execute(out);
     LogStatement(line, *out, run->started_ns);
     co_return Status::OK();
