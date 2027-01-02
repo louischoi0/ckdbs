@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
+#include <pthread.h>
 
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -637,5 +639,38 @@ TEST_F(QueryLayerTest, AUsingListOfThousandsOfColumnsIsAnswered) {
                    ") AS y USING (" + names + ")",
                {"z"});
 }
+
+// A join descends one native call chain per relation, and a FROM list has no
+// cap: past what the thread's stack holds the statement is refused, never the
+// process lost. On a 1 MiB stack, so a length every build refuses compiles in time.
+TEST_F(QueryLayerTest, AJoinDeeperThanTheStackIsRefused) {
+    dispatcher_->set_join_order(exec::JoinOrder::kWritten);  // no search over its orders
+    std::string sql = "SELECT r0.id FROM cust AS r0";
+    for (int i = 1; i < 800; ++i) {
+        const std::string at = std::to_string(i);
+        sql += " JOIN cust AS r" + at + " ON r" + std::to_string(i - 1) + ".id = r" + at + ".id";
+    }
+    std::string reply;
+    std::function<void()> run = [&] { reply = Run(sql); };
+    pthread_attr_t attr;
+    ASSERT_EQ(pthread_attr_init(&attr), 0);
+    ASSERT_EQ(pthread_attr_setstacksize(&attr, std::size_t{1} << 20), 0);
+    pthread_t thread;
+    ASSERT_EQ(pthread_create(
+                  &thread, &attr,
+                  [](void* arg) -> void* {
+                      (*static_cast<std::function<void()>*>(arg))();
+                      return nullptr;
+                  },
+                  &run),
+              0);
+    ASSERT_EQ(pthread_join(thread, nullptr), 0);
+    pthread_attr_destroy(&attr);
+    EXPECT_EQ(reply.rfind("ERR", 0), 0u) << reply.substr(0, 200);
+    EXPECT_NE(reply.find("UNSUPPORTED"), std::string::npos) << reply.substr(0, 200);
+    ExpectRows("SELECT a.id FROM cust AS a JOIN cust AS b ON a.id = b.id WHERE a.id = 2",
+               {"a.id", "2"});
+}
+
 }  // namespace
 }  // namespace kds::server
