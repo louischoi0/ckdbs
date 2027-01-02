@@ -1845,15 +1845,20 @@ Status Catalog::CheckNameFree(std::string_view name, Oid live_type, Oid namespac
     // core had DDL open. Not through the name cache either: an absence is
     // not cached, and a presence the cache still remembers is one the page
     // has already let go of.
-    return CheckObjects(store_, txn_, own_trx_id, [&](const SysObjectRow& row,
-                                                      Stamp whose) -> Status {
+    //
+    // A taken name's refusal is worded after the walk, which holds the page
+    // the row is on: spelling the namespace walks `sys.objects` again from its
+    // root, and asking for the root under a later page of the chain is the
+    // reverse of a chain writer's order - two cores would wait on each other
+    // (AUDIT_001 15-3).
+    std::string_view taken_by;
+    const Status verdict = CheckObjects(store_, txn_, own_trx_id, [&](const SysObjectRow& row,
+                                                                      Stamp whose) -> Status {
         if (NameView(row.name) != name) return Status::OK();
         if (table && row.namespace_oid != namespace_oid) return Status::OK();
         if (table ? IsLiveRelationName(row.type_oid) : row.type_oid == live_type) {
-            const std::string_view what = row.type_oid == kTypeView ? "view" : kind;
-            return Status::AlreadyExists(
-                "a " + std::string(what) + " named '" + std::string(name) + "' already exists" +
-                (table ? " in namespace '" + NamespaceSpelling(namespace_oid) + "'" : ""));
+            taken_by = row.type_oid == kTypeView ? "view" : kind;
+            return Status::AlreadyExists("");
         }
         const bool tombstone = table ? IsDroppedRelationName(row.type_oid)
                                      : row.type_oid == kTypeDroppedNamespace;
@@ -1865,6 +1870,10 @@ Status Catalog::CheckNameFree(std::string_view name, Oid live_type, Oid namespac
                                    "' is being dropped by this transaction, and a rename is not "
                                    "undone by its rollback - commit the drop first");
     });
+    if (taken_by.empty()) return verdict;
+    return Status::AlreadyExists(
+        "a " + std::string(taken_by) + " named '" + std::string(name) + "' already exists" +
+        (table ? " in namespace '" + NamespaceSpelling(namespace_oid) + "'" : ""));
 }
 
 Status Catalog::CheckNamespaceLive(Oid namespace_oid, std::uint64_t own_trx_id) {
