@@ -1580,6 +1580,39 @@ struct ArchivedHistory {
         return found;
     }
 
+    // Archived segment `i` with one more record, in the place of its PAD, that
+    // leaves a tail too short for one: the seal that has no marker.
+    void FillToAnUnmarkedSeal(std::uint64_t i) const {
+        constexpr std::size_t kTail = 8;
+        std::fstream f(Archived(i), std::ios::binary | std::ios::in | std::ios::out);
+        std::vector<std::byte> bytes(wal::kDefaultSegmentSize);
+        f.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        auto header = wal::DecodeSegmentHeader(
+            std::span<const std::byte>(bytes).first(wal::kSegmentHeaderSize));
+        ASSERT_TRUE(header.ok()) << header.status().message();
+        const wal::Lsn start = (stop_segment + 1 + i) * wal::kDefaultSegmentSize;
+        wal::RecordReader records(header.value().record_key,
+                                  std::span(bytes).subspan(wal::kSegmentHeaderSize),
+                                  start + wal::kSegmentHeaderSize);
+        wal::Lsn pad = 0;
+        while (auto r = records.Next()) {
+            pad = r->header.lsn;
+            if (r->type() == wal::RecordType::kPad) break;
+        }
+        const std::span<std::byte> room =
+            std::span(bytes).subspan(pad - start, wal::kDefaultSegmentSize - kTail - (pad - start));
+        const std::vector<std::byte> payload(room.size() - wal::kRecordHeaderSize);
+        auto written = wal::EncodeRecord(
+            header.value().record_key, room,
+            {wal::RecordType::kBackupBegin, wal::kNoTxnId, kInvalidPageId, 0}, pad, payload);
+        ASSERT_TRUE(written.ok()) << written.status().message();
+        ASSERT_EQ(written.value(), room.size());
+        f.seekp(0);
+        f.write(reinterpret_cast<const char*>(bytes.data()),
+                static_cast<std::streamsize>(bytes.size()));
+        ASSERT_TRUE(f.good());
+    }
+
     // Archived segment `i` with its bytes from `lsn` on gone to zeroes: what a
     // copy that was cut short leaves.
     void ZeroFrom(std::uint64_t i, wal::Lsn lsn) const {
@@ -1634,6 +1667,34 @@ TEST(PointInTimeTest, AHoleInTheArchiveIsRefusedByNameAndATargetBelowItRestores)
     ASSERT_TRUE(restored.ok()) << restored.status().message();
     CurrentCoreGuard as(0);
     EXPECT_EQ(Ids(*restored.value(), "SELECT id FROM t"), Range(1, 20));
+}
+
+// The highest target the refusal of a hole offers is the start of the missing
+// segment, and it restores however the one before it was sealed.
+TEST(PointInTimeTest, ATargetAtTheStartOfTheMissingSegmentRestores) {
+    ArchivedHistory h;
+    h.Build();
+    if (HasFatalFailure()) return;
+    ASSERT_TRUE(fs::remove(h.Archived(1)));
+    const wal::Lsn offered = (h.stop_segment + 2) * wal::kDefaultSegmentSize;
+    for (const bool marked : {true, false}) {
+        SCOPED_TRACE(marked ? "sealed by a PAD" : "sealed by a tail too short for one");
+        if (!marked) h.FillToAnUnmarkedSeal(0);
+        if (HasFatalFailure()) return;
+        TempDir to_latest, target;
+        RestoreRequest latest = h.To(to_latest);
+        latest.target_latest = true;
+        const Status refused = LayOutRestore(latest);
+        EXPECT_NE(refused.message().find("at or below " + std::to_string(offered)),
+                  std::string::npos)
+            << refused.message();
+        RestoreRequest request = h.To(target);
+        request.target_lsn = offered;
+        RestoreLayout layout;
+        const Status laid = LayOutRestore(request, &layout);
+        EXPECT_TRUE(laid.ok()) << laid.message();
+        EXPECT_EQ(layout.last_segment, h.stop_segment + 1);
+    }
 }
 
 // The same of a time: one a later mark below the hole settles is restored.

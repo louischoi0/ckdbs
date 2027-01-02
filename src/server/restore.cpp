@@ -951,7 +951,11 @@ Status LayOutRestore(const RestoreRequest& request, RestoreLayout* out) {
             }
         }
         if (request.target_lsn != 0 && first_past == 0) {
-            const wal::Lsn end = scanned.value().end_lsn;
+            // The segment's end and not the scan's: the last one is sealed, so
+            // nothing lies between, but a seal by a tail too short for a PAD
+            // reads as the last record's end, below a target that names the
+            // boundary - the one `refuse_hole` offers.
+            const wal::Lsn end = (last_segment + 1) * manifest.segment_size;
             if (end < request.target_lsn) {
                 return Status::NotFound(
                     "restore: the archive's history for lineage " +
