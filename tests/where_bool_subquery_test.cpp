@@ -286,6 +286,8 @@ public:
     void Record(bool on) { recording_ = on; }
     // Fetches of a watched page while another page is pinned exclusive.
     int violations() const noexcept { return violations_; }
+    // The same while another user relation's page is pinned at all.
+    int held_outer() const noexcept { return held_outer_; }
 
 private:
     void Watch(PageId page_id) {
@@ -299,6 +301,10 @@ private:
         if (!watched_.contains(page_id)) return;
         for (const auto& [held, modes] : pins_) {
             if (watched_.contains(held)) continue;
+            if (auto bytes = inner_.GetForReadUnpinned(held);
+                bytes.ok() && storage::GetOwnerOid(bytes.value()) >= catalog::kUserOidStart) {
+                ++held_outer_;
+            }
             for (storage::PinMode mode : modes) {
                 if (mode == storage::PinMode::kExclusive) ++violations_;
             }
@@ -310,6 +316,7 @@ private:
     std::unordered_set<PageId> watched_;
     bool recording_ = false;
     int violations_ = 0;
+    int held_outer_ = 0;
 };
 
 class WriteSubqueryHoldTest : public ::testing::Test {
@@ -366,6 +373,93 @@ TEST_F(WriteSubqueryHoldTest, AKeyBesideASubqueryIsCollectedNotProbed) {
     EXPECT_EQ(Run("DELETE FROM a WHERE id = 9 AND " + kInB), "DELETED 0");
     EXPECT_EQ(Run("SELECT id, v FROM a"), "id,v\\n1,0\\n2,1\\n3,0");
     EXPECT_EQ(store_.violations(), 0);
+}
+
+// Nor under the collection pass's own shared leaf: the subquery runs as long
+// as it reads, and may read the leaf to the left of the one in hand.
+TEST_F(WriteSubqueryHoldTest, TheCollectionPassHoldsNoPageWhileASubqueryReads) {
+    EXPECT_EQ(Run("UPDATE a SET v = 1 WHERE " + kInB), "UPDATED 2");
+    EXPECT_EQ(Run("DELETE FROM a WHERE v = 9 OR a.k IN (SELECT w FROM b)"), "DELETED 2");
+    EXPECT_EQ(Run("SELECT id FROM a"), "id\\n1\\n3");
+    EXPECT_EQ(store_.held_outer(), 0);
+}
+
+// ---- One budget for the write statement -------------------------------------
+
+class WriteSubqueryBudgetTest : public ::testing::Test {
+protected:
+    // a: ids 1..50, k = id. b: ids 1..10, w = id.
+    void Open(std::uint64_t rows_allowed, const std::string& placement = "BTREE") {
+        auto boot = bootstrap::BootstrapDatabase(store_, 1000);
+        ASSERT_TRUE(boot.ok()) << boot.status().message();
+        boot_.emplace(std::move(boot.value()));
+        dispatcher_.emplace(boot_->superblock, boot_->catalog, store_, /*log=*/nullptr,
+                            /*clock=*/nullptr, /*wal=*/nullptr, wal::DurabilityClass::kGroup,
+                            exec::Budget(rows_allowed));
+        for (const auto& [table, rows] : {std::pair{"a", 50}, std::pair{"b", 10}}) {
+            Run(std::string("CREATE TABLE ") + table + " (id int64 PRIMARY KEY, k int64) " +
+                placement);
+            for (int k = 1; k <= rows; ++k) {
+                const std::string n = std::to_string(k);
+                const std::string reply =
+                    Run(std::string("INSERT INTO ") + table + " VALUES (" + n + ", " + n + ")");
+                ASSERT_EQ(reply.rfind("INSERTED", 0), 0u) << reply;
+            }
+        }
+    }
+
+    std::string Run(const std::string& sql) { return dispatcher_->Dispatch(sql).response; }
+
+    storage::InMemoryPageStore store_{kFirstUserPageId};
+    std::optional<bootstrap::BootstrapResult> boot_;
+    std::optional<CommandDispatcher> dispatcher_;
+};
+
+// Each row of `a` reads ten of `b`: under 200 one at a time, over it together.
+TEST_F(WriteSubqueryBudgetTest, ACorrelatedSubquerySpendsOneBudgetAcrossTheRowsOfAWrite) {
+    Open(200);
+    for (const std::string& write :
+         {std::string("UPDATE a SET k = 0 WHERE EXISTS (SELECT b.id FROM b WHERE b.k = a.k)"),
+          std::string("DELETE FROM a WHERE EXISTS (SELECT b.id FROM b WHERE b.k = a.k)")}) {
+        const std::string reply = Run(write);
+        EXPECT_NE(reply.find("row-touch budget of 200"), std::string::npos) << write << ": "
+                                                                            << reply;
+    }
+    // Refused before anything was written.
+    EXPECT_EQ(Run("SELECT COUNT(*) FROM a WHERE k > 0"), "count(*)\\n50");
+}
+
+// The written relation's own rows are charged to it, as a SELECT's are: 50
+// of `a` and, for each, the one row of `b` its key names.
+TEST_F(WriteSubqueryBudgetTest, TheRowsOfTheWrittenRelationAreCharged) {
+    const std::string write =
+        "UPDATE a SET k = 0 WHERE NOT EXISTS (SELECT b.id FROM b WHERE b.id = a.id)";
+    Open(59);
+    EXPECT_NE(Run(write).find("row-touch budget of 59"), std::string::npos);
+}
+TEST_F(WriteSubqueryBudgetTest, AWriteWithinItsBudgetIsAnswered) {
+    Open(60);
+    EXPECT_EQ(Run("UPDATE a SET k = 0 WHERE NOT EXISTS (SELECT b.id FROM b WHERE b.id = a.id)"),
+              "UPDATED 40");
+}
+
+// An uncorrelated `EXISTS` is answered once, as a SELECT's hoisted one is, so
+// the one budget refuses no write whose SELECT it answers.
+TEST_F(WriteSubqueryBudgetTest, AnUncorrelatedExistsIsChargedOnce) {
+    Open(60);
+    EXPECT_EQ(Run("SELECT COUNT(*) FROM a WHERE NOT EXISTS (SELECT b.id FROM b WHERE b.k = 99)"),
+              "count(*)\\n50");
+    EXPECT_EQ(Run("UPDATE a SET k = 0 WHERE NOT EXISTS (SELECT b.id FROM b WHERE b.k = 99)"),
+              "UPDATED 50");
+}
+
+// The pass reads a leaf at a time, and a heap's page: every row is judged
+// once, whatever the leaves are.
+TEST_F(WriteSubqueryBudgetTest, AHeapsCollectionJudgesEveryRowOnce) {
+    Open(60, "HEAP");
+    EXPECT_EQ(Run("DELETE FROM a WHERE EXISTS (SELECT b.id FROM b WHERE b.k = 10) AND a.k > 45"),
+              "DELETED 5");
+    EXPECT_EQ(Run("SELECT COUNT(*) FROM a"), "count(*)\\n45");
 }
 
 }  // namespace

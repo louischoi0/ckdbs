@@ -249,9 +249,8 @@ struct StatementStore {
     // A sub-chain's hoisted chains' answers, by chain. A hoisted chain
     // refers to nothing outside itself, so under the statement's one
     // snapshot it answers once; one inside a correlated subquery ran once
-    // per outer row without this. A write evaluates its conjuncts through a
-    // runner of its own per row (`EvaluateConjuncts`), so only a statement
-    // run by `Execute` - a read - keeps an answer past one row.
+    // per outer row without this. A write's are kept by its collection pass
+    // (`StepSubChains`).
     std::unordered_map<const SubChain*, bool> hoisted;
     // BM-R6's once, by step id: present once a step's decode shape and
     // residual have been checked in this statement, holding the scan kernel
@@ -867,7 +866,7 @@ private:
             if (verified.ok()) {
                 ++stats_.For(step.step_id).probe_memo_hits;
                 return AcceptTupleAt(steps, index, step, access, memo_page_,
-                                     *verified.page, memo_slot_);
+                                     *verified.page, memo_slot_, verified.ref);
             }
             // Moved or gone. Fall through to the descent rather than
             // fail: the memo is an accelerator, never an oracle.
@@ -917,7 +916,7 @@ private:
                 // implemented here so much as inherited.
                 ++step_stats.trail_replays;
                 return AcceptTupleAt(steps, index, step, access, at->page_id, *verified.page,
-                                        at->slot);
+                                     at->slot, verified.ref);
             }
             ++step_stats.trail_misses;
         }
@@ -946,7 +945,7 @@ private:
             heap::PageView leaf(found.value().leaf.bytes());  // btree.hpp `Location`
             memo_epoch_ = CurrentPageEpoch(leaf);
             return AcceptTupleAt(steps, index, step, access, found.value().page_id, leaf,
-                                 found.value().slot);
+                                 found.value().slot, found.value().leaf);
         }
         if (found.status().code() == StatusCode::kNotFound) return Status::OK();
         return found.status();
@@ -1617,7 +1616,7 @@ private:
                                                    entry.page_epoch, access.oid);
             if (verified.ok()) {
                 if (Status s = AcceptTupleAt(steps, index, step, access, entry.page_id,
-                                             *verified.page, entry.slot);
+                                             *verified.page, entry.slot, verified.ref);
                     !s.ok()) {
                     return s;
                 }
@@ -1633,7 +1632,7 @@ private:
             }
             heap::PageView leaf(found.value().leaf.bytes());
             if (Status s = AcceptTupleAt(steps, index, step, access, found.value().page_id,
-                                         leaf, found.value().slot);
+                                         leaf, found.value().slot, found.value().leaf);
                 !s.ok()) {
                 return s;
             }
@@ -2123,7 +2122,7 @@ private:
         // The leaf the lookup holds (btree.hpp `Location`).
         heap::PageView page(found.value().leaf.bytes());
         return AcceptTupleAt(steps, index, step, access, found.value().page_id, page,
-                             found.value().slot);
+                             found.value().slot, found.value().leaf);
     }
 
     // ---- The index union (PLAN-AD-001, docs/spec/index.md §8b) ----------
@@ -2825,7 +2824,7 @@ private:
         ordered_matched_ = false;
         heap::PageView page(found.value().leaf.bytes());
         Status s = AcceptTupleAt(steps, index, step, access, found.value().page_id, page,
-                                 found.value().slot);
+                                 found.value().slot, found.value().leaf);
         ordered_key_ = {};
         if (!s.ok()) return s;
         return ordered_matched_;
@@ -3029,7 +3028,7 @@ private:
                 VerifyTupleAt(store_, at.page_id, at.slot, at.tuple_key, at.epoch, access.oid);
             if (verified.ok()) {
                 if (Status s = AcceptTupleAt(steps, index, step, access, at.page_id,
-                                             *verified.page, at.slot);
+                                             *verified.page, at.slot, verified.ref);
                     !s.ok()) {
                     return s;
                 }
@@ -3045,7 +3044,7 @@ private:
             }
             heap::PageView page(found.value().leaf.bytes());
             if (Status s = AcceptTupleAt(steps, index, step, access, found.value().page_id,
-                                         page, found.value().slot);
+                                         page, found.value().slot, found.value().leaf);
                 !s.ok()) {
                 return s;
             }
@@ -3170,6 +3169,12 @@ private:
             return false;
         };
 
+        // The hold on the leaf in hand, and the key the leaves to come are
+        // read above: 0 but where a divide took the row the walk stood on, and
+        // rows it had emitted, to the right (`next_slot`).
+        RowHold hold{.walk = true};
+        std::uint64_t past_key = 0;
+
         // One slot of the walk. **No `Status` and no `StatusOr` per slot**
         // (BM-R5): a failure is parked in `inner` and answered as a stop,
         // and the page loop below reads `inner` before anything else, so a
@@ -3193,7 +3198,7 @@ private:
                 // priced a two-nanosecond per-row guard as visible.
                 if (!prefixed) {
                     return AcceptTupleAt(steps, index, step, *live_access, page_id, page, at,
-                                         nr_slots);
+                                         nr_slots, hold);
                 }
                 // The row's key, for the mark. A retired slot has none and
                 // is no row: it is handed on unmarked, and `AcceptTupleAt`
@@ -3215,7 +3220,8 @@ private:
                                     tuple_key <= resume_tuple_key;
                 if (covered) return Status::OK();
                 Status s =
-                    AcceptTupleAt(steps, index, step, *live_access, page_id, page, at, nr_slots);
+                    AcceptTupleAt(steps, index, step, *live_access, page_id, page, at, nr_slots,
+                                  hold);
                 if (!s.ok() || mark_frozen) return s;
                 if (extending && building_->over_cap) {
                     // The cap stopped the map *at* this row, which was
@@ -3255,12 +3261,30 @@ private:
         // be, so a bounded walk stops where it stops today. Off, the loop
         // runs as it always has.
         const bool pass_emptied = budget_.pass_emptied_leaves();
+
+        // **The slot after the row in hand, where the leaf was given back
+        // while the row's nested work ran** (`RowHold`); `n` is read again. A
+        // heap's rows never move. A btree's do: an insert shifts them, a
+        // divide takes the upper ones to a page linked after this one, a
+        // rebuild drops the retired ones. They stay in key order, so the walk
+        // goes on at the first key above the row's - on this leaf, or, where
+        // it has none, above `past_key` on the leaves to the right. An
+        // unlinked leaf keeps its right link and holds no row a reader sees.
+        const auto next_slot = [&](const heap::PageView& leaf, std::uint16_t i,
+                                   std::uint16_t& n) -> std::uint16_t {
+            const std::uint64_t key = std::exchange(hold.given_back, 0);
+            n = leaf.slot_count();
+            if (heap_walk || KeyAt(leaf, i, n) == key) return static_cast<std::uint16_t>(i + 1);
+            const std::uint16_t next = FirstAbove(leaf, key, n);
+            if (next == n) past_key = key;
+            return next;
+        };
         const auto visit_leaf = [&](PageId leaf_id,
                                     storage::PageAccess access_mode) -> StatusOr<PageId> {
             auto leaf_ref = btree::BtreeFetchLeaf(store_, leaf_id, access_mode);
             if (!leaf_ref.ok()) return leaf_ref.status();
             heap::PageView leaf(leaf_ref.value().bytes());
-            const std::uint16_t n = leaf.slot_count();
+            std::uint16_t n = leaf.slot_count();
             // `n != 0`: a page of no slot is never counted or asked the
             // prune by the loop, so it is not passed either. A frozen
             // build's resume freezes its mark at the first retired slot it
@@ -3275,12 +3299,24 @@ private:
                 ++stats_.For(step.step_id).pages_passed;
                 return leaf.next_page_id();
             }
-            for (std::uint16_t i = 0; i < n; ++i) {
+            hold.ref = &leaf_ref.value();
+            std::uint16_t i = 0;
+            if (past_key != 0) {
+                if (walk_ends_at(leaf_id, leaf)) {
+                    stop_here();
+                    return kInvalidPageId;
+                }
+                i = FirstAbove(leaf, past_key, n);
+                if (i < n) past_key = 0;
+            }
+            while (i < n) {
                 // A stop leaves the leaves to the right unfetched, as the
                 // primitive's early exit does.
                 if (visit_slot(leaf_id, leaf, i, n) == storage::VisitControl::kStop) {
                     return kInvalidPageId;
                 }
+                i = hold.given_back == 0 ? static_cast<std::uint16_t>(i + 1)
+                                         : next_slot(leaf, i, n);
             }
             return leaf.next_page_id();
         };
@@ -3682,7 +3718,9 @@ private:
             if (Status s = guard.Visit(held.value().id); !s.ok()) co_return s;
             ++step_stats.pages_fetched;
             heap::PageView leaf(held.value().ref.bytes());
-            const std::uint16_t n = leaf.slot_count();
+            std::uint16_t n = leaf.slot_count();
+            RowHold hold{.ref = &held.value().ref, .walk = true};
+            std::uint64_t moved = 0;  // the key of a row a divide took off this leaf
             for (std::uint16_t i = n; i-- > 0;) {
                 // A retired slot carries no row, and `AcceptTupleAt` would
                 // decline it.
@@ -3692,11 +3730,33 @@ private:
                 if (!tuple_key.ok()) co_return tuple_key.status();
                 if (tuple_key.value() > bound) continue;
                 if (tuple_key.value() < low) break;  // and so `min_key <= low`
-                if (Status s = AcceptTupleAt(steps, index, step, access, held.value().id, leaf, i, n);
+                if (Status s = AcceptTupleAt(steps, index, step, access, held.value().id, leaf, i, n,
+                                             hold);
                     !s.ok()) {
                     co_return s;
                 }
                 if (stopped_) co_return Status::OK();
+                // The leaf was given back while the row's nested work ran
+                // (`RowHold`): on from the row's place now.
+                if (const std::uint64_t key = std::exchange(hold.given_back, 0); key != 0) {
+                    n = leaf.slot_count();
+                    if (KeyAt(leaf, i, n) == key) continue;
+                    i = FirstAbove(leaf, key - 1, n);  // the row itself, where it is here
+                    if (KeyAt(leaf, i, n) != key) {
+                        moved = key;
+                        break;
+                    }
+                }
+            }
+            if (moved != 0) {
+                // It went to the right, and rows below it not yet read may
+                // have gone with it: the next is sought by key, and the seek
+                // may answer with this leaf again.
+                held.value().ref.Release();
+                if (moved <= low) co_return Status::OK();
+                bound = moved - 1;
+                guard = storage::PageChainGuard("reverse relation walk");
+                continue;
             }
             const std::uint64_t min_key = leaf.min_key();
             held.value().ref.Release();
@@ -3739,6 +3799,36 @@ private:
         return entry;
     }
 
+    // The hold a row is read under, as `AcceptTupleAt` gives it back before
+    // the row's nested work. A row found by a descent is the only one its
+    // caller reads there, and the page goes for good. A walk reads on, so its
+    // pin stays and the latch is taken again after; what the rows did
+    // meanwhile the walk finds out by the row's key, left in `given_back`.
+    // That stays 0 where no latch was given up (none is armed), and the page
+    // is as it was.
+    struct RowHold {
+        storage::PageRef* ref = nullptr;
+        bool walk = false;
+        std::uint64_t given_back = 0;  // no tuple key is 0
+    };
+
+    // The tuple key at `slot`, or 0 where the slot holds no row.
+    static std::uint64_t KeyAt(const heap::PageView& leaf, std::uint16_t slot, std::uint16_t n) {
+        auto payload = leaf.PayloadAt(slot, n);
+        if (!payload.ok()) return 0;
+        auto key = KeystoneIdOfPayload(payload.value());
+        return key.ok() ? key.value() : 0;
+    }
+
+    // A btree leaf's first slot whose key is above `key`, or `n`: its keyed
+    // slots ascend (invariant 4).
+    static std::uint16_t FirstAbove(const heap::PageView& leaf, std::uint64_t key,
+                                    std::uint16_t n) {
+        std::uint16_t at = 0;
+        while (at < n && KeyAt(leaf, at, n) <= key) ++at;
+        return at;
+    }
+
     // Decodes one tuple into this step's frame slots, evaluates the
     // predicates attached to the step, and descends if they hold.
     //
@@ -3747,15 +3837,18 @@ private:
     // anything else can fetch a page.
     Status AcceptTupleAt(const std::vector<Step>& steps, std::size_t index, const Step& step,
                          const catalog::TableAccess& access, PageId page_id,
-                         heap::PageView& page, std::uint16_t slot) {
-        return AcceptTupleAt(steps, index, step, access, page_id, page, slot, page.slot_count());
+                         heap::PageView& page, std::uint16_t slot, storage::PageRef& held) {
+        RowHold hold{.ref = &held};
+        return AcceptTupleAt(steps, index, step, access, page_id, page, slot, page.slot_count(),
+                             hold);
     }
 
     // The same, with the page's slot count the caller has already read - a
     // walk reads it once per page (BM-R5).
     Status AcceptTupleAt(const std::vector<Step>& steps, std::size_t index, const Step& step,
                          const catalog::TableAccess& access, PageId page_id,
-                         heap::PageView& page, std::uint16_t slot, std::uint16_t nr_slots) {
+                         heap::PageView& page, std::uint16_t slot, std::uint16_t nr_slots,
+                         RowHold& hold) {
         bool decoded = false;
 
         // ---- MVCC, phase 1 (docs/spec/txn.md section 4.3) --------------------
@@ -4185,6 +4278,22 @@ private:
         // verdict into it would make a step reading ten rows to keep one
         // indistinguishable from a step whose subquery rejected nine.
         ++step_stats.rows_matched;
+
+        // **The row's page is given back before anything nested runs.** The
+        // row is the frame's, the deeper steps and the sub-chains read other
+        // pages for as long as they take, and one of them may be the leaf to
+        // this one's left: held across that, the latch would stop a writer's
+        // whole core and close a cycle with the unlink (`BtreeUnlinkLeaf`).
+        std::optional<storage::LatchYield> yielded;
+        if (index + 1 < steps.size() || !step.sub_chains.empty()) {
+            if (!hold.walk) {
+                hold.ref->Release();
+            } else if (yielded.emplace(*hold.ref); yielded->dropped()) {
+                auto key = KeystoneIdOfPayload(version_);
+                if (!key.ok()) return key.status();
+                hold.given_back = key.value();
+            }
+        }
 
         // Correlated sub-chains attached to this step, evaluated only
         // once the ordinary predicates have accepted the row - a
@@ -4706,10 +4815,8 @@ void UninstallSuspendAudit() noexcept {
     sched::SetSuspendAudit(nullptr);
 }
 
-StatusOr<bool> EvaluateConjuncts(catalog::Catalog& catalog, storage::PageStore& store,
-                                 const std::vector<const catalog::Schema*>& schemas,
-                                 const Step& step, const ChainFrame& frame, ExecStats* stats,
-                                 const Budget& budget, const txn::Snapshot* snapshot,
+StatusOr<bool> EvaluateConjuncts(const std::vector<const catalog::Schema*>& schemas,
+                                 const Step& step, const ChainFrame& frame,
                                  const BoolLeafFirst* first) {
     if (!EvaluateAllChecked(schemas, step.residual, frame)) return false;
     if (!step.fn_residual.empty()) {
@@ -4717,35 +4824,59 @@ StatusOr<bool> EvaluateConjuncts(catalog::Catalog& catalog, storage::PageStore& 
         if (!fn_matched.ok()) return fn_matched.status();
         if (!fn_matched.value()) return false;
     }
-    if (!step.bool_residual.empty()) {
-        auto bool_matched =
-            EvaluateBoolConjuncts(schemas, step.bool_residual, frame, nullptr, first);
-        if (!bool_matched.ok()) return bool_matched.status();
-        if (!bool_matched.value()) return false;
+    if (step.bool_residual.empty()) return true;
+    return EvaluateBoolConjuncts(schemas, step.bool_residual, frame, nullptr, first);
+}
+
+// No sink of its own: the runner exists only to lend its sub-chain
+// evaluation, which builds its own sink per sub-chain. No collector: this is
+// not a chain execution and has no trail of its own to contribute to.
+struct StepSubChains::State {
+    State(catalog::Catalog& catalog, storage::PageStore& store,
+          const std::vector<const catalog::Schema*>& all_schemas, const Step& of,
+          const Budget& budget, const txn::Snapshot* snapshot)
+        : schemas(all_schemas), step(of), spend(budget.Fresh()),
+          runner(catalog, store, unused, /*depth=*/0, /*parent=*/nullptr, counters, spend,
+                 /*trail=*/nullptr, /*replay=*/nullptr, /*cabins=*/nullptr, snapshot,
+                 /*indexes=*/true) {
+        counters.For(MaxStepId(step));  // see Execute() for why this is pre-sized
     }
-    if (step.sub_chains.empty()) return true;
 
-    ExecStats local;
-    ExecStats& counters = stats != nullptr ? *stats : local;
-    counters.For(MaxStepId(step));  // see Execute() for why this is pre-sized
-    Budget spend = budget.Fresh();
-    // A runner with no sink of its own: it exists only to lend its
-    // sub-chain evaluation, which builds its own sink per sub-chain.
-    static const RowSink kUnused = nullptr;
-    // No collector: this path evaluates one already-located row's
-    // conjuncts for UPDATE or DELETE, which is not a chain execution and has no trail
-    // of its own to contribute to.
-    ChainRunner runner(catalog, store, kUnused, /*depth=*/0, /*parent=*/nullptr, counters, spend,
-                       /*trail=*/nullptr, /*replay=*/nullptr, /*cabins=*/nullptr, snapshot, /*indexes=*/true);
+    const std::vector<const catalog::Schema*>& schemas;
+    const Step& step;
+    const RowSink unused = nullptr;
+    ExecStats counters;
+    Budget spend;
+    ChainRunner runner;
+};
 
-    for (const SubChain& sub : step.sub_chains) {
+StepSubChains::StepSubChains(catalog::Catalog& catalog, storage::PageStore& store,
+                             const std::vector<const catalog::Schema*>& schemas, const Step& step,
+                             const Budget& budget, const txn::Snapshot* snapshot)
+    : state_(std::make_unique<State>(catalog, store, schemas, step, budget, snapshot)) {}
+
+StepSubChains::~StepSubChains() = default;
+
+Status StepSubChains::ChargeRow() { return state_->spend.ChargeRow(); }
+
+StatusOr<bool> StepSubChains::Match(const ChainFrame& frame) {
+    for (const SubChain& sub : state_->step.sub_chains) {
         if (sub.in_tree) continue;  // its boolean conjunct's, below
-        auto value = runner.EvaluateSubChain(sub, frame);
+        if (!sub.correlated && !sub.has_value && !sub.at_most_one) {
+            // What a SELECT hoists. A write's compile hoists none, and run
+            // again for every row it would spend the budget that the SELECT
+            // of the same WHERE spends once.
+            auto holds = state_->runner.AnsweredOnce(sub, &frame);
+            if (!holds.ok()) return holds.status();
+            if (!holds.value()) return false;
+            continue;
+        }
+        auto value = state_->runner.EvaluateSubChain(sub, frame);
         if (!value.ok()) return value.status();
         // The same collapse point every other caller uses.
         if (!Collapse(value.value())) return false;
     }
-    return runner.EvaluateTreeConjuncts(schemas, step, frame);
+    return state_->runner.EvaluateTreeConjuncts(state_->schemas, state_->step, frame);
 }
 
 namespace {

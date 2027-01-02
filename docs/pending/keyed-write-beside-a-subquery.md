@@ -50,10 +50,9 @@ given in Korean; recorded in English).
   takes every leaf of `w` exclusive
   (`tests/key_set_test.cpp`,
   `KeySetWriteHoldTest.AWriteBesideASubqueryOverABoundOrByAnotherColumnsListWalks`).
-- Not traced: whether an uncorrelated sub-chain is answered once for the
-  statement or once per row in the collection pass. `EvaluateConjuncts`
-  builds a runner for the row in hand; the read path keeps a hoisted
-  chain's answer per statement (`StatementStore::hoisted`).
+- `[source-read]` An uncorrelated `EXISTS` is answered once for the
+  collection pass (`exec::StepSubChains`), as the read path answers a
+  hoisted one; any other sub-chain is run per row.
 - Not measured: how often a write carries both a tuple key and a
   subquery. No census of the shape exists.
 
