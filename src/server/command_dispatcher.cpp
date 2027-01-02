@@ -2779,6 +2779,8 @@ struct BackupWord {
 StatusOr<std::vector<BackupWord>> SplitBackupWords(std::string_view line) {
     std::vector<BackupWord> words;
     std::size_t i = 0;
+    // `SplitFirstToken`'s whitespace, by which the verb was routed here.
+    const auto space = [](char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; };
     while (i < line.size()) {
         if (line[i] == ' ' || line[i] == '\t') {
             ++i;
@@ -2808,7 +2810,7 @@ StatusOr<std::vector<BackupWord>> SplitBackupWords(std::string_view line) {
                                                std::to_string(word.at) + ")");
             }
         } else {
-            while (i < line.size() && line[i] != ' ' && line[i] != '\t' && line[i] != ';') {
+            while (i < line.size() && !space(line[i]) && line[i] != ';') {
                 word.text.push_back(line[i++]);
             }
             if (word.text.empty()) {  // a bare ';' ends the statement

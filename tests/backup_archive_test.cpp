@@ -676,6 +676,8 @@ BaseBackup TakeBaseBackup(Expeditor& db, const fs::path& dir, F between) {
     db.backup().WaitIdle();
     const std::string status = Reply(db, "BACKUP STATUS");
     EXPECT_NE(status.find("last_outcome=done"), std::string::npos) << status;
+    // Any whitespace ends a word, as it does for the verb's routing.
+    EXPECT_NE(Reply(db, "BACKUP\nSTATUS\r\n").find("last_outcome=done"), std::string::npos);
     return b;
 }
 
