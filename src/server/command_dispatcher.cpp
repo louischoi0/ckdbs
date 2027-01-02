@@ -15244,6 +15244,12 @@ void CommandDispatcher::NoteDdlRows(DdlScope& scope) {
 txn::TransactionManager::RowLocator CommandDispatcher::RowLocatorForRollback() {
     // How a rollback finds a row whose address moved under it
     // (txn/manager.hpp's RowLocator). A btree leaf division relocates half a
+namespace {
+// Each try is a whole descent with its own restarts (`BtreeLookup`), so a few
+// outlast any burst of divides, and a rollback waits for no more than these.
+constexpr int kRollbackLocateTries = 16;
+}  // namespace
+
     // leaf and renumbers the rest, so an entry recorded earlier in the same
     // transaction can name a slot that now holds a different row - and
     // compensating that blindly writes over a row this transaction never
@@ -15257,18 +15263,24 @@ txn::TransactionManager::RowLocator CommandDispatcher::RowLocatorForRollback() {
                   std::uint64_t tuple_key) -> StatusOr<txn::TransactionManager::RowLocation> {
         auto access = catalog_.InitTableAccess(static_cast<catalog::Oid>(rel_oid));
         if (!access.ok()) return access.status();
-        TupleKeyLookup found = LocateByTupleKey(*access.value(), tuple_key);
-        if (found.kind != TupleKeyLookup::Kind::kAt) {
-            // kAbsent means the row is gone, kScan means the relation has no
-            // descent to ask. Neither is a location, and rollback may not
-            // guess one - the caller reports rather than compensating a slot
-            // it cannot vouch for.
-            return Status::NotFound("row id " + std::to_string(tuple_key) + " of relation oid " +
-                                    std::to_string(rel_oid) +
-                                    " could not be relocated for rollback");
+        // **A refusal here stops the log** (`txn.md` §6), so it is the
+        // descent's own status - there is no scan to fall back to - and a
+        // descent other cores' divides outran is asked again, a bounded
+        // number of times, before it is one.
+        for (int left = kRollbackLocateTries;;) {
+            auto at = exec::LocateRow(page_store_, *access.value(), tuple_key,
+                                      storage::PageAccess::kWrite);
+            if (at.ok()) {
+                return txn::TransactionManager::RowLocation{at.value().page_id, at.value().slot,
+                                                            std::move(at.value().leaf)};
+            }
+            storage::ClearStructuralRefusal();
+            if (at.status().code() == StatusCode::kTxnConflict && --left > 0) continue;
+            return at.status().WithMessage("row id " + std::to_string(tuple_key) +
+                                           " of relation oid " + std::to_string(rel_oid) +
+                                           " could not be relocated for rollback: " +
+                                           at.status().message());
         }
-        return txn::TransactionManager::RowLocation{found.at.page_id, found.at.slot,
-                                                    std::move(found.at.leaf)};
     };
 }
 

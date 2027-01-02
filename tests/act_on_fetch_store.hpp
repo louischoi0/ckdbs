@@ -2,7 +2,8 @@
 
 // A store that runs one action on the `nth` fetch of a chosen page, in
 // either mode, and forwards everything else - or, armed with `FailFetch`,
-// refuses that fetch `IoError`, a device that will not read. It is the barrier a
+// refuses that fetch `IoError`, a device that will not read, or the status
+// given. It is the barrier a
 // cross-core window needs in a single-threaded cell: the action runs after
 // the fetch before it and ahead of the one it is attached to, which is
 // exactly where a second core's divide lands. `index_tree_test.cpp` (AT-S15)
@@ -53,8 +54,10 @@ public:
     // 'X' exclusive.
     const std::string& watched_modes() const noexcept { return watched_modes_; }
 
-    // The `nth` fetch of `page_id` from now on answers `IoError`; once.
-    void FailFetch(PageId page_id, int nth) {
+    // The `nth` fetch of `page_id` from now on answers `IoError`, or `with`
+    // where it is a refusal; once.
+    void FailFetch(PageId page_id, int nth, Status with = Status::OK()) {
+        refusal_ = std::move(with);
         refused_page_ = page_id;
         refuse_nth_ = nth;
         refused_fetches_ = 0;
@@ -82,11 +85,13 @@ private:
         refused_ = true;
         return true;
     }
-    static Status Refusal(PageId page_id) {
+    Status Refusal(PageId page_id) const {
+        if (!refusal_.ok()) return refusal_;
         return Status::IoError("injected: page " + std::to_string(page_id) + " refused a read");
     }
 
     storage::InMemoryPageStore& inner_;
+    Status refusal_ = Status::OK();
     PageId refused_page_ = kInvalidPageId;
     int refuse_nth_ = 0;
     int refused_fetches_ = 0;
