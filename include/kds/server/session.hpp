@@ -539,8 +539,9 @@ public:
     // **The `DispatchAsync` statement whose one claim-first re-run is spent**
     // (EN-S2, `txn.md` §5): a committed-after-view refusal of that statement
     // is its answer, whichever wait re-dispatched it. A session runs one
-    // statement at a time and a statement's id is never reissued, so one
-    // word is the whole record.
+    // statement at a time, so one word is the whole record; zeroed at each
+    // statement's start, for the number is one core's and a session moves,
+    // and after each body statement of a `CALL`, which has its own.
     std::uint64_t claim_first_spent() const noexcept { return claim_first_spent_; }
     void set_claim_first_spent(std::uint64_t statement) noexcept { claim_first_spent_ = statement; }
 

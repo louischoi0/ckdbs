@@ -1396,6 +1396,9 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
     out->statement = statement;
     // DE: this statement's refused runs are counted from here.
     (session != nullptr ? *session : autocommit_session_).set_miss_refusals(0);
+    // `statement` numbers this core's: the session may carry the same number
+    // from another core's dispatcher, for a statement this one is not.
+    (session != nullptr ? *session : autocommit_session_).set_claim_first_spent(0);
     // The shape ASH samples this statement under (CJ WE07): none until the
     // dispatch below names it, so a sample of the waits before it (the run
     // queue, BA-R1c's ceiling) does not carry the previous statement's.
@@ -5543,6 +5546,9 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         ++run->next;
         run->from_kept_parse = false;
         if (select && statement.into.empty()) {
+        // The next statement has a claim-first re-run of its own, as a
+        // client's next statement has (`template.md` §4).
+        session.set_claim_first_spent(0);
             rows_returned = out.rows_returned;
             if (carry_for.before == nullptr) rows_reply = std::move(out.response);
         }
