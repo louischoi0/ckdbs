@@ -465,7 +465,12 @@ planner's published prior (`plan-stats.md` §6). **The bound, 4096 relations
 per core, counts every relation a core has written since the instance
 started, dropped ones included** (BO-Q15 (b)): past it, that core's writes
 of a relation new to it are dropped, the view under-counts the relation,
-and `relation_stats_dropped` above 0 says so.
+and `relation_stats_dropped` above 0 says so. **Three readers act on these
+counters and under-count with it**, until a restart: the planner's refresh of
+a published statistic and its retry of a failed gather (`plan-stats.md`), which
+read such a relation as unwritten and leave its figures as they are, and the
+unasked index purge (`index.md` §2.3, where built), which is never offered it.
+Plans can then run on old figures; no answer depends on one.
 
 **The retire's notes** (`exec/tombstone_retire.hpp`, `sys.meta` section
 `retire`): `retire_notes`, the notes `DELETE`s left the btree retire's
