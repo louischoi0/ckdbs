@@ -602,6 +602,8 @@ TEST(CabinContractTest, ServingStopsReadingTheWholeRelation) {
     EXPECT_NE(served.find("cabin_hits=1"), std::string::npos) << served;
     EXPECT_NE(served.find("examined=3"), std::string::npos) << served;
     EXPECT_NE(served.find("cabin_entries=3"), std::string::npos) << served;
+    // One hold of each entry's page: located and accepted under it.
+    EXPECT_NE(served.find(" pages=3"), std::string::npos) << served;
 }
 
 TEST(CabinContractTest, AnUpdateThatDoesNotTouchTheKeyColumnAppendsNothing) {

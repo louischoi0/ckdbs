@@ -851,6 +851,44 @@ TEST_F(StepCompileTest, ASubChainAnywhereMakesEveryStepReadEverything) {
     }
 }
 
+// AUDIT_001 09-4: a hoisted sub-chain runs against an empty frame, so it
+// reads no step's columns and widens no step.
+TEST_F(StepCompileTest, AHoistedSubChainWidensNoStep) {
+    const StepChain chain = MustCompile(
+        "SELECT COUNT(*) FROM trade AS t WHERE t.sym = 'AAPL' "
+        "AND EXISTS (SELECT a.id FROM acct AS a WHERE a.id = 1)");
+    ASSERT_EQ(chain.hoisted.size(), 1u);
+    EXPECT_EQ(chain.steps[0].read_columns, Col(2));
+}
+
+// AUDIT_001 09-5: what an `EXISTS` holds may read the `EXISTS`'s own block;
+// only a reference past that block correlates it, at whatever depth.
+TEST_F(StepCompileTest, AnExistsIsCorrelatedOnlyByAReferencePastItself) {
+    const StepChain own = MustCompile(
+        "SELECT a.id FROM acct AS a WHERE EXISTS (SELECT t.id FROM trade AS t "
+        "WHERE EXISTS (SELECT b.id FROM acct AS b WHERE b.id = t.acct_id))");
+    EXPECT_EQ(own.hoisted.size(), 1u);
+    EXPECT_TRUE(own.steps[0].sub_chains.empty());
+
+    const StepChain past = MustCompile(
+        "SELECT a.id FROM acct AS a WHERE EXISTS (SELECT t.id FROM trade AS t "
+        "WHERE EXISTS (SELECT b.id FROM acct AS b WHERE b.id = a.id))");
+    EXPECT_TRUE(past.hoisted.empty());
+    ASSERT_EQ(past.steps[0].sub_chains.size(), 1u);
+    EXPECT_TRUE(past.steps[0].sub_chains[0].correlated);
+
+    // The tested column of an inner `IN` is written in the middle block's
+    // scope, and its projected one in its own.
+    const StepChain tested = MustCompile(
+        "SELECT a.id FROM acct AS a WHERE EXISTS (SELECT t.id FROM trade AS t "
+        "WHERE a.id IN (SELECT u.acct_id FROM trade AS u))");
+    EXPECT_TRUE(tested.hoisted.empty());
+    const StepChain projected = MustCompile(
+        "SELECT a.id FROM acct AS a WHERE EXISTS (SELECT t.id FROM trade AS t "
+        "WHERE t.acct_id IN (SELECT a.id FROM trade AS u))");
+    EXPECT_TRUE(projected.hoisted.empty());
+}
+
 TEST_F(StepCompileTest, AFilteredColumnStaysReadableAfterTheFilter) {
     // filter_columns and read_columns overlap rather than partition: the
     // VM decodes the filter's mask first and only `read & ~filter` after,

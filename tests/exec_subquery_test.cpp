@@ -416,6 +416,17 @@ TEST_F(ExecSubqueryTest, ADepthThreeUncorrelatedExistsIsEvaluated) {
               (std::vector<std::string>{"alice", "carol"}));
 }
 
+// AUDIT_001 09-5: correlated only within itself, the `EXISTS` answers once.
+TEST_F(ExecSubqueryTest, AnExistsCorrelatedWithinItselfRunsOncePerStatement) {
+    ExecStats stats;
+    EXPECT_EQ(Run("SELECT acct.name FROM acct WHERE EXISTS ("
+                  "  SELECT trade.id FROM trade WHERE trade.sym = 'MSFT' AND EXISTS ("
+                  "    SELECT b.id FROM acct AS b WHERE b.id = trade.acct_id))",
+                  &stats),
+              (std::vector<std::string>{"alice", "bob", "carol"}));
+    EXPECT_EQ(stats.Total().sub_chain_runs, 2u);  // the hoisted one and its own
+}
+
 TEST_F(ExecSubqueryTest, ANestedHoistedChainRunsOncePerStatement) {
     // The enclosing sub-chain is correlated, so it runs once per outer row;
     // what it hoists refers to nothing outside itself and answers once for
