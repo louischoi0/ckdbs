@@ -24,6 +24,7 @@
 
 #include "kds/storage/memory_page_device.hpp"
 
+#include "kds/bootstrap/bootstrap.hpp"
 #include "kds/catalog/oid.hpp"
 #include "kds/catalog/rows.hpp"
 #include "kds/catalog/well_known.hpp"
@@ -41,6 +42,7 @@
 #include "kds/wire/row_codec.hpp"
 #include "view_text.hpp"
 #include "pattern_rows.hpp"
+#include "reclaim_census.hpp"
 
 // **The multi-core assembly, run rather than modelled** (AM-S0(a)).
 //
@@ -257,6 +259,98 @@ private:
     int client_ = -1;
     Status status_ = Status::OK();
 };
+
+std::string FileBytes(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+// `bytes` over the file's page `page`.
+void PutPage(const std::string& path, PageId page, const std::string& bytes) {
+    std::fstream f(path, std::ios::binary | std::ios::in | std::ios::out);
+    f.seekp(static_cast<std::streamoff>(page) * static_cast<std::streamoff>(kPageSize));
+    f.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    ASSERT_TRUE(f.good()) << path;
+}
+
+// AUDIT_001 16-1, `[quiet-wrong]`: a free map that reads back zero says "no
+// page is allocated", which a start took for a first start - and wrote a new
+// catalog over the volume.
+TEST_F(ExpeditorTest, AVolumeWhoseFreeMapReadsZeroIsRefusedAndNotRebuilt) {
+    const Expeditor::Config config = ConfigAt(1);
+    const std::string zeros(kPageSize, '\0');
+    for (const bool user_rows : {true, false}) {
+        SCOPED_TRACE(user_rows ? "a table with a row" : "the catalog alone");
+        std::filesystem::remove_all(dir_);
+        std::filesystem::create_directories(dir_);
+        {
+            auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+            ASSERT_TRUE(opened.ok()) << opened.status().message();
+            if (user_rows) {
+                CommandDispatcher& d = opened.value()->dispatcher();
+                ASSERT_EQ(d.Dispatch("CREATE TABLE t (id int64, v int64)").response.substr(0, 7),
+                          "CREATED");
+                ASSERT_EQ(d.Dispatch("INSERT INTO t VALUES (7)").response.substr(0, 8),
+                          "INSERTED");
+            }
+            reclaim_census::CleanShutdownCheckpoint(*opened.value());
+        }
+        const std::string whole = FileBytes(config.data_file);
+        const std::string map = whole.substr(storage::kFreeMapPageId * kPageSize, kPageSize);
+        ASSERT_NE(map, zeros);
+        PutPage(config.data_file, storage::kFreeMapPageId, zeros);
+        const std::string damaged = FileBytes(config.data_file);
+
+        {
+            auto refused = Expeditor::Open(config, /*now_unix_seconds=*/2000);
+            EXPECT_FALSE(refused.ok()) << "a new database was made over the volume";
+            if (!refused.ok()) {
+                EXPECT_EQ(refused.status().code(), StatusCode::kCorruption);
+                EXPECT_NE(refused.status().message().find("page 1"), std::string::npos)
+                    << refused.status().message();
+            }
+        }
+        EXPECT_TRUE(FileBytes(config.data_file) == damaged) << "the refused start wrote";
+
+        // Page 0 lost as well: what is left to read is the rows' own pages.
+        if (user_rows) {
+            PutPage(config.data_file, kSuperBlockPageId, zeros);
+            EXPECT_EQ(Expeditor::Open(config, /*now_unix_seconds=*/2000).status().code(),
+                      StatusCode::kCorruption);
+            PutPage(config.data_file, kSuperBlockPageId,
+                    whole.substr(kSuperBlockPageId * kPageSize, kPageSize));
+        }
+
+        // The map put back, the volume is whole.
+        PutPage(config.data_file, storage::kFreeMapPageId, map);
+        auto again = Expeditor::Open(config, /*now_unix_seconds=*/3000);
+        ASSERT_TRUE(again.ok()) << again.status().message();
+        if (user_rows) {
+            EXPECT_EQ(again.value()->dispatcher().Dispatch("SELECT v FROM t").response, "v\\n7");
+        }
+    }
+}
+
+// The case the reading exists for (`page.md` §10): a first start that ended
+// before its one sync leaves any part of the bootstrap's pages, and no log.
+TEST_F(ExpeditorTest, AFirstStartCutBeforeItsFreeMapLandedStartsAgain) {
+    const Expeditor::Config config = ConfigAt(1);
+    {
+        auto device = storage::FilePageDevice::Open(config.data_file);
+        ASSERT_TRUE(device.ok()) << device.status().message();
+        auto store = storage::DevicePageStore::Open(
+            *device.value(), storage::FrameCapacity{4096}, kFirstUserPageId);
+        ASSERT_TRUE(store.ok()) << store.status().message();
+        ASSERT_TRUE(bootstrap::BootstrapDatabase(*store.value(), 1000).ok());
+        ASSERT_TRUE(store.value()->Sync().ok());
+    }
+    PutPage(config.data_file, storage::kFreeMapPageId, std::string(kPageSize, '\0'));
+    auto opened = Expeditor::Open(config, /*now_unix_seconds=*/2000);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    CommandDispatcher& d = opened.value()->dispatcher();
+    EXPECT_EQ(d.Dispatch("CREATE TABLE t (id int64, v int64)").response.substr(0, 7), "CREATED");
+    EXPECT_EQ(d.Dispatch("INSERT INTO t VALUES (7)").response.substr(0, 8), "INSERTED");
+}
 
 TEST_F(ExpeditorTest, TwoCoresComeUpOnOneLogAndEachHoldsTheVolumesOwnImage) {
     // The assembly, asserted at the one moment it is whole and still: every
