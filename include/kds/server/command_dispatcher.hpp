@@ -1444,6 +1444,12 @@ private:
                                std::uint64_t* blocker,
                                txn::LockMode mode = txn::LockMode::kExclusive);
 
+    // **The schema word moved under what the statement bound**: a
+    // `TxnConflict` naming `during`, with a wait on a slot already flipped
+    // where the dispatcher may park, so a statement that wrote nothing runs
+    // again at once through a head that re-resolves.
+    Status CatalogMoved(catalog::Oid relation, txn::LockMode intention, std::string_view during);
+
     // `max_locks_per_txn` reached: counted, logged, and its wire detail
     // recorded for the outcome. Answers `cap`.
     Status RefuseLockCap(const Status& cap);
@@ -2944,6 +2950,16 @@ public:
     private:
         CommandDispatcher& d_;
     };
+
+    // **The head's settlement again, inside the statement**: the memo made
+    // the instance's as it now stands and the epoch published at its word.
+    // A DDL that commits after the head and before the statement's view is one
+    // the view sees and the memo does not - an index entry or a child row
+    // written since would be looked for where it is not - so what binds
+    // after its view was minted settles first. **Only where nothing of the
+    // statement holds a pointer into the memo**: a moved word drops it. A
+    // suspended walk of this core holds its own pin and its own word.
+    void SettleStatementHead();
 
     // **A seam in the statement head** (BF-R12), at one of three points:
     // inside `Revalidate`, just after it reads the word - the point that

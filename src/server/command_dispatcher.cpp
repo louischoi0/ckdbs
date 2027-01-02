@@ -1720,27 +1720,30 @@ bool CommandDispatcher::RerunAdmitted(Session* session, sched::MonoTimeNs& deadl
 
 CommandDispatcher::StatementEpochScope::StatementEpochScope(CommandDispatcher& dispatcher)
     : d_(dispatcher) {
-    const bool outermost = d_.epoch_depth_++ == 0;
+    ++d_.epoch_depth_;
+    d_.SettleStatementHead();
+}
+
+void CommandDispatcher::SettleStatementHead() {
+    const bool outermost = epoch_depth_ == 1;
     // Published before the word is read (BF-R9): `kEntering` and a fence,
     // so a reclaimer either sees this statement or the statement sees the
     // drop's word.
     const auto seam = [this](EpochSeam at) {
-        if (d_.epoch_seam_for_test_ && d_.epoch_seam_at_ == at) d_.epoch_seam_for_test_();
+        if (epoch_seam_for_test_ && epoch_seam_at_ == at) epoch_seam_for_test_();
     };
-    if (outermost && d_.epochs_ != nullptr) d_.epochs_->Enter(d_.core_id_);
+    if (outermost && epochs_ != nullptr) epochs_->Enter(core_id_);
     // **The count before the word** (`ViewFor`): a closing DDL moves the word
     // and then uncounts, so a head that read the word before the move and the
     // count after the uncount would keep a cache filled while the DDL was
     // open and still take the fast path. Read first, a count of zero means
     // the word read below is past every move a closed DDL made.
-    d_.ddl_open_at_head_ = d_.txn_ != nullptr && d_.txn_->visibility().AnyDdlOpen();
-    d_.catalog_.Revalidate(d_.epoch_seam_for_test_
-                               ? std::function<void()>([&] { seam(EpochSeam::kAfterRead); })
-                               : std::function<void()>{});
+    ddl_open_at_head_ = txn_ != nullptr && txn_->visibility().AnyDdlOpen();
+    catalog_.Revalidate(epoch_seam_for_test_
+                            ? std::function<void()>([&] { seam(EpochSeam::kAfterRead); })
+                            : std::function<void()>{});
     seam(EpochSeam::kBeforePublish);
-    if (outermost && d_.epochs_ != nullptr) {
-        d_.epochs_->Publish(d_.core_id_, d_.catalog_.cache_built_at());
-    }
+    if (outermost && epochs_ != nullptr) epochs_->Publish(core_id_, catalog_.cache_built_at());
     seam(EpochSeam::kAfterPublish);
 }
 
@@ -5448,6 +5451,12 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
             paused.walk_pause = true;
             return paused;
         }
+        // **Each body statement takes the head a client's statement has**
+        // (`[quiet-wrong]`): a DDL another core committed since the last one
+        // would be in this statement's view and not in the memo it binds
+        // from - a `REINDEX`'s old tree read, a new child table unasked.
+        // No body statement is open here, so nothing points into the memo.
+        if (!catalog_.MemoIsCurrent()) SettleStatementHead();
         const exec::TemplateStatement& statement = run->def().statements[run->next];
         const std::string& text = run->bound[run->next];
         const bool select = statement.kind == exec::TemplateStatementKind::kSelect;
@@ -10084,6 +10093,28 @@ Status CommandDispatcher::CheckForeignKeyOnWrite(const catalog::TableAccess& chi
 Status CommandDispatcher::CheckNoChildrenBeforeDelete(const catalog::TableAccess& parent,
                                                       std::uint64_t parent_tuple_key,
                                                       const WriteScope& scope) {
+    // **The children as they stand after the parent row's `X`**
+    // (`[quiet-wrong]`). `CREATE TABLE ... REFERENCES` takes the parent's
+    // `IS`, which this writer's `IX` admits, so a child can be declared and
+    // filled while the statement runs and `parent.fkeys_in` predates it. A
+    // child row of this parent was written under its `S`, so its writer
+    // decided before that `X` and its table's word moved before that: a word
+    // unmoved here is the proof that the memo's list is whole. Read from the
+    // rows and not by a refreshed memo, which would free `parent`.
+    std::vector<catalog::ForeignKeyRef> declared_since;
+    std::span<const catalog::ForeignKeyRef> children = parent.fkeys_in;
+    if (!catalog_.MemoIsCurrent()) {
+        auto fkeys = catalog_.ListForeignKeys();
+        if (!fkeys.ok()) return fkeys.status();
+        for (const catalog::SysFkeyRow& fk : fkeys.value()) {
+            if (fk.parent_rel_oid != parent.oid) continue;
+            declared_since.push_back(
+                catalog::ForeignKeyRef{fk.fk_id, fk.child_rel_oid, fk.child_column_no, fk.flags});
+        }
+        children = declared_since;
+    }
+    if (children.empty()) return Status::OK();
+
     // **Minted here, after the caller holds the parent row's `X`** - the
     // forward hoist's rule from the other side, and load-bearing for the
     // moved-row read (AY-Q8). A child that referenced this parent was
@@ -10104,7 +10135,7 @@ Status CommandDispatcher::CheckNoChildrenBeforeDelete(const catalog::TableAccess
     // RESTRICT (F2): the first child that still references this row refuses
     // the delete. No action of any kind is taken on the child - v1 never
     // writes to the other relation, which is what CASCADE would start.
-    for (const catalog::ForeignKeyRef& fk : parent.fkeys_in) {
+    for (const catalog::ForeignKeyRef& fk : children) {
         auto child = catalog_.InitTableAccess(fk.rel_oid);
         if (!child.ok()) return child.status();
 
@@ -12073,6 +12104,12 @@ StatusOr<parser::InsertStmt> CommandDispatcher::InsertSelectRows(const catalog::
     }
     auto snapshot = SnapshotFor(*scope.session);
     if (!snapshot.ok()) return snapshot.status();
+    // The source is read through the memo at this view, and `ta` points into
+    // the memo, so a word that moved before the view is a re-run.
+    if (!catalog_.MemoIsCurrent()) {
+        return CatalogMoved(ta.oid, txn::LockMode::kIntentionExclusive,
+                            "this statement's resolution and its source's snapshot");
+    }
     auto rs = RunLayerQuery(*written.select, written.select_text, *scope.session,
                             snapshot.value().snap, context);
     if (!rs.ok()) return rs.status();
@@ -16014,6 +16051,11 @@ DispatchOutcome CommandDispatcher::HandleSelect(std::string_view line, Session& 
     // `ErrorReply`, not a bare "ERR ": `SnapshotFor` can refuse, and the
     // wire's `retryable=1` is what a client's retry loop reads.
     if (!snapshot.ok()) return Refused(snapshot.status());
+    // A DDL committed between the head and the view (`SettleStatementHead`).
+    // Not under a pinned view: its statement holds what it bound.
+    if (pinned == nullptr && !catalog_.MemoIsCurrent() && !stale_memo_fast_path_for_test_) {
+        SettleStatementHead();
+    }
     run->snapshot.emplace(std::move(snapshot.value()));
     const txn::Snapshot& snap = run->snapshot->snap;
 
@@ -17496,6 +17538,8 @@ DispatchOutcome CommandDispatcher::RunWalkWrite(std::string_view line, Session& 
         // as long as `txn::kMaxRegisteredReaders` walks stay parked (`known-gaps.md`).
         if (!snapshot.ok()) return FinishWrite(session, scope, Refused(snapshot.status()), kind);
         snap = snapshot.value().snap;
+        // As `HandleSelect`: nothing is bound yet.
+        if (!catalog_.MemoIsCurrent()) SettleStatementHead();
     }
 
     DispatchOutcome out =
@@ -20264,10 +20308,8 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
             // A row a child references does not leave its key: RESTRICT, as
             // a parent DELETE's, under the row's `X`. A child whose writer
             // has not decided parks the statement (AY-Q8), nothing written.
-            if (!ta.fkeys_in.empty()) {
-                if (Status s = CheckNoChildrenBeforeDelete(ta, *old_key, scope); !s.ok()) {
-                    return Refused(s);
-                }
+            if (Status s = CheckNoChildrenBeforeDelete(ta, *old_key, scope); !s.ok()) {
+                return Refused(s);
             }
             moved = row;  // `row` stays the row as read, for the delete-mark's hooks
             for (std::size_t i = 0; i < compiled.size(); ++i) {
@@ -22121,6 +22163,20 @@ Status CommandDispatcher::RefuseLockCap(const Status& cap) {
     return cap;
 }
 
+Status CommandDispatcher::CatalogMoved(catalog::Oid relation, txn::LockMode intention,
+                                       std::string_view during) {
+    if (may_park_) {
+        auto flipped = std::make_shared<txn::LockWaitSlot>();
+        flipped->ready.store(true, std::memory_order_release);
+        TakeLockWait(lock_wait_,
+                     DispatchOutcome::LockWait{txn::LockKey::Relation(relation), /*holder=*/0,
+                                               std::move(flipped), true, intention});
+    }
+    return Status::TxnConflict("relation oid " + std::to_string(relation) +
+                               ": the catalog changed between " + std::string(during) +
+                               "; it runs again against the current schema");
+}
+
 StatusOr<bool> CommandDispatcher::BorrowChain(const WriteScope& scope,
                                              const txn::LockKey& unit,
                                              std::uint64_t* blocker, txn::LockMode mode) {
@@ -22183,17 +22239,8 @@ StatusOr<bool> CommandDispatcher::BorrowChain(const WriteScope& scope,
     // re-resolves - parked on a slot already flipped, so the re-run is
     // immediate. Conservative: any catalog write anywhere moves the word.
     if (first_intention && !catalog_.MemoIsCurrent()) {
-        if (may_park_) {
-            auto flipped = std::make_shared<txn::LockWaitSlot>();
-            flipped->ready.store(true, std::memory_order_release);
-            TakeLockWait(lock_wait_, DispatchOutcome::LockWait{relation, /*holder=*/0,
-                                                               std::move(flipped), true,
-                                                               intention});
-        }
-        return Status::TxnConflict("relation oid " + std::to_string(unit.rel_oid) +
-                                   ": the catalog changed between this statement's resolution "
-                                   "and its first write to the relation; it runs again against "
-                                   "the current schema");
+        return CatalogMoved(unit.rel_oid, intention,
+                            "this statement's resolution and its first write to the relation");
     }
     // A relation unit asks for the intention alone: it is a writer
     // declaring the relation it is about to write (`InsertParsed`), never a
@@ -26046,19 +26093,17 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
         // child is checked against, and before the mark - the same
         // check-before-write ordering INSERT uses, and here it also means a
         // refused delete leaves no undo record behind.
-        if (!ta.fkeys_in.empty()) {
-            if (Status s = CheckNoChildrenBeforeDelete(ta, id, scope); !s.ok()) {
-                // AY-Q8: a child row whose writer has not decided parks the
-                // walk here, as a held row does above - nothing of this row
-                // is written yet. The check recorded the writer; a held row
-                // above would have returned before reaching it.
-                if (blocking_writer_ != 0) {
-                    walk.parked_on_row = true;
-                    walk.blocked_verdict = s;
-                    return Status::OK();
-                }
-                return s;
+        if (Status s = CheckNoChildrenBeforeDelete(ta, id, scope); !s.ok()) {
+            // AY-Q8: a child row whose writer has not decided parks the
+            // walk here, as a held row does above - nothing of this row
+            // is written yet. The check recorded the writer; a held row
+            // above would have returned before reaching it.
+            if (blocking_writer_ != 0) {
+                walk.parked_on_row = true;
+                walk.blocked_verdict = s;
+                return Status::OK();
             }
+            return s;
         }
 
         // The departure, the undo record, the mark, its log record and the

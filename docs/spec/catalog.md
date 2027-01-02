@@ -68,11 +68,24 @@ is one acquire load; on a mismatch the cache is dropped and the value
 adopted. It runs between tasks, at two sites:
 `CommandDispatcher::DispatchAndStage`'s head (its `StatementEpochScope`,
 which publishes the statement epoch around the read, BF-R9) and the Cabin
-optimizer's tick (`CabinOptimizerExecutor::Tick`). **Inside a statement it
-runs at three, each right after a relation `X`'s grant - or, for a
-rename, where the session's transaction already holds it** -
-`HandleTransition`, `HandleAssertion` and `HandleAlter`'s renames (the BV
-S2 review's B2; `alter.md` AL4a): a DDL another core published and
+optimizer's tick (`CabinOptimizerExecutor::Tick`).
+
+**The head's settlement is taken again, epoch and word together, at the
+points of a statement where it has bound nothing**
+(`CommandDispatcher::SettleStatementHead`) `[quiet-wrong]`: before each
+body statement of a `CALL` (`template.md` §4), and where a `SELECT`, an
+`UPDATE` or a `DELETE` finds the word moved once it has minted its view. A
+view newer than the memo sees rows the memo does not know how to find: a
+`REINDEX` and a write committed between the two leave an entry in the new
+tree alone, and the statement would read the old one. An `INSERT ...
+SELECT` has bound its target by the time its source's view is minted, so
+there a moved word is a `TxnConflict` and a re-run, nothing being written.
+
+**Inside a statement `Revalidate` alone runs in the DDL, each time right
+after a relation unit's grant - or, for a rename, where the session's
+transaction already holds it** - `HandleTransition`, `HandleAssertion`,
+`HandleAlter`'s renames (the BV S2 review's B2; `alter.md` AL4a) and column
+forms: a DDL another core published and
 released between the statement's boundary and an uncontended grant would
 otherwise be missing from what the statement reads under the `X`. Each is
 safe because nothing of the statement holds a `TableAccess` before its

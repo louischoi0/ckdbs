@@ -36,6 +36,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -920,6 +921,190 @@ TEST(DdlFenceRigTest, ADropColumnOfANameThatNowMeansAnotherRelationIsRefused) {
         << second.response;
     EXPECT_EQ(d0.Dispatch("SELECT v FROM made_twice").response.rfind("ERR", 0), std::string::npos)
         << "the new relation lost a column to an ALTER that held another relation's lock";
+}
+
+// ---- A catalog fact read before the word moved, used after it ------------
+//
+// Core 1's dispatcher runs its statements whole inside a seam of core 0's, so
+// each window below is forced and not raced for.
+
+class StaleFactRigTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        auto opened = TwoCoreRig::Open(TwoCoreRig::Options{});
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        rig_ = std::move(opened.value());
+    }
+    CommandDispatcher& d0() { return rig_->core(0).dispatcher(); }
+    CommandDispatcher& d1() { return rig_->core(1).dispatcher(); }
+    void Ok(CommandDispatcher& d, const std::string& sql, Session* s = nullptr) {
+        const std::string reply = d.Dispatch(sql, s).response;
+        ASSERT_NE(reply.rfind("ERR", 0), 0u) << sql << " -> " << reply;
+    }
+    // Core 1's `sqls`, once, each asserted to be no refusal.
+    std::function<void()> OnCore1(std::vector<std::string> sqls) {
+        return [this, sqls = std::move(sqls)]() mutable {
+            const std::vector<std::string> now = std::exchange(sqls, {});
+            for (const std::string& sql : now) Ok(d1(), sql);
+            landed_ = true;
+        };
+    }
+    // The `nth` name resolution of core 0's next statements.
+    void AtResolution(int nth, std::vector<std::string> sqls) {
+        d0().SetAfterViewForTest([nth, seen = 0, land = OnCore1(std::move(sqls))]() mutable {
+            if (++seen == nth) land();
+        });
+    }
+    void AfterHead(std::vector<std::string> sqls) {
+        d0().SetEpochSeamForTest(CommandDispatcher::EpochSeam::kAfterPublish,
+                                 OnCore1(std::move(sqls)));
+    }
+    // Inside a `CALL`'s second statement, once it has bound its relation:
+    // that relation's `IX` is the first statement's, so nothing of the second
+    // asks the memo again and the third is the next to bind.
+    void InSecondBodyStatement(std::vector<std::string> sqls) {
+        scopes_ = 0;
+        d0().SetAfterWriteScopeForTest([this] { ++scopes_; });
+        d0().SetAfterViewForTest([this, land = OnCore1(std::move(sqls))]() mutable {
+            if (scopes_ == 2) land();
+        });
+    }
+    void ParentRows() {
+        Ok(d0(), "CREATE TABLE p (id int64 PRIMARY KEY, v int64) BTREE");
+        Ok(d0(), "INSERT INTO p VALUES (1, 0), (7, 0)");
+    }
+    const std::vector<std::string> child_of_7_ = {
+        "CREATE TABLE c (id int64 PRIMARY KEY, pid int64 REFERENCES p) BTREE",
+        "INSERT INTO c VALUES (1, 7)"};
+    void IndexedRows() {
+        Ok(d0(), "CREATE TABLE t (id int64 PRIMARY KEY, k int64, tag int64) BTREE");
+        Ok(d0(), "INSERT INTO t VALUES (1, 1, 0), (2, 2, 0)");
+        Ok(d0(), "CREATE INDEX ix ON t (k)");
+        Ok(d0(), "CREATE TABLE w (id int64 PRIMARY KEY, n int64) BTREE");
+        Ok(d0(), "INSERT INTO w VALUES (1, 0)");
+        // Core 0's memo names the tree the `REINDEX` below replaces.
+        Ok(d0(), "SELECT id FROM t WHERE k = 1");
+    }
+    const std::vector<std::string> row_in_the_new_tree_ = {"REINDEX INDEX ix",
+                                                           "INSERT INTO t VALUES (5, 5, 0)"};
+
+    std::unique_ptr<TwoCoreRig> rig_;
+    bool landed_ = false;
+    int scopes_ = 0;
+};
+
+TEST_F(StaleFactRigTest, AParentDeleteAsksAChildCreatedAfterItBoundTheParent) {
+    // 02-1. The transaction's `IX` on `p` is an earlier statement's, so no
+    // first intention asks the memo; the child lands after `p` is bound.
+    ParentRows();
+    Session s;
+    Ok(d0(), "BEGIN", &s);
+    Ok(d0(), "UPDATE p SET v = 1 WHERE id = 1", &s);
+    AtResolution(2, child_of_7_);
+    const DispatchOutcome out = d0().Dispatch("DELETE FROM p WHERE v = 0", &s);
+    d0().SetAfterViewForTest(nullptr);
+    ASSERT_TRUE(landed_);
+    EXPECT_EQ(out.status.code(), StatusCode::kFkViolation)
+        << "deleted a row a committed child references: " << out.response;
+    Ok(d0(), "ROLLBACK", &s);
+    EXPECT_EQ(d0().Dispatch("SELECT id FROM p").response, "id\\n1\\n7");
+}
+
+TEST_F(StaleFactRigTest, AKeyUpdateAsksAChildCreatedAfterItBoundTheParent) {
+    ParentRows();
+    Session s;
+    Ok(d0(), "BEGIN", &s);
+    Ok(d0(), "UPDATE p SET v = 1 WHERE id = 1", &s);
+    AtResolution(2, child_of_7_);
+    const DispatchOutcome out = d0().Dispatch("UPDATE p SET id = 8 WHERE id = 7", &s);
+    d0().SetAfterViewForTest(nullptr);
+    ASSERT_TRUE(landed_);
+    EXPECT_EQ(out.status.code(), StatusCode::kFkViolation)
+        << "moved a row a committed child references: " << out.response;
+    Ok(d0(), "ROLLBACK", &s);
+    EXPECT_EQ(d0().Dispatch("SELECT id FROM p").response, "id\\n1\\n7");
+}
+
+TEST_F(StaleFactRigTest, ACallsLaterStatementReadsTheIndexAReindexLeft) {
+    // 31-1 A: the `REINDEX` and the row commit inside the call, so the last
+    // statement's view covers a row only the new tree names.
+    IndexedRows();
+    const std::string twice =
+        "UPDATE w SET n = n + 1 WHERE id = 1; UPDATE w SET n = n + 1 WHERE id = 1; ";
+    struct Arm {
+        const char* last;
+        const char* reply;
+    };
+    int key = 5;
+    for (const Arm& arm :
+         {Arm{"UPDATE t SET tag = 1 WHERE k = $x", "CALLED tw statements=3 rows=1,1,1"},
+          Arm{"DELETE FROM t WHERE k = $x", "CALLED tw statements=3 rows=1,1,1"},
+          Arm{"SELECT tag FROM t WHERE k = $x", "tag\\n0\\nCALLED tw statements=3 rows=1,1,1"},
+          Arm{"INSERT INTO w SELECT id, tag FROM t WHERE k = $x",
+              "CALLED tw statements=3 rows=1,1,1"}}) {
+        Ok(d0(), "CREATE TEMPLATE tw (x int64) AS " + twice + arm.last + "; END");
+        Ok(d0(), "SELECT id FROM t WHERE k = 1");
+        const std::string k = std::to_string(key++);
+        landed_ = false;
+        InSecondBodyStatement(
+            {"REINDEX INDEX ix", "INSERT INTO t VALUES (" + k + ", " + k + ", 0)"});
+        EXPECT_EQ(d0().Dispatch("CALL tw(" + k + ")").response, arm.reply) << arm.last;
+        ASSERT_TRUE(landed_);
+        d0().SetAfterWriteScopeForTest(nullptr);
+        d0().SetAfterViewForTest(nullptr);
+        Ok(d0(), "DROP TEMPLATE tw");
+    }
+}
+
+TEST_F(StaleFactRigTest, ACallsLaterDeleteAsksAChildCreatedDuringTheCall) {
+    // 31-1 B: the body's `DELETE` is behind the `IX` its `UPDATE`s took.
+    ParentRows();
+    Ok(d0(), "CREATE TEMPLATE td (x int64) AS UPDATE p SET v = 1 WHERE id = 1; "
+             "UPDATE p SET v = 2 WHERE id = 1; DELETE FROM p WHERE id = $x; END");
+    Ok(d0(), "SELECT v FROM p");
+    InSecondBodyStatement(child_of_7_);
+    const DispatchOutcome out = d0().Dispatch("CALL td(7)");
+    d0().SetAfterWriteScopeForTest(nullptr);
+    d0().SetAfterViewForTest(nullptr);
+    ASSERT_TRUE(landed_);
+    EXPECT_EQ(out.status.code(), StatusCode::kFkViolation)
+        << "deleted a row a committed child references: " << out.response;
+    EXPECT_EQ(d0().Dispatch("SELECT id FROM p").response, "id\\n1\\n7");
+}
+
+TEST_F(StaleFactRigTest, AStatementsViewIsNotNewerThanTheMemoItReadsThrough) {
+    // 31-2: the `REINDEX` and the row commit after the head settled the memo
+    // and before the statement mints its view.
+    IndexedRows();
+    AfterHead(row_in_the_new_tree_);
+    EXPECT_EQ(d0().Dispatch("SELECT id FROM t WHERE k = 5").response, "id\\n5");
+    ASSERT_TRUE(landed_);
+    landed_ = false;
+    AfterHead({"REINDEX INDEX ix", "INSERT INTO t VALUES (6, 6, 0)"});
+    EXPECT_EQ(d0().Dispatch("UPDATE t SET tag = 1 WHERE k = 6").response, "UPDATED 1");
+    ASSERT_TRUE(landed_);
+    landed_ = false;
+    AfterHead({"REINDEX INDEX ix", "INSERT INTO t VALUES (7, 7, 0)"});
+    EXPECT_EQ(d0().Dispatch("DELETE FROM t WHERE k = 7").response, "DELETED 1");
+    ASSERT_TRUE(landed_);
+}
+
+TEST_F(StaleFactRigTest, AnInsertsSourceIsNotReadThroughAMemoOlderThanItsView) {
+    // 31-2's `INSERT ... SELECT`: `w` is under the transaction's `IX`
+    // already, so no first intention asks the memo. Nothing was written, so
+    // the refusal is one the served path re-runs; `Dispatch` has no turn.
+    IndexedRows();
+    Session s;
+    Ok(d0(), "BEGIN", &s);
+    Ok(d0(), "UPDATE w SET n = 1 WHERE id = 1", &s);
+    AfterHead(row_in_the_new_tree_);
+    const DispatchOutcome out =
+        d0().Dispatch("INSERT INTO w SELECT id, tag FROM t WHERE k = 5", &s);
+    d0().SetEpochSeamForTest(CommandDispatcher::EpochSeam::kAfterPublish, nullptr);
+    ASSERT_TRUE(landed_);
+    EXPECT_EQ(out.status.code(), StatusCode::kTxnConflict)
+        << "the source was read through the replaced tree: " << out.response;
+    Ok(d0(), "ROLLBACK", &s);
 }
 
 }  // namespace

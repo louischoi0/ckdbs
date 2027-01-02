@@ -211,6 +211,12 @@ statement in order** with every `$name` replaced by its argument's literal,
 and **commits**. A body's `SELECT` is read whole before the commit, on the
 call's own stack: its walk is not handed on and does not yield.
 
+**Each body statement settles the catalog memo as a client's statement
+does at its head** `[quiet-wrong]` (`catalog.md` CT2): a DDL another core
+committed since the call's last statement - a `REINDEX`, a child table
+declared on a parent the body deletes from - is in this statement's view,
+and is in what it binds.
+
 **A literal is placed between two spaces** (`[quiet-wrong]`): pasted bare,
 `v -$d` called with `-5` would read `v --5`, a comment that takes the
 statement's `WHERE` with it. Registration parses every write bound the same

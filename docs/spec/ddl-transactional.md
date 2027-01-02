@@ -135,8 +135,10 @@ CT1 says why), and nothing here leans on it.
 **A DDL that opens and closes after a statement's head** (EX-S2, KG-072).
 Both of `ViewFor`'s count readings are zero, but the word has moved, so
 the name resolves under a view minted then and binds the relation that has
-the name. Driven on two cores with a name cached, dropped and created
-again inside that span (`CatalogNameRigTest.AReadWhoseNameWasDroppedAndCreatedAgainAfterItsHeadAnswersAsAfterTheDrop`,
+the name. A `SELECT`, an `UPDATE` and a `DELETE` whose view was minted
+after such a DDL settle their memo again first (`catalog.md` CT2), so for
+them this is a DDL that closes later still. Driven on two cores with a name
+cached, dropped and created again inside that span (`CatalogNameRigTest.AReadWhoseNameWasDroppedAndCreatedAgainAfterItsHeadAnswersAsAfterTheDrop`,
 `...AJoinOverADroppedNameAndARelationWrittenAfterTheDropAnswersNoMixedRow`,
 `...AWriteWhoseNameWasDroppedAndCreatedAgainAfterItsHeadIsRefusedAndWritesNothing`):
 **a read answers as a statement that ran after the drop**, over one
