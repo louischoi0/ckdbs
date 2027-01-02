@@ -617,5 +617,25 @@ TEST_F(QueryLayerTest, AChainOfDifferentSetOperationsIsLeftAssociative) {
                "UNION SELECT 2) AS x",
                {"x.a", "1", "2"});
 }
+
+// `USING` names any number of columns, and its conjunction is typed and
+// evaluated recursively.
+TEST_F(QueryLayerTest, AUsingListOfThousandsOfColumnsIsAnswered) {
+    std::string items;
+    std::string names;
+    for (int i = 0; i < 4000; ++i) {
+        const std::string c = "c" + std::to_string(i);
+        items += (i == 0 ? "" : ", ") + std::to_string(i) + " AS " + c;
+        names += (i == 0 ? "" : ", ") + c;
+    }
+    ExpectRows("SELECT x.c9 AS z FROM (SELECT " + items + ") AS x JOIN (SELECT " + items +
+                   ") AS y USING (" + names + ")",
+               {"z", "9"});
+    std::string other = items;
+    other.replace(other.find("3999 AS"), 4, "7777");
+    ExpectRows("SELECT x.c9 AS z FROM (SELECT " + items + ") AS x JOIN (SELECT " + other +
+                   ") AS y USING (" + names + ")",
+               {"z"});
+}
 }  // namespace
 }  // namespace kds::server

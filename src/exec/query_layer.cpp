@@ -908,6 +908,7 @@ Status Runner::CompileSources(const QueryBlock& b, const Scope* parent, Compiled
                 return Status::NotImplemented("FULL JOIN ... USING is not supported" +
                                               At(fj.byte_offset) + "; write the ON condition");
             }
+            std::vector<std::shared_ptr<const Expr>> equalities;
             for (std::size_t u = 0; u < fj.using_columns.size(); ++u) {
                 const parser::ColumnName& col = fj.using_columns[u];
                 for (std::size_t e = 0; e < u; ++e) {
@@ -954,20 +955,28 @@ Status Runner::CompileSources(const QueryBlock& b, const Scope* parent, Compiled
                 eq->op_byte_offset = col.byte_offset;
                 eq->lhs = l;
                 eq->rhs = r;
-                if (on == nullptr) {
-                    on = eq;
-                } else {
+                equalities.push_back(std::move(eq));
+                cb.hidden.insert(fj.kind == JoinKind::kRight ? *left_hit : *right_hit);
+            }
+            // Their conjunction, halved until one term is left: a list of any
+            // length is then a tree of little height, which typing and
+            // evaluation recurse over.
+            while (equalities.size() > 1) {
+                std::vector<std::shared_ptr<const Expr>> half;
+                for (std::size_t e = 0; e + 1 < equalities.size(); e += 2) {
                     auto both = std::make_shared<Expr>();
                     both->kind = Expr::Kind::kBinary;
                     both->op = ExprOp::kAnd;
-                    both->byte_offset = col.byte_offset;
-                    both->op_byte_offset = col.byte_offset;
-                    both->lhs = on;
-                    both->rhs = eq;
-                    on = both;
+                    both->byte_offset = equalities[e]->byte_offset;
+                    both->op_byte_offset = equalities[e + 1]->byte_offset;
+                    both->lhs = std::move(equalities[e]);
+                    both->rhs = std::move(equalities[e + 1]);
+                    half.push_back(std::move(both));
                 }
-                cb.hidden.insert(fj.kind == JoinKind::kRight ? *left_hit : *right_hit);
+                if (equalities.size() % 2 != 0) half.push_back(std::move(equalities.back()));
+                equalities = std::move(half);
             }
+            on = std::move(equalities.front());
         }
         if (on != nullptr) {
             Scope scope;
