@@ -71,10 +71,16 @@ filter.
 
 - **Invariant 12 is untouched**: the header stays 20 bytes, and no
   `xmax` appears. A DROP delete-marks exactly as a user `DELETE` does.
-- **Issued ids are burned, never issued again** (invariant 11 / K1, K3).
-  A rolled-back `CREATE TABLE` consumes its oid and the Keystone id the
-  engine issued for its row permanently. This is not a leak to be fixed
-  later; it is the issue-once contract, and DDL gets no exemption.
+- **An oid whose `CREATE` rolled back is not issued again while the instance
+  runs, and can be after a mount.** The counter only rises within a run; a
+  mount seeds it above the highest oid its catalog rows carry
+  (`Catalog::HighestIssuedUserOid`), and the rollback retired the rows that
+  carried this one - the oid and the catalog row's tuple key, which is the
+  same number. It named nothing committed. **A dropped object's oid is never
+  issued again**: its tombstone row keeps it under the seed. So whatever
+  outlives a run under an oid must not take the oid for the object: a
+  rolled-back create's pages are reclaimed by links from its own roots, never
+  by owner (`drop-table.md`).
 - **Every core writes the catalog**, under the page latch, and a DDL runs
   where its session is (`catalog.md` CT5); every other core's view of the
   catalog is "drop the cache and re-read" at its next boundary
