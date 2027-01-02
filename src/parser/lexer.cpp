@@ -126,7 +126,7 @@ Token Lexer::ReadToken() {
     // a token comes into existence, so it is the only place that contract
     // can be kept without the caller's cooperation.
     fingerprint_.Feed(tok);
-    if (collect_arguments_ && !in_plan_clause()) AppendArgument(arguments_, tok);
+    if (collect_arguments_ && counts_as_argument()) AppendArgument(arguments_, tok);
     return tok;
 }
 
@@ -342,7 +342,7 @@ std::vector<StatementArgument> ArgumentsOf(std::string_view sql) {
     Lexer lexer(sql);
     for (Token tok = lexer.Next(); tok.type != TokenType::kEof && tok.type != TokenType::kError;
          tok = lexer.Next()) {
-        if (!lexer.in_plan_clause()) AppendArgument(out, tok);
+        if (lexer.counts_as_argument()) AppendArgument(out, tok);
     }
     return out;
 }

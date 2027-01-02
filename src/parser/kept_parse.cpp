@@ -411,7 +411,7 @@ const std::vector<StatementArgument>& BoundStatement::arguments() const {
 
 Fingerprint BoundStatement::fingerprint() const {
     Fingerprint out = kept->fingerprint_;
-    out.arg_hash = ArgumentHashOf(arguments());
+    out.arg_hash = ArgumentHashOf(arguments(), out.list_arg_hash);
     out.literal_count += out.param_count;
     out.param_count = 0;
     return out;

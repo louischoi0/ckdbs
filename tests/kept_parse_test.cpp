@@ -355,7 +355,7 @@ TEST(KeptParseTest, ArgumentHashOfIsTheLexersFoldOverTheCorpus) {
         const auto fp = FingerprintOf(sql);
         if (!fp.has_value()) continue;
         const auto args = ArgumentsOf(sql);
-        EXPECT_EQ(ArgumentHashOf(args), fp->arg_hash) << sql;
+        EXPECT_EQ(ArgumentHashOf(args, fp->list_arg_hash), fp->arg_hash) << sql;
         ++checked;
     }
     EXPECT_GT(checked, 150u);
@@ -399,6 +399,28 @@ TEST(KeptParseTest, EachShapeOfTheExtraSetKeepsWhereTheHeaderSaysItDoes) {
                             "UPDATE t SET v = CASE -5 WHEN 1 THEN 10 ELSE 20 END WHERE id = 1"}) {
         EXPECT_FALSE(Compare(sql).kept) << sql;
     }
+}
+
+// A literal of the select list beside a hole of the WHERE: the bind's
+// arguments and its hash are the substituted text's.
+TEST(KeptParseTest, ASelectListsLiteralIsHashedAndIsNoArgument) {
+    const std::string head = "SELECT id, l2_distance(v, '[1]') FROM t WHERE id = ";
+    auto kept = KeptParse::Of(head + "?");
+    ASSERT_TRUE(kept.has_value());
+    auto id = HoleValueOfLiteral("7");
+    ASSERT_TRUE(id.ok());
+    const std::string text = head + "7";
+    auto bound = Bind(std::make_shared<const KeptParse>(std::move(*kept)), {id.value()}, text);
+    ASSERT_TRUE(bound.ok());
+    ASSERT_EQ(bound.value()->arguments().size(), 1u);
+    EXPECT_EQ(bound.value()->arguments()[0].text, "7");
+    EXPECT_TRUE(bound.value()->arguments() == ArgumentsOf(text));
+    const auto lexed = FingerprintOf(text);
+    ASSERT_TRUE(lexed.has_value());
+    EXPECT_EQ(bound.value()->fingerprint().arg_hash, lexed->arg_hash);
+    EXPECT_EQ(bound.value()->fingerprint().literal_count, lexed->literal_count);
+    EXPECT_NE(lexed->arg_hash,
+              FingerprintOf("SELECT id, l2_distance(v, '[2]') FROM t WHERE id = 7")->arg_hash);
 }
 
 TEST(KeptParseTest, AHoleAgainstAByteItCouldFuseWithKeepsNoParse) {

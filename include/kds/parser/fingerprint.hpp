@@ -143,9 +143,11 @@
 // - Every other leading word skips nothing, so its `fetch_id` is its
 //   `pattern_id` - returned as such rather than hashed twice, so a write
 //   pays nothing for this.
-// - The select list holds no literal and no `?` (only columns and the five
-//   aggregates), so the argument half of a trail key is `arg_hash` as it
-//   stands and there is no second argument stream.
+// - **The select list can hold a literal**: a distance to a constant
+//   (`l2_distance(v, '[1, 2]')`). `arg_hash` covers it, so a trail of the
+//   statement without the distance is missed, never misread. A plan is found
+//   by `fetch_id` alone, so its `ARG(k)` counts from the `FROM` on
+//   (`ArgumentsOf`, lexer.hpp): one `fetch_id`, one numbering.
 //
 // `kFingerprintVersion` covers this hash too: a change to the window is a
 // change to what a stored key means, and bumps it like any other.
@@ -234,6 +236,12 @@ struct Fingerprint {
     // Inline literals folded into arg_hash.
     std::uint32_t literal_count = 0;
 
+    // The part of `arg_hash` and `literal_count` the leading SELECT's select
+    // list folded: what `ArgumentsOf` leaves out, and where the fold over
+    // what it answers begins (`ArgumentHashOf`).
+    std::uint64_t list_arg_hash = 0;
+    std::uint32_t list_literal_count = 0;
+
     // `?` placeholders whose values arrive at BIND. Non-zero means
     // arg_hash is incomplete, not that it is wrong.
     std::uint32_t param_count = 0;
@@ -318,6 +326,10 @@ public:
     // is the plan's own and no argument of the statement's.
     bool in_plan_clause() const noexcept { return plan_depth_ > 0; }
 
+    // Whether the last token fed stands in the leading SELECT's select list,
+    // which `fetch_id` leaves out.
+    bool in_select_list() const noexcept { return select_list_open_; }
+
     void Reset() noexcept;
 
 private:
@@ -329,6 +341,8 @@ private:
     std::uint64_t fetch_ = 0;  // fed only after a leading SELECT
 
     std::uint32_t literal_count_ = 0;
+    std::uint64_t list_args_ = 0;  // `args_` and `literal_count_` at the
+    std::uint32_t list_literal_count_ = 0;  // window's close
     std::uint32_t param_count_ = 0;
 
     bool started_ = false;   // the leading word has been seen

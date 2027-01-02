@@ -52,7 +52,9 @@ std::string ShapeText(std::string_view sql);
 // integer, numeric and string literal and every `?`, the tokens `ShapeText`
 // writes `?` and the fingerprint counts (`Fingerprint::literal_count` and
 // `param_count`); NULL is shape and is not one, and neither is the integer a
-// `PLAN` clause holds (`plan_clause.hpp`). What a managed plan's
+// `PLAN` clause holds (`plan_clause.hpp`), nor a literal of the leading
+// SELECT's select list `[quiet-wrong]`: `fetch_id` leaves that list out, so
+// two statements one plan serves must number what follows it alike. What a managed plan's
 // `ARG(k)` reads, 1-based (`exec/plan_rule.hpp`). `text` views `sql`: a
 // string's value with its quotes stripped, a number as written. A numeric
 // literal with a point is a string, as it is everywhere (`token.hpp`).
@@ -67,12 +69,13 @@ struct StatementArgument {
 std::vector<StatementArgument> ArgumentsOf(std::string_view sql);
 
 // The `Fingerprint::arg_hash` of an argument stream given whole: for the
-// arguments `ArgumentsOf(sql)` answers, the `arg_hash` the lexer folds while
-// it reads `sql` (`fingerprint_test.cpp` pins the two equal over the golden
+// arguments `ArgumentsOf(sql)` answers and the same statement's
+// `list_arg_hash`, the `arg_hash` the lexer folds while it reads `sql` (`fingerprint_test.cpp` pins the two equal over the golden
 // corpus). A `kUnbound` argument folds nothing, as a `?` does. What a kept
 // parse's bind computes its hash with, its holes' values in place
 // (`kept_parse.hpp`), so a bound statement's key is its substituted text's.
-std::uint64_t ArgumentHashOf(std::span<const StatementArgument> args) noexcept;
+std::uint64_t ArgumentHashOf(std::span<const StatementArgument> args,
+                             std::uint64_t list_arg_hash) noexcept;
 
 class Lexer {
 public:
@@ -109,6 +112,13 @@ public:
     // Whether the last token produced - the peeked one, where one is - stands
     // inside the statement's `PLAN` clause.
     bool in_plan_clause() const noexcept { return fingerprint_.in_plan_clause(); }
+
+    // Whether a literal or a `?` that is the last token produced is one of the
+    // statement's arguments (`ArgumentsOf`): every collector and counter asks
+    // here, so none numbers them its own way.
+    bool counts_as_argument() const noexcept {
+        return !fingerprint_.in_plan_clause() && !fingerprint_.in_select_list();
+    }
 
 private:
     // ReadToken() skips to the token, calls ScanToken() for it, and stamps

@@ -24450,7 +24450,7 @@ DispatchOutcome CommandDispatcher::HandleCreatePlan(std::string_view line, Sessi
 
     exec::PlanRow row;
     row.name = create.name;
-    row.arguments = fingerprint->literal_count;
+    row.arguments = fingerprint->literal_count - fingerprint->list_literal_count;
     row.statement = parser::ShapeText(padded);
     row.bindings.push_back(stmt.from.display());
     for (const parser::JoinClause& join : stmt.joins) row.bindings.push_back(join.relation.display());
@@ -24785,8 +24785,10 @@ std::vector<NamedValue> NamedValues(const parser::SelectStmt& stmt, std::string_
         for (parser::Token tok = lexer.Next();
              !found && tok.type != parser::TokenType::kEof && tok.type != parser::TokenType::kError;
              tok = lexer.Next()) {
-            if (tok.type != parser::TokenType::kIntLit && tok.type != parser::TokenType::kNumLit &&
-                tok.type != parser::TokenType::kStrLit) {
+            if ((tok.type != parser::TokenType::kIntLit &&
+                 tok.type != parser::TokenType::kNumLit &&
+                 tok.type != parser::TokenType::kStrLit) ||
+                !lexer.counts_as_argument()) {
                 continue;
             }
             ++named.arg;

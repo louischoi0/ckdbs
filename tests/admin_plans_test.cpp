@@ -64,6 +64,34 @@ TEST(StatementArgumentsTest, EveryValuePositionInTokenOrderAndNullIsNotOne) {
     EXPECT_EQ(args[5].text, "3");
 }
 
+// `[quiet-wrong]` The leading SELECT's list is outside `fetch_id`, so what it
+// holds is no argument: every statement one plan serves has one numbering.
+TEST(StatementArgumentsTest, ALiteralOfTheSelectListIsNoArgument) {
+    const auto texts = [](const std::string& sql) {
+        std::vector<std::string> out;
+        for (const StatementArgument& arg : parser::ArgumentsOf(sql)) out.emplace_back(arg.text);
+        return out;
+    };
+    const std::vector<std::string> tail = {"5", "3"};
+    const std::string rest = " FROM t WHERE k = 5 AND v = 3";
+    const std::string plain = "SELECT id" + rest;
+    for (const std::string& list :
+         {std::string("id, l2_distance(v, '[1, 2]')"), std::string("l2_distance(v, ?), id"),
+          std::string("t.from, l2_distance(v, '[1]')"),
+          std::string("id, (SELECT MAX(a) FROM u WHERE b = 9)")}) {
+        const std::string sql = "SELECT " + list + rest;
+        EXPECT_EQ(texts(sql), tail) << sql;
+        EXPECT_EQ(parser::FingerprintOf(sql)->fetch_id, parser::FingerprintOf(plain)->fetch_id)
+            << sql;
+    }
+    // A later SELECT's list is shape, and a write has no list.
+    EXPECT_EQ(texts("SELECT id FROM t WHERE k IN (SELECT 7 FROM u WHERE b = 9)"),
+              (std::vector<std::string>{"7", "9"}));
+    EXPECT_EQ(texts("SELECT id, 1 FROM t WHERE k = 5 UNION SELECT id, 2 FROM u WHERE k = 6"),
+              (std::vector<std::string>{"5", "2", "6"}));
+    EXPECT_EQ(texts("UPDATE t SET v = 'x' WHERE k = 5"), (std::vector<std::string>{"x", "5"}));
+}
+
 // ---- The rule -----------------------------------------------------------------
 
 PlanRule Rule(const std::string& text) {
@@ -780,6 +808,37 @@ TEST_F(AdminPlanTest, AVariantIsChosenFromTheStatementsLiteralsAtEveryCompile) {
     EXPECT_NE(Plan(Where("-3")).find("plan=p/low\\n"), std::string::npos);
     EXPECT_EQ(Rows(Where("9")).size(), 54u);
     EXPECT_EQ(Rows(Where("10")).size(), 53u);
+}
+
+// One fetch id, one numbering: a distance in the select list moves no
+// `ARG(k)`, whichever of the two statements the plan was made from.
+TEST_F(AdminPlanTest, ADistanceInTheSelectListMovesNoArgumentOfAPlansRule) {
+    Ok("CREATE TABLE docs (id int64, k int64, v vector(2)) BTREE");
+    Ok("CREATE INDEX docs_k ON docs (k)");
+    for (int i = 1; i <= 8; ++i) {
+        Ok("INSERT INTO docs VALUES (" + std::to_string(i) + ", " + std::to_string(i % 4) +
+           ", '[1, 2]')");
+    }
+    const auto statement = [](bool distance, int k) {
+        return std::string("SELECT id") + (distance ? ", l2_distance(v, '[1, 2]')" : "") +
+               " FROM docs WHERE k = " + std::to_string(k);
+    };
+    for (const bool made_from_distance : {false, true}) {
+        Ok("CREATE PLAN p FOR " + statement(made_from_distance, 3) +
+           " VARIANT hot WHEN ARG(1) = 3 ORDER (docs) ACCESS docs SCAN"
+           " VARIANT rest ELSE ORDER (docs)");
+        for (const bool distance : {false, true}) {
+            EXPECT_NE(Plan(statement(distance, 3)).find("plan=p/hot"), std::string::npos)
+                << Plan(statement(distance, 3));
+            EXPECT_NE(Plan(statement(distance, 2)).find("plan=p/rest"), std::string::npos)
+                << Plan(statement(distance, 2));
+        }
+        Ok("DROP PLAN p");
+    }
+    // The list's vector is no argument a rule could name.
+    EXPECT_EQ(CodeOf("CREATE PLAN p FOR " + statement(true, 3) +
+                     " VARIANT hot WHEN ARG(2) = 3 ORDER (docs) VARIANT rest ELSE ORDER (docs)"),
+              StatusCode::kInvalidArgument);
 }
 
 TEST_F(AdminPlanTest, AsSearchedFixesTheSearchsOrderOfThatMomentUnderEveryValue) {

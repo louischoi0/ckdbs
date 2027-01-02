@@ -2007,7 +2007,10 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
     (...)`.
   - **A `WHEN` rule** reads the statement's values: `ARG(k)` is its k-th
     literal, counted from 1 in the order written (a `LIMIT`'s number is one
-    too; `NULL` is not). A rule is comparisons (`=`, `!=`, `<`, `<=`, `>`,
+    too; `NULL` is not). A `SELECT`'s literals are counted from its `FROM`
+    on: one in the select list, as the vector of `l2_distance(v, '[1, 2]')`,
+    is not counted, since the select list is no part of what a plan is
+    attached to. A rule is comparisons (`=`, `!=`, `<`, `<=`, `>`,
     `>=`) joined by `AND`. Integers can be added and subtracted
     (`ARG(2) - ARG(1) <= 64`); a string can only be compared with `=` or
     `!=` (`ARG(1) = 'gold'`), and a number with a decimal point is compared
@@ -2149,7 +2152,7 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
     VARIANT rest ELSE ORDER (orders)
     ```
 
-    `ARG(k)` counts every literal of the statement in written order, the
+    `ARG(k)` counts every literal of the write in written order, the
     `SET` list's first: above, `ARG(1)` is `'closed'` and `ARG(2)` the
     batch. The pins are a `SELECT`'s: `TUPLE_KEY` (the key, a list of
     keys, and on a `BTREE` table a range of the key), `INDEX [<name>]` (on
